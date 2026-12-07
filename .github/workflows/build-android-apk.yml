@@ -39,18 +39,21 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses and install API 36
+      - name: Configure Android SDK and install API 36
         run: |
-          SDK_MGR="$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDK_MGR="$(command -v sdkmanager || find "${SDK_ROOT}" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
           if [ -n "$SDK_MGR" ]; then
+            echo "$(dirname "$SDK_MGR")" >> "$GITHUB_PATH"
+            echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
             set +o pipefail
-            yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
-            yes | "$SDK_MGR" "platforms;android-36" "platform-tools" "build-tools;35.0.0" >/dev/null || "$SDK_MGR" "platforms;android-36" "platform-tools"
+            yes | "$SDK_MGR" --sdk_root="${SDK_ROOT}" --licenses >/dev/null 2>&1 || true
+            yes | "$SDK_MGR" --sdk_root="${SDK_ROOT}" "platforms;android-36" "platform-tools"
           else
-            echo "sdkmanager not found on PATH; using preinstalled ANDROID_HOME=${ANDROID_HOME}"
+            echo "::error::sdkmanager tidak ditemukan di ${SDK_ROOT}"
+            exit 1
           fi
 
       - name: Setup Gradle
