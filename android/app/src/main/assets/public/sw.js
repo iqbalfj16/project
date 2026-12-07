@@ -146,6 +146,18 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/AccountsView-Blca7PAq.js",
     "revision": null
   }, {
+    "url": "assets/aistudio/image_e11c80fa.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_ae8d1576.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_9648f8c4.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_3895adcc.png",
+    "revision": null
+  }, {
     "url": "apple-touch-icon.png",
     "revision": "037878b43fa0141fac45aa2c367c6d86"
   }, {
