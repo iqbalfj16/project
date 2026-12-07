@@ -1,0 +1,15 @@
+{
+	"appId": "id.financehub.app",
+	"appName": "FINANCE HUB",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"plugins": {
+		"StatusBar": {
+			"overlaysWebView": false,
+			"backgroundColor": "#14213D",
+			"style": "DARK"
+		}
+	}
+}

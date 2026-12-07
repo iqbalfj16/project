@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FINANCE HUB</string>
+    <string name="title_activity_main">FINANCE HUB</string>
+    <string name="package_name">id.financehub.app</string>
+    <string name="custom_url_scheme">id.financehub.app</string>
+</resources>

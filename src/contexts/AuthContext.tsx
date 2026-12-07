@@ -1,0 +1,343 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  getRedirectResult,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithCredential,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  updatePassword,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { isNativeCapacitor } from '../lib/capacitor';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  ensureUserProfileAndWorkspace,
+  updateUserProfileData,
+} from '../services/workspaceService';
+import type { UserPrivateInfo, UserProfile } from '../types/finance';
+import { useTheme } from './ThemeContext';
+
+interface AuthContextValue {
+  authReady: boolean;
+  firebaseUser: User | null;
+  userProfile: UserProfile | null;
+  userPrivateInfo: UserPrivateInfo | null;
+  profileLoading: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
+  loginWithGoogle: () => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  sendResetPassword: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  refreshAuthUser: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updateProfileInfo: (updates: { displayName?: string; photoURL?: string; phone?: string }) => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function mapFirebaseAuthError(error: unknown): string {
+  const code = (error as { code?: string })?.code ?? '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Email atau kata sandi tidak sesuai. Periksa kembali kredensial Anda.';
+    case 'auth/email-already-in-use':
+      return 'Alamat email ini sudah terdaftar. Silakan masuk menggunakan akun tersebut.';
+    case 'auth/weak-password':
+      return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter dengan kombinasi huruf dan angka.';
+    case 'auth/invalid-email':
+      return 'Format alamat email tidak valid.';
+    case 'auth/popup-closed-by-user':
+      return 'Jendela masuk Google ditutup sebelum proses selesai.';
+    case 'auth/popup-blocked':
+      return isNativeCapacitor()
+        ? 'Login popup Google tidak didukung di WebView Android. Silakan masuk menggunakan Email & Kata Sandi, atau lengkapi plugin Google Sign-In native pada build APK.'
+        : 'Popup masuk diblokir oleh peramban. Izinkan popup untuk melanjutkan.';
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'Metode login popup tidak didukung pada lingkungan WebView ini. Gunakan Email & Kata Sandi atau Google Sign-In native.';
+    case 'auth/operation-not-allowed':
+      return 'Metode login Email/Password belum diaktifkan di Firebase Console. Gunakan Masuk dengan Google atau aktifkan Email/Password di Firebase Console > Authentication > Sign-in method.';
+    case 'auth/too-many-requests':
+      return 'Terlalu banyak percobaan. Tunggu beberapa saat sebelum mencoba lagi.';
+    case 'auth/requires-recent-login':
+      return 'Demi keamanan, silakan masuk ulang terlebih dahulu sebelum mengubah kata sandi.';
+    default:
+      return error instanceof Error ? error.message : 'Terjadi kendala autentikasi.';
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const { theme, setTheme } = useTheme();
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [userPrivateInfo, setUserPrivateInfo] = useState<UserPrivateInfo | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getRedirectResult(auth).catch((error) => {
+      setAuthError(mapFirebaseAuthError(error));
+    });
+
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+
+      if (!user) {
+        setUserProfile(null);
+        setUserPrivateInfo(null);
+        setProfileLoading(false);
+        return;
+      }
+
+      if (user.emailVerified) {
+        setProfileLoading(true);
+        try {
+          const profile = await ensureUserProfileAndWorkspace(user, theme);
+          setUserProfile(profile);
+          if (profile.theme && profile.theme !== theme) {
+            setTheme(profile.theme);
+          }
+        } catch (err) {
+          console.error('Gagal menginisialisasi profil pengguna:', err);
+          setAuthError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal memuat atau membuat profil pengguna di Firestore.'
+          );
+        } finally {
+          setProfileLoading(false);
+        }
+      }
+    });
+
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
+
+    const uid = firebaseUser.uid;
+    const unsubProfile = onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (snap.exists()) {
+          setUserProfile(snap.data() as UserProfile);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+      }
+    );
+
+    const unsubPrivate = onSnapshot(
+      doc(db, 'users', uid, 'private', 'info'),
+      (snap) => {
+        if (snap.exists()) {
+          setUserPrivateInfo(snap.data() as UserPrivateInfo);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, `users/${uid}/private/info`);
+      }
+    );
+
+    return () => {
+      unsubProfile();
+      unsubPrivate();
+    };
+  }, [authReady, firebaseUser]);
+
+  const clearAuthError = () => setAuthError(null);
+
+  const loginWithGoogle = async () => {
+    setAuthError(null);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    if (isNativeCapacitor()) {
+      try {
+        await signInWithPopup(auth, provider);
+        return;
+      } catch (popupError) {
+        const code = (popupError as { code?: string })?.code ?? '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirectError) {
+            const msg = mapFirebaseAuthError(redirectError);
+            setAuthError(msg);
+            throw new Error(msg);
+          }
+        }
+        const msg = mapFirebaseAuthError(popupError);
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    }
+
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (error) {
+      const msg = mapFirebaseAuthError(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  // Expose helper on window for optional native bridge integration (e.g. Capacitor Firebase Auth plugin)
+  useEffect(() => {
+    if (!isNativeCapacitor()) return;
+    const bridge = window as unknown as {
+      __financeHubSignInWithGoogleIdToken?: (idToken: string) => Promise<void>;
+    };
+    bridge.__financeHubSignInWithGoogleIdToken = async (idToken: string) => {
+      const credential = GoogleAuthProvider.credential(idToken);
+      await signInWithCredential(auth, credential);
+    };
+    return () => {
+      delete bridge.__financeHubSignInWithGoogleIdToken;
+    };
+  }, []);
+
+  const loginWithEmail = async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (error) {
+      const msg = mapFirebaseAuthError(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const registerWithEmail = async (name: string, email: string, password: string) => {
+    setAuthError(null);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      await updateProfile(cred.user, { displayName: name.trim() });
+      await sendEmailVerification(cred.user);
+    } catch (error) {
+      const msg = mapFirebaseAuthError(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const sendResetPassword = async (email: string) => {
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (error) {
+      const msg = mapFirebaseAuthError(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser) return;
+    setAuthError(null);
+    try {
+      await sendEmailVerification(auth.currentUser);
+    } catch (error) {
+      const msg = mapFirebaseAuthError(error);
+      setAuthError(msg);
+      throw new Error(msg);
+    }
+  };
+
+  const refreshAuthUser = async () => {
+    if (!auth.currentUser) return;
+    await auth.currentUser.reload();
+    setFirebaseUser({ ...auth.currentUser } as User);
+    if (auth.currentUser.emailVerified) {
+      const profile = await ensureUserProfileAndWorkspace(auth.currentUser, theme);
+      setUserProfile(profile);
+    }
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    if (!auth.currentUser || !auth.currentUser.email) {
+      throw new Error('Akun email tidak tersedia untuk perubahan kata sandi.');
+    }
+    try {
+      const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
+      await reauthenticateWithCredential(auth.currentUser, credential);
+      await updatePassword(auth.currentUser, newPassword);
+    } catch (error) {
+      const msg = mapFirebaseAuthError(error);
+      throw new Error(msg);
+    }
+  };
+
+  const updateProfileInfo = async (updates: {
+    displayName?: string;
+    photoURL?: string;
+    phone?: string;
+  }) => {
+    if (!auth.currentUser) throw new Error('Sesi pengguna tidak aktif.');
+    if (updates.displayName) {
+      await updateProfile(auth.currentUser, { displayName: updates.displayName.trim() });
+    }
+    await updateUserProfileData(auth.currentUser.uid, updates);
+  };
+
+  const logout = async () => {
+    setAuthError(null);
+    await signOut(auth);
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        authReady,
+        firebaseUser,
+        userProfile,
+        userPrivateInfo,
+        profileLoading,
+        authError,
+        clearAuthError,
+        loginWithGoogle,
+        loginWithEmail,
+        registerWithEmail,
+        sendResetPassword,
+        resendVerificationEmail,
+        refreshAuthUser,
+        changePassword,
+        updateProfileInfo,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth harus digunakan di dalam AuthProvider');
+  return ctx;
+}

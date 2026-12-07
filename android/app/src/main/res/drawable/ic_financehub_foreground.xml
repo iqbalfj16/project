@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top horizontal bar -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38.5,38.5h31a2,2 0 0,1 2,2v2.5a2,2 0 0,1 -2,2h-31a2,2 0 0,1 -2,-2v-2.5a2,2 0 0,1 2,-2z" />
+    <!-- Middle emerald bar -->
+    <path
+        android:fillColor="#16A36A"
+        android:pathData="M38.5,49.5h20.5a2,2 0 0,1 2,2v2.5a2,2 0 0,1 -2,2h-20.5a2,2 0 0,1 -2,-2v-2.5a2,2 0 0,1 2,-2z" />
+    <!-- Vertical stem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38.5,38.5h3a2,2 0 0,1 2,2v27a2,2 0 0,1 -2,2h-3a2,2 0 0,1 -2,-2v-27a2,2 0 0,1 2,-2z" />
+    <!-- Emerald accent circle -->
+    <path
+        android:fillColor="#16A36A"
+        android:pathData="M67.5,59a5.5,5.5 0 1,0 0,11a5.5,5.5 0 1,0 0,-11z" />
+</vector>

@@ -1,0 +1,203 @@
+import type { Timestamp } from 'firebase/firestore';
+
+export type WorkspaceType = 'PERSONAL' | 'FAMILY' | 'BUSINESS';
+
+export type UserRole =
+  | 'SUPER_ADMIN'
+  | 'OWNER'
+  | 'ADMIN'
+  | 'FINANCE'
+  | 'APPROVER'
+  | 'MEMBER';
+
+export type AccountType = 'BANK' | 'CASH' | 'EWALLET' | 'INVESTMENT' | 'OTHER';
+
+export type TransactionType =
+  | 'INCOME'
+  | 'EXPENSE'
+  | 'TRANSFER'
+  | 'DEBT_PAYMENT'
+  | 'RECEIVABLE_PAYMENT'
+  | 'ADJUSTMENT';
+
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type CategoryType = 'INCOME' | 'EXPENSE';
+
+export type BudgetPeriod = 'MONTHLY' | 'ANNUAL';
+
+export type ThemeMode = 'light' | 'dark';
+
+export type DateFilterPreset = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR' | 'CUSTOM';
+
+export type AppPage =
+  | 'dashboard'
+  | 'transactions'
+  | 'add-transaction'
+  | 'accounts'
+  | 'categories'
+  | 'budgets'
+  | 'workspaces'
+  | 'approvals'
+  | 'debts'
+  | 'receivables'
+  | 'installments'
+  | 'assets'
+  | 'goals'
+  | 'bills'
+  | 'reports'
+  | 'documents'
+  | 'notifications'
+  | 'finance-ai'
+  | 'users'
+  | 'audit-trail'
+  | 'profile';
+
+/**
+ * Synced directly with firebase-blueprint.json boundary rules.
+ */
+export const SCHEMA_LIMITS = {
+  idRegex: /^[a-zA-Z0-9_-]+$/,
+  idMaxLength: 128,
+  displayNameMaxLength: 100,
+  photoUrlMaxLength: 500,
+  emailMaxLength: 160,
+  phoneMaxLength: 30,
+  workspaceNameMaxLength: 80,
+  workspaceDescriptionMaxLength: 240,
+  accountNameMaxLength: 80,
+  institutionMaxLength: 80,
+  categoryNameMaxLength: 60,
+  transactionDescriptionMaxLength: 240,
+  paymentMethodMaxLength: 40,
+  referenceNumberMaxLength: 64,
+  rejectionReasonMaxLength: 240,
+  auditSummaryMaxLength: 240,
+} as const;
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  defaultWorkspaceId?: string;
+  theme: ThemeMode;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface UserPrivateInfo {
+  uid: string;
+  email: string;
+  phone?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface UserWorkspaceRef {
+  workspaceId: string;
+  userId: string;
+  name: string;
+  type: WorkspaceType;
+  role: UserRole;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  type: WorkspaceType;
+  description?: string;
+  currency: 'IDR';
+  ownerId: string;
+  approvalThreshold: number;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface WorkspaceMember {
+  userId: string;
+  workspaceId: string;
+  displayName: string;
+  role: UserRole;
+  status: 'ACTIVE' | 'SUSPENDED';
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface FinancialAccount {
+  id: string;
+  workspaceId: string;
+  name: string;
+  accountType: AccountType;
+  institution?: string;
+  initialBalance: number;
+  currentBalance: number;
+  currency: 'IDR';
+  ownerId: string;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface Category {
+  id: string;
+  workspaceId: string;
+  name: string;
+  type: CategoryType;
+  color?: string;
+  isActive: boolean;
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface Transaction {
+  id: string;
+  workspaceId: string;
+  type: TransactionType;
+  adjustmentDirection?: 'INCREASE' | 'DECREASE';
+  accountId: string;
+  toAccountId?: string;
+  categoryId?: string;
+  categoryName?: string;
+  description: string;
+  amount: number;
+  transactionDate: string; // YYYY-MM-DD
+  paymentMethod?: string;
+  referenceNumber?: string;
+  approvalStatus: ApprovalStatus;
+  approvedBy?: string;
+  rejectionReason?: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface Budget {
+  id: string;
+  workspaceId: string;
+  categoryId: string;
+  categoryName: string;
+  period: BudgetPeriod;
+  allocatedAmount: number;
+  status: 'ACTIVE' | 'ARCHIVED';
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface AuditLog {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  userName: string;
+  action: string;
+  module: string;
+  recordId: string;
+  summary: string;
+  createdAt?: Timestamp;
+}
