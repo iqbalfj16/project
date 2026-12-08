@@ -23,7 +23,7 @@ import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { registerAndroidBackButton } from '../../lib/capacitor';
 import type { AppPage, WorkspaceType } from '../../types/finance';
 import { getRoleLabel, getWorkspaceTypeLabel } from '../../utils/formatters';
-import { OfflineBanner, PWAInstallButton } from '../pwa/PWAInstallButton';
+import { AppUpdateBanner, OfflineBanner, PWAInstallButton } from '../pwa/PWAInstallButton';
 
 interface AppShellProps {
   activePage: AppPage;
@@ -333,6 +333,7 @@ export function AppShell({
         {/* Main Content Viewport */}
         <main className="flex-1 p-4 md:p-8 pb-24 md:pb-10 max-w-7xl w-full mx-auto">
           <OfflineBanner />
+          <AppUpdateBanner />
           {children}
         </main>
       </div>

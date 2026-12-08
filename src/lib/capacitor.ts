@@ -1,4 +1,5 @@
 import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -119,3 +120,63 @@ export async function exportCsvFile(filename: string, csvContent: string): Promi
   URL.revokeObjectURL(url);
   return 'downloaded';
 }
+
+export interface ApkUpdateInfo {
+  versionName: string;
+  versionCode: number;
+  downloadUrl: string;
+  releasePageUrl: string;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isNativeCapacitor()) {
+    await Browser.open({ url });
+    return;
+  }
+  window.location.assign(url);
+}
+
+export async function checkAndroidApkUpdate(): Promise<ApkUpdateInfo | null> {
+  if (!isNativeCapacitor() || Capacitor.getPlatform() !== 'android') {
+    return null;
+  }
+  const repo = ((import.meta.env.VITE_GITHUB_REPO as string | undefined) ?? '').trim();
+  if (!repo) return null;
+
+  try {
+    const info = await CapApp.getInfo();
+    const currentCode = Number.parseInt(info.build, 10);
+    if (!Number.isFinite(currentCode)) return null;
+
+    const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      tag_name?: string;
+      html_url?: string;
+      assets?: { name?: string; browser_download_url?: string }[];
+    };
+    const tag = data.tag_name ?? '';
+    const match = tag.match(/(\d+)$/);
+    if (!match) return null;
+
+    const remoteRun = Number.parseInt(match[1], 10);
+    const remoteCode = 100 + remoteRun;
+    if (!Number.isFinite(remoteCode) || remoteCode <= currentCode) {
+      return null;
+    }
+
+    const apkAsset = data.assets?.find((a) => a.name?.endsWith('.apk') && a.browser_download_url);
+    return {
+      versionName: tag.replace(/^apk-/, ''),
+      versionCode: remoteCode,
+      downloadUrl: apkAsset?.browser_download_url ?? data.html_url ?? '',
+      releasePageUrl: data.html_url ?? '',
+    };
+  } catch {
+    return null;
+  }
+}
+

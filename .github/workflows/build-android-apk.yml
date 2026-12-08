@@ -66,7 +66,11 @@ jobs:
         env:
           CAPACITOR_BUILD: 'true'
           VITE_API_BASE_URL: ${{ github.event.inputs.vite_api_base_url || vars.VITE_API_BASE_URL || '' }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_APP_VERSION_NAME: 1.0.${{ github.run_number }}
+          VITE_APP_VERSION_CODE: ${{ github.run_number }}
         run: |
+          export VITE_APP_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           npm run build
           if [ ! -d android ]; then
             npx cap add android
@@ -87,6 +91,7 @@ jobs:
             echo "ANDROID_KEYSTORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=persistent" >> "$GITHUB_ENV"
           else
             PASS="FinanceHubRelease2026"
             keytool -genkeypair -v \
@@ -102,6 +107,7 @@ jobs:
             echo "ANDROID_KEYSTORE_PASSWORD=${PASS}" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=financehub" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_PASSWORD=${PASS}" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=ephemeral" >> "$GITHUB_ENV"
           fi
 
       - name: Grant execute permission for gradlew
@@ -109,7 +115,10 @@ jobs:
 
       - name: Build Signed Release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: |
+          export ANDROID_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          export ANDROID_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Prepare APK output
         run: |
