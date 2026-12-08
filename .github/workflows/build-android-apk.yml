@@ -12,6 +12,9 @@ on:
       - main
       - master
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -61,6 +64,7 @@ jobs:
 
       - name: Build web assets and sync Capacitor Android
         env:
+          CAPACITOR_BUILD: 'true'
           VITE_API_BASE_URL: ${{ github.event.inputs.vite_api_base_url || vars.VITE_API_BASE_URL || '' }}
         run: |
           npm run build
@@ -69,16 +73,82 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Prepare Release Keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/financehub-release.jks"
+          if [ -n "$SECRET_KEYSTORE_B64" ]; then
+            echo "$SECRET_KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
+          else
+            PASS="FinanceHubRelease2026"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$PASS" \
+              -keypass "$PASS" \
+              -alias "financehub" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=FINANCE HUB, OU=Mobile, O=FINANCE HUB, L=Jakarta, ST=Jakarta, C=ID"
+            echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${PASS}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=financehub" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${PASS}" >> "$GITHUB_ENV"
+          fi
+
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Upload APK artifact
+      - name: Prepare APK output
+        run: |
+          APK_FILE="$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
+            echo "::error::File Release APK tidak ditemukan di android/app/build/outputs/apk/release"
+            exit 1
+          fi
+          mkdir -p apk-output
+          cp "$APK_FILE" apk-output/FINANCE-HUB-release.apk
+          sha256sum apk-output/FINANCE-HUB-release.apk
+          ls -lh apk-output/FINANCE-HUB-release.apk
+
+      - name: Publish direct APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="apk-v1.0.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" "apk-output/FINANCE-HUB-release.apk" \
+            --title "FINANCE HUB Android APK (Build #${GITHUB_RUN_NUMBER})" \
+            --notes "Signed Release APK dari commit ${GITHUB_SHA}. Unduh file FINANCE-HUB-release.apk langsung di bawah tanpa arsip ZIP." \
+            --latest
+
+      - name: Upload APK artifact (backup)
         uses: actions/upload-artifact@v4
         with:
-          name: FINANCE-HUB-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: FINANCE-HUB-release-apk
+          path: apk-output/FINANCE-HUB-release.apk
+          if-no-files-found: error
           retention-days: 30
+
+      - name: Write download instructions to Summary
+        run: |
+          APK_SIZE="$(du -h apk-output/FINANCE-HUB-release.apk | cut -f1)"
+          APK_SHA256="$(sha256sum apk-output/FINANCE-HUB-release.apk | cut -d' ' -f1)"
+          {
+            echo "## FINANCE HUB Android Release APK Siap Diunduh"
+            echo "- File: \`FINANCE-HUB-release.apk\` (${APK_SIZE})"
+            echo "- SHA-256: \`${APK_SHA256}\`"
+            echo "- **Unduh langsung tanpa ZIP (disarankan, terutama dari HP Android):** buka tab **Releases** pada repository ini (`${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest`)."
+            echo "- Alternatif ZIP: lihat bagian **Artifacts** di bagian bawah halaman Summary ini."
+          } >> "$GITHUB_STEP_SUMMARY"

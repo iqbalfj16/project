@@ -8,12 +8,15 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
+const isCapacitorBuild = process.env.CAPACITOR_BUILD === 'true';
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
+        disable: isCapacitorBuild,
         registerType: 'autoUpdate',
         includeAssets: [
           'icon.svg',
@@ -109,6 +112,12 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          if (isCapacitorBuild) {
+            const chatAttachments = path.resolve(distDir, 'assets/aistudio');
+            if (fs.existsSync(chatAttachments)) {
+              fs.rmSync(chatAttachments, {recursive: true, force: true});
+            }
           }
         },
       },
