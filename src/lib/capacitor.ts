@@ -13,7 +13,33 @@ export function isNativeCapacitor(): boolean {
   }
 }
 
+const CUSTOM_API_BASE_KEY = 'financehub_ai_base_url';
+
+export function getCustomApiBaseUrl(): string {
+  try {
+    const saved = localStorage.getItem(CUSTOM_API_BASE_KEY) ?? '';
+    return saved.trim().replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomApiBaseUrl(url: string): void {
+  try {
+    const clean = url.trim().replace(/\/+$/, '');
+    if (clean) {
+      localStorage.setItem(CUSTOM_API_BASE_KEY, clean);
+    } else {
+      localStorage.removeItem(CUSTOM_API_BASE_KEY);
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
 export function getApiBaseUrl(): string {
+  const custom = getCustomApiBaseUrl();
+  if (custom) return custom;
   const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
   return raw.trim().replace(/\/+$/, '');
 }
@@ -34,9 +60,11 @@ export async function syncStatusBarTheme(theme: ThemeMode): Promise<void> {
   try {
     await StatusBar.setOverlaysWebView({ overlay: false });
     await StatusBar.setBackgroundColor({
-      color: theme === 'dark' ? '#0B1120' : '#14213D',
+      color: theme === 'dark' ? '#0B1120' : '#FFFFFF',
     });
-    await StatusBar.setStyle({ style: Style.Dark });
+    await StatusBar.setStyle({
+      style: theme === 'dark' ? Style.Dark : Style.Light,
+    });
   } catch {
     // Ignore on platforms where StatusBar plugin is unavailable
   }
