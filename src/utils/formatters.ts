@@ -1,17 +1,33 @@
-import { SCHEMA_LIMITS, type UserRole, type WorkspaceType, type AccountType, type TransactionType, type ApprovalStatus } from '../types/finance';
+import {
+  SCHEMA_LIMITS,
+  type AccountType,
+  type ApprovalStatus,
+  type TransactionType,
+  type UserRole,
+  type WorkspaceType,
+} from '../types/finance';
+
+export const APP_LOCALE = 'id-ID';
+export const APP_TIMEZONE = 'Asia/Makassar';
+
+export function roundIDR(amount: number): number {
+  const num = Number(amount);
+  return Number.isFinite(num) ? Math.round(num) : 0;
+}
 
 export function formatIDR(amount: number): string {
-  return new Intl.NumberFormat('id-ID', {
+  return new Intl.NumberFormat(APP_LOCALE, {
     style: 'currency',
     currency: 'IDR',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(Number.isFinite(amount) ? amount : 0);
+  }).format(roundIDR(amount));
 }
 
 export function formatCompactIDR(amount: number): string {
-  const abs = Math.abs(amount);
-  const sign = amount < 0 ? '-' : '';
+  const rounded = roundIDR(amount);
+  const abs = Math.abs(rounded);
+  const sign = rounded < 0 ? '-' : '';
   if (abs >= 1_000_000_000) {
     return `${sign}Rp${(abs / 1_000_000_000).toFixed(1).replace('.', ',')} M`;
   }
@@ -21,41 +37,132 @@ export function formatCompactIDR(amount: number): string {
   if (abs >= 1_000) {
     return `${sign}Rp${(abs / 1_000).toFixed(0)} Rb`;
   }
-  return formatIDR(amount);
+  return formatIDR(rounded);
 }
 
+/**
+ * Parses YYYY-MM-DD strictly without shifting across device timezones.
+ */
+export function parseISODateParts(isoDate: string): { year: number; month: number; day: number } | null {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const check = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return { year: y, month: m, day: d };
+}
+
+/**
+ * Formats YYYY-MM-DD as DD/MM/YYYY in id-ID style without timezone shift.
+ */
 export function formatDateID(isoDate: string): string {
   if (!isoDate) return '-';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  if (Number.isNaN(date.getTime())) return isoDate;
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
+  const parts = parseISODateParts(isoDate);
+  if (!parts) return isoDate;
+  return `${String(parts.day).padStart(2, '0')}/${String(parts.month).padStart(2, '0')}/${parts.year}`;
+}
+
+/**
+ * Formats YYYY-MM-DD as DD/MM (for compact chart axis labels).
+ */
+export function formatDateShortID(isoDate: string): string {
+  const parts = parseISODateParts(isoDate);
+  if (!parts) return isoDate;
+  return `${String(parts.day).padStart(2, '0')}/${String(parts.month).padStart(2, '0')}`;
+}
+
+/**
+ * Formats YYYY-MM as Indonesian month + year (e.g., Des 2026) safely in Asia/Makassar.
+ */
+export function formatMonthYearID(yyyyMm: string): string {
+  if (!/^\d{4}-\d{2}$/.test(yyyyMm)) return yyyyMm;
+  const [y, m] = yyyyMm.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, 15, 12, 0, 0));
+  return new Intl.DateTimeFormat(APP_LOCALE, {
     month: 'short',
     year: 'numeric',
-  }).format(date);
+    timeZone: APP_TIMEZONE,
+  }).format(dt);
 }
 
+/**
+ * Formats YYYY-MM-DD in full Indonesian weekday/date using Asia/Makassar noon anchor to prevent date drift.
+ */
 export function formatDateFullID(isoDate: string): string {
   if (!isoDate) return '-';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  if (Number.isNaN(date.getTime())) return isoDate;
-  return new Intl.DateTimeFormat('id-ID', {
+  const parts = parseISODateParts(isoDate);
+  if (!parts) return isoDate;
+  const dt = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12, 0, 0));
+  return new Intl.DateTimeFormat(APP_LOCALE, {
     weekday: 'long',
-    day: 'numeric',
+    day: '2-digit',
     month: 'long',
     year: 'numeric',
-  }).format(date);
+    timeZone: APP_TIMEZONE,
+  }).format(dt);
 }
 
-export function getTodayISO(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+/**
+ * Formats a Firestore Timestamp / Date / epoch-seconds object into DD/MM/YYYY HH:mm WITA (Asia/Makassar).
+ */
+export function formatTimestampID(
+  ts?:
+    | Date
+    | { toDate?: () => Date; seconds?: number }
+    | null
+): string {
+  if (!ts) return '-';
+  let dt: Date | null = null;
+  if (ts instanceof Date) {
+    dt = ts;
+  } else if (typeof ts.toDate === 'function') {
+    dt = ts.toDate();
+  } else if (typeof ts.seconds === 'number') {
+    dt = new Date(ts.seconds * 1000);
+  }
+  if (!dt || Number.isNaN(dt.getTime())) return '-';
+
+  const formatted = new Intl.DateTimeFormat(APP_LOCALE, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: APP_TIMEZONE,
+  }).format(dt);
+
+  return `${formatted.replace('.', ':')} WITA`;
+}
+
+/**
+ * Returns today's calendar date YYYY-MM-DD in Asia/Makassar (WITA) timezone.
+ */
+export function getTodayISO(referenceDate: Date = new Date(), timeZone: string = APP_TIMEZONE): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(referenceDate);
+}
+
+/**
+ * Adds/subtracts calendar days from a YYYY-MM-DD string safely in UTC-noon space (no DST/TZ drift).
+ */
+export function shiftISODate(isoDate: string, deltaDays: number): string {
+  const parts = parseISODateParts(isoDate);
+  if (!parts) return isoDate;
+  const dt = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + deltaDays, 12, 0, 0));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
@@ -124,6 +231,8 @@ export function getTransactionTypeLabel(type: TransactionType): string {
       return 'Pengeluaran';
     case 'TRANSFER':
       return 'Transfer Antar Akun';
+    case 'REFUND':
+      return 'Pengembalian Dana (Refund)';
     case 'DEBT_PAYMENT':
       return 'Pembayaran Utang';
     case 'RECEIVABLE_PAYMENT':

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { WorkspaceProvider } from './contexts/WorkspaceContext';
@@ -7,7 +7,7 @@ import { ToastProvider } from './components/ToastProvider';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { AppShell } from './components/layout/AppShell';
 import { QuickTransactionModal } from './components/transactions/QuickTransactionModal';
-import type { AppPage } from './types/finance';
+import type { AppPage, TransactionType } from './types/finance';
 
 const DashboardView = lazy(() =>
   import('./components/dashboard/DashboardView').then((m) => ({ default: m.DashboardView }))
@@ -41,8 +41,8 @@ const FinanceAIView = lazy(() =>
 function RouteLoadingFallback() {
   return (
     <div className="space-y-4 animate-pulse">
-      <div className="h-8 w-48 rounded-xl bg-slate-200 dark:bg-slate-800" />
-      <div className="h-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800" />
+      <div className="h-8 w-48 rounded-[14px] bg-[var(--fh-surface-3)]" />
+      <div className="h-56 rounded-[22px] fh-surface-card" />
     </div>
   );
 }
@@ -51,14 +51,25 @@ function MainRouter() {
   const { authReady, firebaseUser, profileLoading } = useAuth();
   const [activePage, setActivePage] = useState<AppPage>('dashboard');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddType, setQuickAddType] = useState<TransactionType>('EXPENSE');
+  const [quickAddAccountId, setQuickAddAccountId] = useState<string | undefined>(undefined);
+
+  const openQuickAddModal = useCallback(
+    (initialType: TransactionType = 'EXPENSE', initialAccountId?: string) => {
+      setQuickAddType(initialType);
+      setQuickAddAccountId(initialAccountId);
+      setQuickAddOpen(true);
+    },
+    []
+  );
 
   if (!authReady || profileLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F5F7FA] dark:bg-[#0B1120] p-6">
-        <div className="h-11 w-11 rounded-xl bg-[#14213D] dark:bg-[#16A36A] text-white font-bold flex items-center justify-center text-sm mb-3 animate-pulse">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--fh-bg)] p-6">
+        <div className="h-12 w-12 rounded-[14px] bg-gradient-to-br from-blue-500 to-blue-700 text-white font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse shadow-lg">
           FH
         </div>
-        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+        <p className="text-sm font-medium text-[var(--fh-text-muted)]">
           Menyiapkan ruang kerja FINANCE HUB...
         </p>
       </div>
@@ -75,19 +86,25 @@ function MainRouter() {
         return (
           <DashboardView
             onNavigate={setActivePage}
-            onOpenQuickAdd={() => setQuickAddOpen(true)}
+            onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
+            onOpenTransfer={() => openQuickAddModal('TRANSFER')}
           />
         );
       case 'transactions':
       case 'add-transaction':
         return (
           <TransactionsView
-            onOpenQuickAdd={() => setQuickAddOpen(true)}
+            onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
+            onOpenTransfer={() => openQuickAddModal('TRANSFER')}
             onNavigateAccounts={() => setActivePage('accounts')}
           />
         );
       case 'accounts':
-        return <AccountsView />;
+        return (
+          <AccountsView
+            onQuickAddForAccount={(accId) => openQuickAddModal('EXPENSE', accId)}
+          />
+        );
       case 'budgets':
       case 'categories':
         return <BudgetsAndCategoriesView />;
@@ -105,7 +122,8 @@ function MainRouter() {
         return (
           <DashboardView
             onNavigate={setActivePage}
-            onOpenQuickAdd={() => setQuickAddOpen(true)}
+            onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
+            onOpenTransfer={() => openQuickAddModal('TRANSFER')}
           />
         );
     }
@@ -116,7 +134,7 @@ function MainRouter() {
       <AppShell
         activePage={activePage}
         onNavigate={setActivePage}
-        onOpenQuickAdd={() => setQuickAddOpen(true)}
+        onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
         hasOverlayOpen={quickAddOpen}
         onDismissOverlay={() => setQuickAddOpen(false)}
       >
@@ -126,6 +144,8 @@ function MainRouter() {
         open={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
         onNeedAccount={() => setActivePage('accounts')}
+        initialType={quickAddType}
+        initialAccountId={quickAddAccountId}
       />
     </WorkspaceProvider>
   );

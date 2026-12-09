@@ -1,8 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -13,6 +15,9 @@ import {
   onSnapshot,
   orderBy,
   query,
+  where,
+  type DocumentData,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -21,15 +26,22 @@ import {
   createFinancialAccount,
   createTransactionRecord,
   createWorkspaceRecord,
+  deleteFinancialAccountRecord,
   deleteTransactionRecord,
+  fetchTransactionsInDateRange,
+  fetchTransactionsPage,
+  fetchWorkspaceTransactionsCount,
+  inspectFinancialAccountDeletion,
   processTransactionApproval,
   reconcileAccountBalanceRecord,
   seedIndonesianDefaultCategories,
+  updateBudgetRecord,
   updateCategoryRecord,
   updateFinancialAccountRecord,
   updateTransactionRecord,
   updateUserProfileData,
 } from '../services/workspaceService';
+import { mergeAndDeduplicateTransactions } from '../utils/financialCalculations';
 import type {
   AccountType,
   AuditLog,
@@ -57,12 +69,20 @@ interface WorkspaceContextValue {
   accounts: FinancialAccount[];
   categories: Category[];
   transactions: Transaction[];
+  pendingTransactions: Transaction[];
+  hasMoreTransactions: boolean;
+  loadingMoreTransactions: boolean;
+  transactionsError: string | null;
+  totalTransactionsCount: number | null;
+  txMutationVersion: number;
   budgets: Budget[];
   auditLogs: AuditLog[];
   loadingWorkspaceData: boolean;
   canManageFinance: boolean;
   canApprove: boolean;
   isWorkspaceAdmin: boolean;
+  loadMoreTransactions: () => Promise<void>;
+  fetchPeriodTransactions: (startISO: string, endISO: string) => Promise<Transaction[]>;
   switchWorkspace: (workspaceId: string) => Promise<void>;
   createWorkspace: (payload: {
     name: string;
@@ -89,7 +109,21 @@ interface WorkspaceContextValue {
     account: FinancialAccount,
     actualBalance: number,
     note: string
-  ) => Promise<{ adjusted: boolean; difference: number }>;
+  ) => Promise<{
+    adjusted: boolean;
+    difference: number;
+    beforeBalance: number;
+    afterBalance: number;
+  }>;
+  inspectAccountDeletion: (account: FinancialAccount) => Promise<{
+    linkedCount: number;
+    approvedCount: number;
+    transferPartnerCount: number;
+  }>;
+  removeAccount: (
+    account: FinancialAccount,
+    options?: { deleteLinkedTransactions?: boolean }
+  ) => Promise<{ deletedTransactionsCount: number }>;
   addCategory: (payload: { name: string; type: CategoryType; color?: string }) => Promise<string>;
   editCategory: (
     category: Category,
@@ -137,9 +171,20 @@ interface WorkspaceContextValue {
     period: BudgetPeriod;
     allocatedAmount: number;
   }) => Promise<string>;
+  editBudget: (
+    budget: Budget,
+    updates: {
+      period?: BudgetPeriod;
+      allocatedAmount?: number;
+      status?: 'ACTIVE' | 'ARCHIVED';
+    }
+  ) => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+const RECENT_REALTIME_LIMIT = 60;
+const HISTORY_PAGE_SIZE = 50;
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { authReady, firebaseUser, userProfile } = useAuth();
@@ -149,10 +194,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [realtimeRecentTxs, setRealtimeRecentTxs] = useState<Transaction[]>([]);
+  const [pendingTransactions, setPendingTransactions] = useState<Transaction[]>([]);
+  const [olderTransactions, setOlderTransactions] = useState<Transaction[]>([]);
+  const [hasMoreTransactions, setHasMoreTransactions] = useState(false);
+  const [loadingMoreTransactions, setLoadingMoreTransactions] = useState(false);
+  const [transactionsError, setTransactionsError] = useState<string | null>(null);
+  const [totalTransactionsCount, setTotalTransactionsCount] = useState<number | null>(null);
+  const [txMutationVersion, setTxMutationVersion] = useState(0);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loadingWorkspaceData, setLoadingWorkspaceData] = useState(false);
+
+  const recentLastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const olderLastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const periodCacheRef = useRef<Map<string, { version: number; data: Transaction[] }>>(new Map());
+  const txVersionRef = useRef(0);
 
   const uid = firebaseUser?.uid ?? null;
   const emailVerified = Boolean(firebaseUser?.emailVerified);
@@ -199,7 +256,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setMembers([]);
       setAccounts([]);
       setCategories([]);
-      setTransactions([]);
+      setRealtimeRecentTxs([]);
+      setPendingTransactions([]);
+      setOlderTransactions([]);
+      setHasMoreTransactions(false);
+      setLoadingMoreTransactions(false);
+      setTransactionsError(null);
+      setTotalTransactionsCount(null);
+      recentLastDocRef.current = null;
+      olderLastDocRef.current = null;
+      periodCacheRef.current.clear();
       setBudgets([]);
       setAuditLogs([]);
       setLoadingWorkspaceData(false);
@@ -207,7 +273,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
 
     setLoadingWorkspaceData(true);
+    setRealtimeRecentTxs([]);
+    setPendingTransactions([]);
+    setOlderTransactions([]);
+    setHasMoreTransactions(false);
+    setTransactionsError(null);
+    setTotalTransactionsCount(null);
+    recentLastDocRef.current = null;
+    olderLastDocRef.current = null;
+    periodCacheRef.current.clear();
+
     const wsId = activeWorkspaceId;
+
+    const bumpTxVersion = () => {
+      txVersionRef.current += 1;
+      setTxMutationVersion(txVersionRef.current);
+      periodCacheRef.current.clear();
+      void fetchWorkspaceTransactionsCount(wsId)
+        .then((cnt) => setTotalTransactionsCount(cnt))
+        .catch(() => {
+          // Non-fatal count refresh failure (e.g., offline)
+        });
+    };
 
     const unsubWs = onSnapshot(
       doc(db, 'workspaces', wsId),
@@ -251,14 +338,55 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
     );
 
-    const unsubTransactions = onSnapshot(
+    // Real-time stream for the latest RECENT_REALTIME_LIMIT transactions + cursor anchor
+    const unsubRecentTransactions = onSnapshot(
       query(
         collection(db, 'workspaces', wsId, 'transactions'),
         orderBy('transactionDate', 'desc'),
-        limit(120)
+        limit(RECENT_REALTIME_LIMIT)
       ),
       (snap) => {
-        setTransactions(snap.docs.map((d) => d.data() as Transaction));
+        const items = snap.docs.map((d) => d.data() as Transaction);
+        setRealtimeRecentTxs(items);
+        setTransactionsError(null);
+        recentLastDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+
+        // If user hasn't paginated older pages yet, hasMore reflects whether limit was reached
+        if (olderLastDocRef.current === null) {
+          setHasMoreTransactions(snap.docs.length >= RECENT_REALTIME_LIMIT);
+        } else {
+          // Prune deleted transactions from cached older pages using recent changes if any doc disappeared
+          const recentIds = new Set(items.map((t) => t.id));
+          setOlderTransactions((prev) => {
+            if (prev.length === 0) return prev;
+            const oldestRecentDate = items[items.length - 1]?.transactionDate;
+            if (!oldestRecentDate) return prev;
+            return prev.filter(
+              (oldTx) =>
+                oldTx.transactionDate < oldestRecentDate || recentIds.has(oldTx.id)
+            );
+          });
+        }
+        bumpTxVersion();
+      },
+      (error) => {
+        setTransactionsError(
+          error instanceof Error ? error.message : 'Gagal menyinkronkan transaksi.'
+        );
+        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/transactions`);
+      }
+    );
+
+    // Dedicated real-time stream for ALL pending approvals (never truncated by recent limit)
+    const unsubPendingTransactions = onSnapshot(
+      query(
+        collection(db, 'workspaces', wsId, 'transactions'),
+        where('approvalStatus', '==', 'PENDING'),
+        limit(100)
+      ),
+      (snap) => {
+        setPendingTransactions(snap.docs.map((d) => d.data() as Transaction));
+        bumpTxVersion();
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/transactions`);
@@ -294,11 +422,71 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       unsubMembers();
       unsubAccounts();
       unsubCategories();
-      unsubTransactions();
+      unsubRecentTransactions();
+      unsubPendingTransactions();
       unsubBudgets();
       unsubLogs();
     };
   }, [authReady, uid, emailVerified, activeWorkspaceId]);
+
+  const transactions = useMemo(
+    () => mergeAndDeduplicateTransactions(realtimeRecentTxs, pendingTransactions, olderTransactions),
+    [realtimeRecentTxs, pendingTransactions, olderTransactions]
+  );
+
+  const loadMoreTransactions = useCallback(async () => {
+    if (!activeWorkspaceId || loadingMoreTransactions || !hasMoreTransactions) return;
+    const cursor = olderLastDocRef.current ?? recentLastDocRef.current;
+    if (!cursor) {
+      setHasMoreTransactions(false);
+      return;
+    }
+
+    setLoadingMoreTransactions(true);
+    setTransactionsError(null);
+    try {
+      const page = await fetchTransactionsPage(activeWorkspaceId, {
+        pageSize: HISTORY_PAGE_SIZE,
+        cursorDoc: cursor,
+      });
+      if (page.items.length > 0) {
+        setOlderTransactions((prev) => mergeAndDeduplicateTransactions(prev, page.items));
+      }
+      if (page.lastDoc) {
+        olderLastDocRef.current = page.lastDoc;
+      }
+      setHasMoreTransactions(page.hasMore);
+    } catch (err) {
+      setTransactionsError(
+        err instanceof Error ? err.message : 'Gagal memuat riwayat transaksi lama.'
+      );
+      throw err;
+    } finally {
+      setLoadingMoreTransactions(false);
+    }
+  }, [activeWorkspaceId, loadingMoreTransactions, hasMoreTransactions]);
+
+  const fetchPeriodTransactions = useCallback(
+    async (startISO: string, endISO: string): Promise<Transaction[]> => {
+      if (!activeWorkspaceId) return [];
+      const cacheKey = `${activeWorkspaceId}::${startISO}::${endISO}`;
+      const currentVer = txVersionRef.current;
+      const cached = periodCacheRef.current.get(cacheKey);
+      if (cached && cached.version === currentVer) {
+        return cached.data;
+      }
+
+      const rangeDocs = await fetchTransactionsInDateRange(activeWorkspaceId, startISO, endISO);
+      // Overlay real-time transactions within the same range to guarantee live sync consistency
+      const liveInRange = mergeAndDeduplicateTransactions(realtimeRecentTxs, pendingTransactions).filter(
+        (tx) => tx.transactionDate >= startISO && tx.transactionDate <= endISO
+      );
+      const merged = mergeAndDeduplicateTransactions(liveInRange, rangeDocs);
+      periodCacheRef.current.set(cacheKey, { version: currentVer, data: merged });
+      return merged;
+    },
+    [activeWorkspaceId, realtimeRecentTxs, pendingTransactions]
+  );
 
   const memberRole: UserRole = useMemo(() => {
     const found = members.find((m) => m.userId === uid);
@@ -380,6 +568,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       account,
       actualBalance,
       note
+    );
+  };
+
+  const inspectAccountDeletion = async (account: FinancialAccount) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return inspectFinancialAccountDeletion(activeWorkspaceId, account.id);
+  };
+
+  const removeAccount = async (
+    account: FinancialAccount,
+    options?: { deleteLinkedTransactions?: boolean }
+  ) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return deleteFinancialAccountRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      account,
+      options
     );
   };
 
@@ -515,6 +727,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return createBudgetRecord(activeWorkspaceId, firebaseUser, currentUserName, payload);
   };
 
+  const editBudget = async (
+    budget: Budget,
+    updates: {
+      period?: BudgetPeriod;
+      allocatedAmount?: number;
+      status?: 'ACTIVE' | 'ARCHIVED';
+    }
+  ) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    await updateBudgetRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      budget,
+      updates
+    );
+  };
+
   return (
     <WorkspaceContext.Provider
       value={{
@@ -526,17 +758,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         accounts,
         categories,
         transactions,
+        pendingTransactions,
+        hasMoreTransactions,
+        loadingMoreTransactions,
+        transactionsError,
+        totalTransactionsCount,
+        txMutationVersion,
         budgets,
         auditLogs,
         loadingWorkspaceData,
         canManageFinance,
         canApprove,
         isWorkspaceAdmin,
+        loadMoreTransactions,
+        fetchPeriodTransactions,
         switchWorkspace,
         createWorkspace,
         addAccount,
         editAccount,
         reconcileAccount,
+        inspectAccountDeletion,
+        removeAccount,
         addCategory,
         editCategory,
         seedDefaultCategories,
@@ -545,6 +787,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         removeTransaction,
         reviewTransaction,
         addBudget,
+        editBudget,
       }}
     >
       {children}

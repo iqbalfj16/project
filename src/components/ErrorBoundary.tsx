@@ -40,21 +40,21 @@ export class ErrorBoundary extends Component<Props, State> {
   public render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F5F7FA] dark:bg-[#0B1120] p-6">
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400">
+        <div className="min-h-screen flex items-center justify-center bg-[var(--fh-bg)] p-6">
+          <div className="w-full max-w-lg rounded-[24px] fh-surface-card p-8 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[14px] bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]">
               <AlertTriangle className="h-6 w-6" />
             </div>
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+            <h1 className="font-display text-xl font-bold text-[var(--fh-text)]">
               Terjadi Gangguan Aplikasi
             </h1>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="mt-2 text-sm text-[var(--fh-text-muted)] leading-relaxed">
               {this.state.message || 'Sistem mengalami kesalahan tak terduga saat memuat data keuangan.'}
             </p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 py-2.5 text-sm font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+              className="mt-6 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#2563EB] dark:bg-[#3B82F6] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-95 transition-opacity cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" />
               Muat Ulang Halaman

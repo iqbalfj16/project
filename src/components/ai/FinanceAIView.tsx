@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Send, Settings2, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { useOnlineStatus } from '../../hooks/useNetworkAndPWA';
@@ -9,7 +9,20 @@ import {
   setCustomApiBaseUrl,
 } from '../../lib/capacitor';
 import type { FinancialAccount, Transaction } from '../../types/finance';
-import { formatIDR, getTodayISO, getWorkspaceTypeLabel } from '../../utils/formatters';
+import {
+  computeBudgetProgress,
+  computeCategoryBreakdown,
+  computePeriodSummary,
+  computeTotalLiquidBalance,
+} from '../../utils/financialCalculations';
+import { formatDateID, formatIDR, getTodayISO, getWorkspaceTypeLabel } from '../../utils/formatters';
+import {
+  Button,
+  Chip,
+  FH_INPUT_CLASS,
+  PageHeader,
+  SurfaceCard,
+} from '../ui/DesignSystem';
 
 interface ChatMessage {
   id: string;
@@ -158,7 +171,7 @@ function answerFinanceQuestionLocally(
       lines.push('Pemasukan terbesar bulan ini:');
       for (const tx of topIncomes) {
         lines.push(
-          `- ${tx.description || tx.categoryName || 'Pemasukan'} (${tx.transactionDate}): ${formatIDR(tx.amount)}`
+          `- ${tx.description || tx.categoryName || 'Pemasukan'} (${formatDateID(tx.transactionDate)}): ${formatIDR(tx.amount)}`
         );
       }
     }
@@ -289,9 +302,19 @@ function answerFinanceQuestionLocally(
 }
 
 export function FinanceAIView() {
-  const { activeWorkspace, accounts, transactions, budgets } = useWorkspace();
+  const {
+    activeWorkspaceId,
+    activeWorkspace,
+    accounts,
+    transactions,
+    pendingTransactions,
+    budgets,
+    txMutationVersion,
+    fetchPeriodTransactions,
+  } = useWorkspace();
   const isOnline = useOnlineStatus();
 
+  const [monthPeriodTxs, setMonthPeriodTxs] = useState<Transaction[] | null>(null);
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -299,61 +322,70 @@ export function FinanceAIView() {
   const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl());
   const [backendVersion, setBackendVersion] = useState(0);
 
+  useEffect(() => {
+    if (!activeWorkspaceId) {
+      setMonthPeriodTxs(null);
+      return;
+    }
+    let cancelled = false;
+    const today = getTodayISO();
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const monthEnd = `${today.slice(0, 7)}-31`;
+
+    void fetchPeriodTransactions(monthStart, monthEnd)
+      .then((list) => {
+        if (!cancelled) setMonthPeriodTxs(list);
+      })
+      .catch(() => {
+        if (!cancelled) setMonthPeriodTxs(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, txMutationVersion, fetchPeriodTransactions]);
+
   const backendReady = useMemo(() => {
     void backendVersion;
     return hasConfiguredApiBackend();
   }, [backendVersion]);
 
-  const workspaceSummary = useMemo<WorkspaceAISummary>(() => {
-    const currentMonth = getTodayISO().slice(0, 7);
-    const activeAccounts = accounts.filter((a) => a.status === 'ACTIVE');
-    const totalBalance = activeAccounts.reduce((s, a) => s + Number(a.currentBalance || 0), 0);
+  const activeSourceTxs = monthPeriodTxs ?? transactions;
 
-    const monthApproved = transactions.filter(
+  const workspaceSummary = useMemo<WorkspaceAISummary>(() => {
+    const today = getTodayISO();
+    const currentMonth = today.slice(0, 7);
+    const activeAccounts = accounts.filter((a) => a.status === 'ACTIVE');
+    const totalBalance = computeTotalLiquidBalance(accounts);
+
+    const monthApproved = activeSourceTxs.filter(
       (t) => t.approvalStatus === 'APPROVED' && t.transactionDate.startsWith(currentMonth)
     );
+    const periodSummary = computePeriodSummary(monthApproved);
+    const topCategories = computeCategoryBreakdown(monthApproved, 6).map((c) => ({
+      name: c.name,
+      total: c.value,
+    }));
 
-    let monthIncome = 0;
-    let monthExpense = 0;
-    const catTotals = new Map<string, number>();
-
-    for (const tx of monthApproved) {
-      if (tx.type === 'INCOME' || tx.type === 'RECEIVABLE_PAYMENT') {
-        monthIncome += Number(tx.amount || 0);
-      } else if (tx.type === 'EXPENSE' || tx.type === 'DEBT_PAYMENT') {
-        monthExpense += Number(tx.amount || 0);
-        const cat = tx.categoryName || 'Tanpa Kategori';
-        catTotals.set(cat, (catTotals.get(cat) ?? 0) + Number(tx.amount || 0));
-      }
-    }
-
-    const topCategories = Array.from(catTotals.entries())
-      .map(([name, total]) => ({ name, total }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 6);
-
-    const activeBudgets = budgets
-      .filter((b) => b.status === 'ACTIVE')
-      .map((b) => {
-        const used = monthApproved
-          .filter((t) => t.type === 'EXPENSE' && t.categoryId === b.categoryId)
-          .reduce((s, t) => s + Number(t.amount || 0), 0);
-        return {
-          category: b.categoryName,
-          allocated: b.allocatedAmount,
-          used,
-          remaining: b.allocatedAmount - used,
-        };
-      });
+    const activeBudgets = computeBudgetProgress(
+      budgets.filter((b) => b.period === 'MONTHLY'),
+      monthApproved,
+      today
+    ).map((b) => ({
+      category: b.categoryName,
+      allocated: b.allocatedAmount,
+      used: b.used,
+      remaining: b.remaining,
+    }));
 
     return {
       workspaceName: activeWorkspace?.name ?? 'Ruang Kerja',
       workspaceType: activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'Pribadi',
       month: currentMonth,
       totalBalance,
-      monthIncome,
-      monthExpense,
-      netCashFlow: monthIncome - monthExpense,
+      monthIncome: periodSummary.income,
+      monthExpense: periodSummary.netExpense,
+      netCashFlow: periodSummary.netCashFlow,
       accounts: activeAccounts.map((a) => ({
         name: a.name,
         type: a.accountType,
@@ -361,9 +393,9 @@ export function FinanceAIView() {
       })),
       topExpenseCategories: topCategories,
       budgets: activeBudgets,
-      pendingApprovalsCount: transactions.filter((t) => t.approvalStatus === 'PENDING').length,
+      pendingApprovalsCount: pendingTransactions.length,
     };
-  }, [activeWorkspace, accounts, transactions, budgets]);
+  }, [activeWorkspace, accounts, activeSourceTxs, pendingTransactions, budgets]);
 
   const askAI = async (textToAsk: string) => {
     const clean = textToAsk.trim();
@@ -378,7 +410,7 @@ export function FinanceAIView() {
     setQuestion('');
 
     if (!isOnline || !backendReady) {
-      const localAnswer = answerFinanceQuestionLocally(clean, workspaceSummary, transactions);
+      const localAnswer = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
       setMessages((prev) => [
         ...prev,
         {
@@ -402,7 +434,7 @@ export function FinanceAIView() {
       });
       const data = (await res.json()) as { answer?: string; error?: string };
       if (!res.ok || !data.answer) {
-        const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, transactions);
+        const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
         setMessages((prev) => [
           ...prev,
           {
@@ -422,7 +454,7 @@ export function FinanceAIView() {
         ]);
       }
     } catch {
-      const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, transactions);
+      const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
       setMessages((prev) => [
         ...prev,
         {
@@ -449,113 +481,100 @@ export function FinanceAIView() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            FINANCE AI
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Asisten analisis keuangan cerdas untuk ruang kerja {workspaceSummary.workspaceName}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold">
+    <div className="space-y-5 sm:space-y-6 max-w-4xl">
+      <PageHeader
+        title="FINANCE AI"
+        subtitle={`Asisten analisis keuangan cerdas untuk ruang kerja ${workspaceSummary.workspaceName}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             {isOnline && backendReady ? (
-              <span className="inline-flex items-center gap-1.5 text-[#16A36A]">
-                <Wifi className="h-4 w-4" />
+              <Chip tone="mint" icon={<Wifi className="h-3.5 w-3.5" />}>
                 Online · Gemini AI Siap
-              </span>
+              </Chip>
             ) : isOnline ? (
-              <span className="inline-flex items-center gap-1.5 text-[#16A36A]">
-                <Sparkles className="h-4 w-4" />
+              <Chip tone="electric" icon={<Sparkles className="h-3.5 w-3.5" />}>
                 Online · Analisis Lokal Cerdas
-              </span>
+              </Chip>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                <WifiOff className="h-4 w-4" />
+              <Chip tone="amber" icon={<WifiOff className="h-3.5 w-3.5" />}>
                 Offline · Analisis Lokal Cerdas
-              </span>
+              </Chip>
             )}
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setShowServerConfig((v) => !v)}
-            title="Atur URL Server AI"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            Server AI
-          </button>
-        </div>
-      </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowServerConfig((v) => !v)}
+              title="Atur URL Server AI"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              Server AI
+            </Button>
+          </div>
+        }
+      />
 
       {showServerConfig && (
-        <form
-          onSubmit={handleSaveServerUrl}
-          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3"
-        >
-          <div>
-            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              URL Server Gemini AI (Opsional)
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend Express Anda agar terhubung ke Gemini AI.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="url"
-              value={serverUrlInput}
-              onChange={(e) => setServerUrlInput(e.target.value)}
-              placeholder="https://server-anda.run.app"
-              className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#14213D] dark:focus:ring-[#16A36A]"
-            />
-            <button
-              type="submit"
-              className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-4 text-xs font-semibold text-white cursor-pointer"
-            >
-              Simpan
-            </button>
-          </div>
-        </form>
+        <SurfaceCard padding="sm">
+          <form onSubmit={handleSaveServerUrl} className="space-y-3">
+            <div>
+              <p className="text-xs font-semibold text-[var(--fh-text)]">
+                URL Server Gemini AI (Opsional)
+              </p>
+              <p className="text-[11px] text-[var(--fh-text-muted)] mt-0.5">
+                Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend Express Anda agar terhubung ke Gemini AI.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="url"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+                placeholder="https://server-anda.run.app"
+                className={`${FH_INPUT_CLASS} flex-1 min-w-0 text-xs`}
+              />
+              <Button type="submit" size="sm">
+                Simpan
+              </Button>
+            </div>
+          </form>
+        </SurfaceCard>
       )}
 
       {/* Live Local Summary Card (Always available offline & online) */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Saldo Aktif</p>
-          <p className="mt-1 text-sm font-bold font-mono tabular-nums-strict text-slate-900 dark:text-white">
+      <SurfaceCard className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <p className="text-[11px] text-[var(--fh-text-muted)]">Saldo Aktif</p>
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
             {formatIDR(workspaceSummary.totalBalance)}
           </p>
         </div>
-        <div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Pemasukan Bulan Ini</p>
-          <p className="mt-1 text-sm font-bold font-mono tabular-nums-strict text-[#16A36A]">
+        <div className="min-w-0">
+          <p className="text-[11px] text-[var(--fh-text-muted)]">Pemasukan Bulan Ini</p>
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-mint)] break-words">
             {formatIDR(workspaceSummary.monthIncome)}
           </p>
         </div>
-        <div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Pengeluaran Bulan Ini</p>
-          <p className="mt-1 text-sm font-bold font-mono tabular-nums-strict text-red-600 dark:text-red-400">
+        <div className="min-w-0">
+          <p className="text-[11px] text-[var(--fh-text-muted)]">Pengeluaran Bulan Ini</p>
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-coral)] break-words">
             {formatIDR(workspaceSummary.monthExpense)}
           </p>
         </div>
-        <div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Arus Kas Bersih</p>
-          <p className="mt-1 text-sm font-bold font-mono tabular-nums-strict text-slate-900 dark:text-white">
+        <div className="min-w-0">
+          <p className="text-[11px] text-[var(--fh-text-muted)]">Arus Kas Bersih</p>
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
             {formatIDR(workspaceSummary.netCashFlow)}
           </p>
         </div>
-      </div>
+      </SurfaceCard>
 
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+      <SurfaceCard className="space-y-4">
         {messages.length === 0 ? (
-          <div className="space-y-4 py-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
-              <Sparkles className="h-4 w-4 text-[#16A36A]" />
+          <div className="space-y-4 py-2">
+            <div className="flex items-center gap-2 font-display text-sm font-bold text-[var(--fh-text)]">
+              <Sparkles className="h-4 w-4 text-[var(--fh-accent)] shrink-0" />
               <span>Ajukan Pertanyaan Analisis Keuangan</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -564,7 +583,7 @@ export function FinanceAIView() {
                   key={q}
                   type="button"
                   onClick={() => void askAI(q)}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="text-left rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 p-3.5 text-xs font-medium text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] transition-colors cursor-pointer"
                 >
                   {q}
                 </button>
@@ -579,12 +598,12 @@ export function FinanceAIView() {
                 className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed ${
+                  className={`max-w-[88%] sm:max-w-[85%] rounded-[18px] px-4 py-3 text-sm whitespace-pre-wrap break-words leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#14213D] text-white dark:bg-[#16A36A]'
+                      ? 'bg-[var(--fh-accent)] text-white'
                       : m.isError
-                      ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                      ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-rose-500/25'
+                      : 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border)]'
                   }`}
                 >
                   {m.text}
@@ -592,31 +611,30 @@ export function FinanceAIView() {
               </div>
             ))}
             {loading && (
-              <div className="text-xs text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-[var(--fh-text-muted)]">
                 FINANCE AI sedang menganalisis data ruang kerja Anda...
               </div>
             )}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <form onSubmit={handleSubmit} className="flex gap-2 pt-3 border-t border-[var(--fh-border)]">
           <input
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Tanyakan arus kas, pengeluaran terbesar, atau sisa anggaran..."
-            className="flex-1 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#14213D] dark:focus:ring-[#16A36A]"
+            placeholder="Tanyakan arus kas, pengeluaran, atau anggaran..."
+            className={`${FH_INPUT_CLASS} flex-1 min-w-0`}
           />
-          <button
+          <Button
             type="submit"
             disabled={loading || !question.trim()}
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-4 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
           >
             <Send className="h-4 w-4" />
-            Kirim
-          </button>
+            <span>Kirim</span>
+          </Button>
         </form>
-      </div>
+      </SurfaceCard>
     </div>
   );
 }

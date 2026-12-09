@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Clock, X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
@@ -10,15 +10,31 @@ import {
   getTransactionTypeLabel,
 } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  FH_INPUT_CLASS,
+  ModalShell,
+  PageHeader,
+  SectionHeader,
+  SurfaceCard,
+} from '../ui/DesignSystem';
 
 export function ApprovalsView() {
   const { firebaseUser } = useAuth();
-  const { transactions, canApprove, memberRole, reviewTransaction } = useWorkspace();
+  const { transactions, accounts, canApprove, memberRole, reviewTransaction } = useWorkspace();
   const { showToast } = useToast();
 
   const [rejectTarget, setRejectTarget] = useState<Transaction | null>(null);
   const [reason, setReason] = useState('');
   const [processingId, setProcessingId] = useState<string | null>(null);
+
+  const accountNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of accounts) map.set(a.id, a.name);
+    return map;
+  }, [accounts]);
 
   const pendingList = transactions.filter((t) => t.approvalStatus === 'PENDING');
   const historyList = transactions.filter((t) => t.approvalStatus !== 'PENDING').slice(0, 15);
@@ -59,79 +75,84 @@ export function ApprovalsView() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-          Pusat Persetujuan
-        </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Tinjau pengajuan pengeluaran dan transaksi yang membutuhkan otorisasi
-        </p>
-      </div>
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Pusat Persetujuan"
+        subtitle="Tinjau pengajuan pengeluaran dan transaksi yang membutuhkan otorisasi"
+      />
 
       {/* Pending Queue */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Antrean Menunggu ({pendingList.length})
-          </h2>
-          <Clock className="h-4 w-4 text-amber-500" />
-        </div>
+      <SurfaceCard>
+        <SectionHeader
+          title={`Antrean Menunggu (${pendingList.length})`}
+          action={<Clock className="h-4 w-4 text-[var(--fh-amber)]" />}
+          className="mb-4"
+        />
 
         {pendingList.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-            Semua pengajuan transaksi telah diproses.
-          </div>
+          <EmptyState
+            icon={<Check className="h-5 w-5 text-[var(--fh-mint)]" />}
+            title="Semua pengajuan telah diproses"
+            description="Tidak ada transaksi berstatus menunggu persetujuan pada ruang kerja saat ini."
+          />
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--fh-border)]">
             {pendingList.map((tx) => {
               const allowed = canReviewThisTx(tx);
               const busy = processingId === tx.id;
+              const accountLabel = accountNameMap.get(tx.accountId) ?? tx.accountId;
+
               return (
                 <div
                   key={tx.id}
                   className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
                 >
-                  <div>
-                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[var(--fh-text)] break-words">
                       {tx.description}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {formatDateID(tx.transactionDate)} · {getTransactionTypeLabel(tx.type)} · Diajukan oleh{' '}
-                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                    <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">
+                      {formatDateID(tx.transactionDate)} · {getTransactionTypeLabel(tx.type)} ·{' '}
+                      {accountLabel} · Diajukan oleh{' '}
+                      <span className="font-semibold text-[var(--fh-text-secondary)]">
                         {tx.createdByName}
                       </span>
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-4">
-                    <span className="text-base font-bold font-mono tabular-nums-strict text-slate-900 dark:text-white">
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <span className="text-base font-bold font-mono tabular-nums-strict text-[var(--fh-text)]">
                       {formatIDR(tx.amount)}
                     </span>
 
                     {allowed ? (
                       <div className="flex items-center gap-2">
-                        <button
+                        <Button
                           type="button"
+                          variant="emerald"
+                          size="sm"
                           disabled={busy}
-                          onClick={() => handleApprove(tx)}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#16A36A] px-3.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                          onClick={() => void handleApprove(tx)}
                         >
                           <Check className="h-3.5 w-3.5" />
                           Setujui
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="secondary"
+                          size="sm"
                           disabled={busy}
                           onClick={() => setRejectTarget(tx)}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-red-200 dark:border-red-900 px-3.5 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50 cursor-pointer"
+                          className="border-rose-500/25 bg-[var(--fh-coral-soft)]/70 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)]"
                         >
                           <X className="h-3.5 w-3.5" />
                           Tolak
-                        </button>
+                        </Button>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400">Menunggu Penyetuju</span>
+                      <Chip size="sm" tone="amber">
+                        Menunggu Penyetuju
+                      </Chip>
                     )}
                   </div>
                 </div>
@@ -139,94 +160,101 @@ export function ApprovalsView() {
             })}
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {/* Recent Decisions */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
-          Riwayat Keputusan Terbaru
-        </h2>
+      <SurfaceCard>
+        <SectionHeader
+          title="Riwayat Keputusan Terbaru"
+          className="mb-4"
+        />
         {historyList.length === 0 ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400">Belum ada riwayat keputusan.</p>
+          <p className="text-xs text-[var(--fh-text-muted)]">
+            Belum ada riwayat keputusan.
+          </p>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--fh-border)]">
             {historyList.map((tx) => (
               <div key={tx.id} className="py-3 flex items-center justify-between gap-4 text-xs">
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  <p className="font-semibold text-[var(--fh-text)] truncate">
                     {tx.description}
                   </p>
-                  <p className="text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[var(--fh-text-muted)] truncate">
                     {formatDateID(tx.transactionDate)} · {tx.createdByName}
                     {tx.rejectionReason ? ` · Alasan: ${tx.rejectionReason}` : ''}
                   </p>
                 </div>
-                <div className="text-right shrink-0">
-                  <p className="font-mono tabular-nums-strict font-semibold text-slate-900 dark:text-slate-100">
+                <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                  <p className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
                     {formatIDR(tx.amount)}
                   </p>
-                  <p
-                    className={`font-semibold ${
-                      tx.approvalStatus === 'APPROVED'
-                        ? 'text-[#16A36A]'
-                        : 'text-red-600 dark:text-red-400'
-                    }`}
+                  <Chip
+                    size="sm"
+                    tone={tx.approvalStatus === 'APPROVED' ? 'mint' : 'coral'}
                   >
                     {getApprovalStatusLabel(tx.approvalStatus)}
-                  </p>
+                  </Chip>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </SurfaceCard>
 
       {/* Reject Reason Modal */}
-      {rejectTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Tolak Pengajuan Transaksi
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Transaksi: <strong className="text-slate-900 dark:text-slate-100">{rejectTarget.description}</strong> ({formatIDR(rejectTarget.amount)})
-            </p>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Alasan Penolakan
-              </label>
-              <textarea
-                rows={3}
-                maxLength={240}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Contoh: Lampiran bukti belum sesuai atau melebihi batas anggaran"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setRejectTarget(null);
-                  setReason('');
-                }}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={processingId !== null}
-                onClick={handleRejectConfirm}
-                className="min-h-[40px] rounded-xl bg-red-600 px-4 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer"
-              >
-                Konfirmasi Tolak
-              </button>
-            </div>
+      <ModalShell
+        open={Boolean(rejectTarget)}
+        onClose={() => {
+          setRejectTarget(null);
+          setReason('');
+        }}
+        title="Tolak Pengajuan Transaksi"
+        subtitle={
+          rejectTarget
+            ? `${rejectTarget.description} (${formatIDR(rejectTarget.amount)})`
+            : undefined
+        }
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Alasan Penolakan
+            </label>
+            <textarea
+              rows={3}
+              maxLength={240}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Contoh: Lampiran bukti belum sesuai atau melebihi batas anggaran"
+              className={`${FH_INPUT_CLASS} py-2.5 min-h-[88px] resize-y`}
+            />
+          </div>
+          <div className="flex justify-end gap-2.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setRejectTarget(null);
+                setReason('');
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={processingId !== null}
+              onClick={() => void handleRejectConfirm()}
+            >
+              {processingId ? 'Memproses...' : 'Konfirmasi Tolak'}
+            </Button>
           </div>
         </div>
-      )}
+      </ModalShell>
     </div>
   );
 }

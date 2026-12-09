@@ -1,9 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Lock, Moon, Sun, User as UserIcon } from 'lucide-react';
+import { Lock, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { updateUserProfileData } from '../../services/workspaceService';
+import type { ThemeMode } from '../../types/finance';
 import { useToast } from '../ToastProvider';
+import {
+  Button,
+  FH_INPUT_CLASS,
+  PageHeader,
+  SegmentedControl,
+  SurfaceCard,
+} from '../ui/DesignSystem';
+
+const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
+  { value: 'light', label: 'Mode Terang' },
+  { value: 'dark', label: 'Mode Gelap' },
+];
 
 export function ProfileSettingsView() {
   const {
@@ -47,6 +60,7 @@ export function ProfileSettingsView() {
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingProfile) return;
     setSavingProfile(true);
     try {
       await updateProfileInfo({
@@ -62,7 +76,7 @@ export function ProfileSettingsView() {
     }
   };
 
-  const handleThemeChange = async (next: 'light' | 'dark') => {
+  const handleThemeChange = async (next: ThemeMode) => {
     setTheme(next);
     if (firebaseUser) {
       try {
@@ -75,6 +89,7 @@ export function ProfileSettingsView() {
 
   const handleChangePassword = async (e: FormEvent) => {
     e.preventDefault();
+    if (savingPassword) return;
     if (newPassword.length < 6) {
       showToast('Kata sandi baru minimal 6 karakter.', 'error');
       return;
@@ -93,140 +108,111 @@ export function ProfileSettingsView() {
   };
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-          Profil &amp; Pengaturan
-        </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Kelola identitas akun, preferensi tampilan, dan keamanan sesi Anda
-        </p>
-      </div>
+    <div className="space-y-5 sm:space-y-6 max-w-3xl">
+      <PageHeader
+        title="Profil & Pengaturan"
+        subtitle="Kelola identitas akun, preferensi tampilan, dan keamanan sesi Anda"
+      />
 
       {/* Profile Form */}
-      <form
-        onSubmit={handleSaveProfile}
-        className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
-      >
-        <div className="flex items-center gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-          {userProfile?.photoURL ? (
-            <img
-              src={userProfile.photoURL}
-              alt={displayName}
-              referrerPolicy="no-referrer"
-              className="h-12 w-12 rounded-full object-cover border border-slate-200 dark:border-slate-700"
-            />
-          ) : (
-            <div className="h-12 w-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
-              <UserIcon className="h-5 w-5" />
+      <SurfaceCard padding="lg">
+        <form onSubmit={handleSaveProfile} className="space-y-4">
+          <div className="flex items-center gap-3 pb-4 border-b border-[var(--fh-border)]">
+            {userProfile?.photoURL ? (
+              <img
+                src={userProfile.photoURL}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                className="h-12 w-12 rounded-full object-cover border border-[var(--fh-border-strong)] shrink-0"
+              />
+            ) : (
+              <div className="h-12 w-12 rounded-full bg-[var(--fh-accent-soft)] flex items-center justify-center text-[var(--fh-accent)] shrink-0">
+                <UserIcon className="h-5 w-5" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold text-[var(--fh-text)] truncate">
+                {userProfile?.displayName || firebaseUser?.displayName || 'Pengguna'}
+              </p>
+              <p className="text-xs text-[var(--fh-text-muted)] truncate">
+                {userPrivateInfo?.email || firebaseUser?.email || '-'}
+              </p>
             </div>
-          )}
-          <div>
-            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {userProfile?.displayName || firebaseUser?.displayName || 'Pengguna'}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {userPrivateInfo?.email || firebaseUser?.email || '-'}
-            </p>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Nama Tampilan
-            </label>
-            <input
-              type="text"
-              required
-              maxLength={100}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                Nama Tampilan
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={100}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className={FH_INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                Nomor Telepon (Terisolasi)
+              </label>
+              <input
+                type="tel"
+                maxLength={30}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+62 812..."
+                className={FH_INPUT_CLASS}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                URL Foto Profil (Opsional)
+              </label>
+              <input
+                type="url"
+                maxLength={500}
+                value={photoURL}
+                onChange={(e) => setPhotoURL(e.target.value)}
+                placeholder="https://..."
+                className={FH_INPUT_CLASS}
+              />
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Nomor Telepon (Terisolasi)
-            </label>
-            <input
-              type="tel"
-              maxLength={30}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+62 812..."
-              className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              URL Foto Profil (Opsional)
-            </label>
-            <input
-              type="url"
-              maxLength={500}
-              value={photoURL}
-              onChange={(e) => setPhotoURL(e.target.value)}
-              placeholder="https://..."
-              className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-            />
-          </div>
-        </div>
 
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="min-h-[42px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-          >
-            {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
-          </button>
-        </div>
-      </form>
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" disabled={savingProfile}>
+              {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
+            </Button>
+          </div>
+        </form>
+      </SurfaceCard>
 
       {/* Theme Preferences */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <SurfaceCard padding="lg" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
             Tema Tampilan Antarmuka
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Pilih mode terang atau mode gelap yang nyaman untuk mata Anda
+          <p className="text-xs text-[var(--fh-text-muted)] mt-0.5">
+            Pilih mode gelap Private Banking atau mode terang yang nyaman untuk mata Anda
           </p>
         </div>
-        <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start">
-          <button
-            type="button"
-            onClick={() => void handleThemeChange('light')}
-            className={`min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              theme === 'light'
-                ? 'bg-white text-[#14213D] shadow-sm'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <Sun className="h-3.5 w-3.5" />
-            Mode Terang
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleThemeChange('dark')}
-            className={`min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-lg text-xs font-semibold cursor-pointer ${
-              theme === 'dark'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <Moon className="h-3.5 w-3.5" />
-            Mode Gelap
-          </button>
-        </div>
-      </div>
+        <SegmentedControl
+          ariaLabel="Pilih tema antarmuka"
+          options={THEME_OPTIONS}
+          value={theme}
+          onChange={(next) => void handleThemeChange(next)}
+        />
+      </SurfaceCard>
 
       {/* Password Change */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
+      <SurfaceCard padding="lg">
         <div className="flex items-center gap-2 mb-3">
-          <Lock className="h-4 w-4 text-[#14213D] dark:text-[#16A36A]" />
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          <Lock className="h-4 w-4 text-[var(--fh-accent)]" />
+          <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
             Keamanan &amp; Kata Sandi
           </h2>
         </div>
@@ -235,7 +221,7 @@ export function ProfileSettingsView() {
           <form onSubmit={handleChangePassword} className="space-y-4 mt-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
                   Kata Sandi Saat Ini
                 </label>
                 <input
@@ -243,11 +229,11 @@ export function ProfileSettingsView() {
                   required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+                  className={FH_INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
                   Kata Sandi Baru
                 </label>
                 <input
@@ -256,26 +242,22 @@ export function ProfileSettingsView() {
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+                  className={FH_INPUT_CLASS}
                 />
               </div>
             </div>
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-4 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-              >
+              <Button type="submit" size="sm" disabled={savingPassword}>
                 {savingPassword ? 'Memperbarui...' : 'Perbarui Kata Sandi'}
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
             Akun Anda masuk menggunakan penyedia Google OAuth. Pengaturan kata sandi dikelola melalui keamanan Akun Google Anda.
           </p>
         )}
-      </div>
+      </SurfaceCard>
     </div>
   );
 }

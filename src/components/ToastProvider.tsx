@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 
-type ToastVariant = 'success' | 'error' | 'info';
+export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
 interface ToastItem {
   id: string;
@@ -35,36 +35,53 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"
+        className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg transition-all ${
+            className={`pointer-events-auto fh-glass-panel flex items-start gap-3 rounded-[16px] border px-4 py-3 text-sm text-[var(--fh-text)] shadow-xl transition-all ${
               t.variant === 'success'
-                ? 'bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-800 text-slate-900 dark:text-slate-100'
+                ? 'border-emerald-500/35'
                 : t.variant === 'error'
-                ? 'bg-white dark:bg-slate-900 border-red-200 dark:border-red-800 text-slate-900 dark:text-slate-100'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                ? 'border-rose-500/40'
+                : t.variant === 'warning'
+                ? 'border-amber-500/40'
+                : 'border-blue-500/35'
             }`}
           >
             {t.variant === 'success' && (
-              <CheckCircle2 className="h-5 w-5 text-[#16A36A] shrink-0 mt-0.5" />
+              <CheckCircle2
+                className="h-5 w-5 text-[var(--fh-mint)] shrink-0 mt-0.5"
+                strokeWidth={1.75}
+              />
             )}
             {t.variant === 'error' && (
-              <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <AlertCircle
+                className="h-5 w-5 text-[var(--fh-coral)] shrink-0 mt-0.5"
+                strokeWidth={1.75}
+              />
+            )}
+            {t.variant === 'warning' && (
+              <AlertTriangle
+                className="h-5 w-5 text-[var(--fh-amber)] shrink-0 mt-0.5"
+                strokeWidth={1.75}
+              />
             )}
             {t.variant === 'info' && (
-              <Info className="h-5 w-5 text-[#14213D] dark:text-slate-300 shrink-0 mt-0.5" />
+              <Info
+                className="h-5 w-5 text-[var(--fh-accent)] shrink-0 mt-0.5"
+                strokeWidth={1.75}
+              />
             )}
-            <p className="flex-1 leading-snug">{t.message}</p>
+            <p className="flex-1 leading-snug text-xs sm:text-sm font-medium">{t.message}</p>
             <button
               type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Tutup notifikasi"
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 cursor-pointer"
+              className="min-h-[36px] min-w-[36px] -my-1 -mr-1.5 flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </div>
         ))}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Building2, CheckCircle2, Home, Plus, Shield, User as UserIcon } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import type { WorkspaceType } from '../../types/finance';
@@ -8,6 +8,25 @@ import {
   getWorkspaceTypeLabel,
 } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
+import {
+  Button,
+  Chip,
+  FH_INPUT_CLASS,
+  FH_SELECT_CLASS,
+  PageHeader,
+  SectionHeader,
+  SegmentedControl,
+  SurfaceCard,
+} from '../ui/DesignSystem';
+
+type AuditModuleFilter = 'ALL' | 'TRANSACTIONS' | 'ACCOUNTS' | 'BUDGETS';
+
+const AUDIT_FILTER_OPTIONS: { value: AuditModuleFilter; label: string }[] = [
+  { value: 'ALL', label: 'Semua' },
+  { value: 'TRANSACTIONS', label: 'Transaksi' },
+  { value: 'ACCOUNTS', label: 'Akun' },
+  { value: 'BUDGETS', label: 'Anggaran' },
+];
 
 export function WorkspacesView() {
   const {
@@ -26,10 +45,17 @@ export function WorkspacesView() {
   const [type, setType] = useState<WorkspaceType>('BUSINESS');
   const [description, setDescription] = useState('');
   const [approvalThreshold, setApprovalThreshold] = useState('0');
+  const [auditFilter, setAuditFilter] = useState<AuditModuleFilter>('ALL');
   const [submitting, setSubmitting] = useState(false);
+
+  const filteredLogs = useMemo(() => {
+    if (auditFilter === 'ALL') return auditLogs;
+    return auditLogs.filter((log) => log.module === auditFilter);
+  }, [auditLogs, auditFilter]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     try {
       await createWorkspace({
@@ -57,106 +83,99 @@ export function WorkspacesView() {
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Ruang Kerja Pribadi, Keluarga &amp; Bisnis
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Setiap ruang kerja terisolasi penuh dengan akun, anggaran, dan hak akses tersendiri
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="min-h-[42px] inline-flex items-center gap-2 rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-4 text-xs font-semibold text-white cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          {showCreate ? 'Tutup Formulir' : 'Buat Ruang Kerja Baru'}
-        </button>
-      </div>
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader
+        title="Ruang Kerja Pribadi, Keluarga & Bisnis"
+        subtitle="Setiap ruang kerja terisolasi penuh dengan akun, anggaran, dan hak akses tersendiri"
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setShowCreate((v) => !v)}
+          >
+            <Plus className="h-4 w-4" />
+            {showCreate ? 'Tutup Formulir' : 'Buat Ruang Kerja Baru'}
+          </Button>
+        }
+      />
 
       {showCreate && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
-        >
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            Buat Ruang Kerja Baru
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Nama Ruang Kerja / Entitas Bisnis
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Contoh: PT Maju Nusantara atau Keuangan Keluarga"
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              />
+        <SurfaceCard padding="lg">
+          <form onSubmit={handleCreate} className="space-y-4">
+            <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
+              Buat Ruang Kerja Baru
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Nama Ruang Kerja / Entitas Bisnis
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Contoh: PT Maju Nusantara atau Keuangan Keluarga"
+                  className={FH_INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Tipe Ruang Kerja
+                </label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as WorkspaceType)}
+                  className={FH_SELECT_CLASS}
+                >
+                  <option value="PERSONAL">Pribadi</option>
+                  <option value="FAMILY">Keluarga</option>
+                  <option value="BUSINESS">Bisnis / Perusahaan</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Batas Persetujuan Otomatis (IDR, 0 = tanpa batas)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={approvalThreshold}
+                  onChange={(e) => setApprovalThreshold(e.target.value)}
+                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Deskripsi Singkat (Opsional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Catatan operasional atau tujuan ruang kerja"
+                  className={FH_INPUT_CLASS}
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Tipe Ruang Kerja
-              </label>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as WorkspaceType)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+            <div className="flex justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowCreate(false)}
               >
-                <option value="PERSONAL">Pribadi</option>
-                <option value="FAMILY">Keluarga</option>
-                <option value="BUSINESS">Bisnis / Perusahaan</option>
-              </select>
+                Batal
+              </Button>
+              <Button type="submit" size="sm" disabled={submitting}>
+                {submitting ? 'Membuat...' : 'Buat Ruang Kerja'}
+              </Button>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Batas Persetujuan Otomatis (IDR, 0 = tanpa batas)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={approvalThreshold}
-                onChange={(e) => setApprovalThreshold(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono tabular-nums-strict text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Deskripsi Singkat (Opsional)
-              </label>
-              <input
-                type="text"
-                maxLength={240}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Catatan operasional atau tujuan ruang kerja"
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setShowCreate(false)}
-              className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? 'Membuat...' : 'Buat Ruang Kerja'}
-            </button>
-          </div>
-        </form>
+          </form>
+        </SurfaceCard>
       )}
 
       {/* Workspace Cards */}
@@ -169,30 +188,36 @@ export function WorkspacesView() {
               key={ws.workspaceId}
               type="button"
               onClick={() => void switchWorkspace(ws.workspaceId)}
-              className={`text-left rounded-2xl border p-5 transition-colors cursor-pointer ${
+              className={`text-left rounded-[22px] p-5 transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-[#14213D] text-white border-[#14213D] dark:bg-[#16A36A] dark:border-[#16A36A]'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'fh-surface-hero text-white ring-1 ring-blue-400/35'
+                  : 'fh-surface-card hover:border-[var(--fh-border-strong)]'
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span
                   className={`text-xs font-medium ${
-                    isActive ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'
+                    isActive ? 'text-blue-200' : 'text-[var(--fh-text-muted)]'
                   }`}
                 >
                   {getWorkspaceTypeLabel(ws.type)} · {getRoleLabel(ws.role)}
                 </span>
                 {isActive ? (
-                  <CheckCircle2 className="h-4 w-4 text-white" />
+                  <CheckCircle2 className="h-4 w-4 text-[var(--fh-mint)] shrink-0" />
                 ) : (
-                  <Icon className="h-4 w-4 text-slate-400" />
+                  <Icon className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0" />
                 )}
               </div>
-              <h3 className="mt-2 text-base font-bold truncate">{ws.name}</h3>
+              <h3
+                className={`mt-2 font-display text-base font-bold truncate ${
+                  isActive ? 'text-white' : 'text-[var(--fh-text)]'
+                }`}
+              >
+                {ws.name}
+              </h3>
               <p
                 className={`mt-1 text-xs ${
-                  isActive ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'
+                  isActive ? 'text-slate-300' : 'text-[var(--fh-text-muted)]'
                 }`}
               >
                 {isActive ? 'Ruang kerja sedang aktif' : 'Klik untuk beralih ke ruang kerja ini'}
@@ -203,65 +228,74 @@ export function WorkspacesView() {
       </div>
 
       {/* Active Workspace Details: Members & Audit Trail */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Anggota &amp; Peran ({activeWorkspace?.name})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Batas persetujuan otomatis:{' '}
-                {activeWorkspace && activeWorkspace.approvalThreshold > 0
-                  ? formatIDR(activeWorkspace.approvalThreshold)
-                  : 'Tanpa Batas'}
-              </p>
-            </div>
-            <Shield className="h-4 w-4 text-[#16A36A]" />
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+        <SurfaceCard>
+          <SectionHeader
+            title={`Anggota & Peran (${activeWorkspace?.name ?? '-'})`}
+            subtitle={`Batas persetujuan otomatis: ${
+              activeWorkspace && activeWorkspace.approvalThreshold > 0
+                ? formatIDR(activeWorkspace.approvalThreshold)
+                : 'Tanpa Batas'
+            }`}
+            action={<Shield className="h-4 w-4 text-[var(--fh-mint)]" />}
+            className="mb-4"
+          />
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--fh-border)]">
             {members.map((m) => (
-              <div key={m.userId} className="py-3 flex items-center justify-between text-xs">
-                <div>
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+              <div key={m.userId} className="py-3 flex items-center justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[var(--fh-text)] truncate">
                     {m.displayName}
                   </p>
-                  <p className="text-slate-500 dark:text-slate-400">
+                  <p className="text-[var(--fh-text-muted)]">
                     Status: {m.status === 'ACTIVE' ? 'Aktif' : 'Ditangguhkan'}
                   </p>
                 </div>
-                <span className="font-semibold text-[#14213D] dark:text-[#16A36A]">
+                <Chip
+                  size="sm"
+                  tone={m.role === 'OWNER' || m.role === 'SUPER_ADMIN' ? 'gold' : 'electric'}
+                >
                   {getRoleLabel(m.role)}
-                </span>
+                </Chip>
               </div>
             ))}
           </div>
-        </div>
+        </SurfaceCard>
 
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-4">
-            Jejak Audit Aktivitas
-          </h2>
-          {auditLogs.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Belum ada catatan audit pada ruang kerja ini.
+        <SurfaceCard>
+          <SectionHeader
+            title="Jejak Audit Aktivitas"
+            action={
+              <SegmentedControl
+                ariaLabel="Filter modul audit"
+                options={AUDIT_FILTER_OPTIONS}
+                value={auditFilter}
+                onChange={setAuditFilter}
+              />
+            }
+            className="mb-4 flex-col sm:flex-row sm:items-center"
+          />
+
+          {filteredLogs.length === 0 ? (
+            <p className="text-xs text-[var(--fh-text-muted)] py-6 text-center">
+              Belum ada catatan audit pada filter ini.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
-              {auditLogs.map((log) => (
+            <div className="divide-y divide-[var(--fh-border)] max-h-72 overflow-y-auto">
+              {filteredLogs.map((log) => (
                 <div key={log.id} className="py-2.5 text-xs">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  <p className="font-semibold text-[var(--fh-text)] break-words">
                     {log.summary}
                   </p>
-                  <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[var(--fh-text-muted)] mt-0.5">
                     {log.userName} · {log.module} · {log.action}
                   </p>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </SurfaceCard>
       </div>
     </div>
   );

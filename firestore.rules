@@ -175,11 +175,13 @@ service cloud.firestore {
 
     function isValidTransaction(data) {
       return data.keys().hasAll(['id', 'workspaceId', 'type', 'accountId', 'description', 'amount', 'transactionDate', 'approvalStatus', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'workspaceId', 'type', 'adjustmentDirection', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'description', 'amount', 'transactionDate', 'paymentMethod', 'referenceNumber', 'approvalStatus', 'approvedBy', 'rejectionReason', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'type', 'adjustmentDirection', 'beforeBalance', 'afterBalance', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'description', 'amount', 'transactionDate', 'paymentMethod', 'referenceNumber', 'approvalStatus', 'approvedBy', 'rejectionReason', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.workspaceId) &&
-        data.type in ['INCOME', 'EXPENSE', 'TRANSFER', 'DEBT_PAYMENT', 'RECEIVABLE_PAYMENT', 'ADJUSTMENT'] &&
+        data.type in ['INCOME', 'EXPENSE', 'TRANSFER', 'REFUND', 'DEBT_PAYMENT', 'RECEIVABLE_PAYMENT', 'ADJUSTMENT'] &&
         (!('adjustmentDirection' in data) || data.adjustmentDirection in ['INCREASE', 'DECREASE']) &&
+        (!('beforeBalance' in data) || data.beforeBalance is number) &&
+        (!('afterBalance' in data) || data.afterBalance is number) &&
         isValidId(data.accountId) &&
         (!('toAccountId' in data) || isValidOptionalId(data.toAccountId)) &&
         (!('categoryId' in data) || isValidOptionalId(data.categoryId)) &&
@@ -225,6 +227,47 @@ service cloud.firestore {
         data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128 &&
         data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
         data.createdAt is timestamp;
+    }
+
+    function isValidDailyBudgetSetting(data) {
+      return data.keys().hasAll(['uid', 'monthlyIncome', 'fixedExpenses', 'savingsTarget', 'carryOverEnabled', 'warnThresholdPct', 'isEnabled', 'excludedCategoryIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'monthlyIncome', 'fixedExpenses', 'savingsTarget', 'dailyLimitOverride', 'carryOverEnabled', 'warnThresholdPct', 'isEnabled', 'excludedCategoryIds', 'workspaceId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.monthlyIncome is number && data.monthlyIncome >= 0 &&
+        data.fixedExpenses is number && data.fixedExpenses >= 0 &&
+        data.savingsTarget is number && data.savingsTarget >= 0 &&
+        (!('dailyLimitOverride' in data) || (data.dailyLimitOverride is number && data.dailyLimitOverride >= 0)) &&
+        data.carryOverEnabled is bool &&
+        data.warnThresholdPct is number && data.warnThresholdPct >= 50 && data.warnThresholdPct <= 99 &&
+        data.isEnabled is bool &&
+        data.excludedCategoryIds is list && data.excludedCategoryIds.size() <= 50 &&
+        (data.excludedCategoryIds.size() == 0 || data.excludedCategoryIds[0] is string) &&
+        (!('workspaceId' in data) || isValidOptionalId(data.workspaceId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSmartBudgetSetting(data) {
+      return data.keys().hasAll(['uid', 'monthlyNetSalary', 'needsPct', 'wantsPct', 'savingsPct', 'recipeId', 'categoryJars', 'targetType', 'targetName', 'targetMonths', 'targetGoalAmount', 'categoryLimits', 'applyCategoryLimits', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'monthlyNetSalary', 'needsPct', 'wantsPct', 'savingsPct', 'recipeId', 'categoryJars', 'targetType', 'targetName', 'targetMonths', 'targetGoalAmount', 'categoryLimits', 'applyCategoryLimits', 'workspaceId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.monthlyNetSalary is number && data.monthlyNetSalary >= 0 &&
+        data.needsPct is number && data.needsPct >= 0 && data.needsPct <= 100 &&
+        data.wantsPct is number && data.wantsPct >= 0 && data.wantsPct <= 100 &&
+        data.savingsPct is number && data.savingsPct >= 0 && data.savingsPct <= 100 &&
+        data.needsPct + data.wantsPct + data.savingsPct == 100 &&
+        data.recipeId in ['balanced', 'saver', 'urban', 'debt_free', 'custom'] &&
+        data.categoryJars is map && data.categoryJars.size() <= 100 &&
+        data.targetType in ['EMERGENCY_FUND', 'VACATION', 'HOME', 'CUSTOM', 'NONE'] &&
+        data.targetName is string && data.targetName.size() <= 80 &&
+        data.targetMonths is number && data.targetMonths >= 0 && data.targetMonths <= 120 &&
+        data.targetGoalAmount is number && data.targetGoalAmount >= 0 &&
+        data.categoryLimits is list && data.categoryLimits.size() <= 50 &&
+        (data.categoryLimits.size() == 0 || (data.categoryLimits[0] is map && data.categoryLimits[0].keys().hasAll(['categoryId', 'categoryName', 'jar', 'allocatedAmount', 'enabled']))) &&
+        data.applyCategoryLimits is bool &&
+        (!('workspaceId' in data) || isValidOptionalId(data.workspaceId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // =========================================================
@@ -302,6 +345,39 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'status', 'updatedAt']);
         allow delete: if isVerified() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
+      }
+
+      match /budgetSettings/{settingId} {
+        allow get: if isValidId(userId) && settingId in ['daily', 'smart'] && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          settingId in ['daily', 'smart'] &&
+          (
+            (settingId == 'daily' && isValidDailyBudgetSetting(incoming())) ||
+            (settingId == 'smart' && isValidSmartBudgetSetting(incoming()))
+          ) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          settingId in ['daily', 'smart'] &&
+          (isOwner(userId) || isAdmin()) &&
+          (
+            (settingId == 'daily' && isValidDailyBudgetSetting(incoming()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['monthlyIncome', 'fixedExpenses', 'savingsTarget', 'dailyLimitOverride', 'carryOverEnabled', 'warnThresholdPct', 'isEnabled', 'excludedCategoryIds', 'workspaceId', 'updatedAt'])) ||
+            (settingId == 'smart' && isValidSmartBudgetSetting(incoming()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['monthlyNetSalary', 'needsPct', 'wantsPct', 'savingsPct', 'recipeId', 'categoryJars', 'targetType', 'targetName', 'targetMonths', 'targetGoalAmount', 'categoryLimits', 'applyCategoryLimits', 'workspaceId', 'updatedAt']))
+          ) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isVerified() &&
+          isValidId(userId) &&
+          settingId in ['daily', 'smart'] &&
+          isOwner(userId);
       }
     }
 
@@ -410,7 +486,10 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'updatedAt'])
             )
           );
-        allow delete: if false;
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(accountId) &&
+          (isAdmin() || canManageFinance(workspaceId));
       }
 
       match /categories/{categoryId} {
@@ -504,12 +583,16 @@ service cloud.firestore {
             ) ||
             (
               existing().approvalStatus == 'PENDING' &&
+              existing().type != 'ADJUSTMENT' &&
+              incoming().type != 'ADJUSTMENT' &&
               (existing().createdBy == request.auth.uid || canManageFinance(workspaceId)) &&
               incoming().approvalStatus == 'PENDING' &&
               incoming().diff(existing()).affectedKeys().hasOnly(['type', 'adjustmentDirection', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'description', 'amount', 'transactionDate', 'paymentMethod', 'referenceNumber', 'updatedAt'])
             ) ||
             (
               existing().approvalStatus == 'APPROVED' &&
+              existing().type != 'ADJUSTMENT' &&
+              incoming().type != 'ADJUSTMENT' &&
               canManageFinance(workspaceId) &&
               incoming().approvalStatus == 'APPROVED' &&
               incoming().diff(existing()).affectedKeys().hasOnly(['type', 'adjustmentDirection', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'description', 'amount', 'transactionDate', 'paymentMethod', 'referenceNumber', 'updatedAt'])
@@ -521,7 +604,7 @@ service cloud.firestore {
           (
             isAdmin() ||
             (existing().approvalStatus == 'PENDING' && (existing().createdBy == request.auth.uid || isWorkspaceAdmin(workspaceId))) ||
-            (existing().approvalStatus == 'APPROVED' && canManageFinance(workspaceId))
+            (existing().approvalStatus in ['APPROVED', 'REJECTED'] && canManageFinance(workspaceId))
           );
       }
 

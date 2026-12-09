@@ -340,11 +340,17 @@
         },
         "type": {
           "type": "string",
-          "enum": ["INCOME", "EXPENSE", "TRANSFER", "DEBT_PAYMENT", "RECEIVABLE_PAYMENT", "ADJUSTMENT"]
+          "enum": ["INCOME", "EXPENSE", "TRANSFER", "REFUND", "DEBT_PAYMENT", "RECEIVABLE_PAYMENT", "ADJUSTMENT"]
         },
         "adjustmentDirection": {
           "type": "string",
           "enum": ["INCREASE", "DECREASE"]
+        },
+        "beforeBalance": {
+          "type": "number"
+        },
+        "afterBalance": {
+          "type": "number"
         },
         "accountId": {
           "type": "string",
@@ -532,6 +538,112 @@
         }
       },
       "required": ["id", "workspaceId", "userId", "userName", "action", "module", "recordId", "summary", "createdAt"]
+    },
+    "DailyBudgetSetting": {
+      "title": "DailyBudgetSetting",
+      "description": "User personal Daily Allowance (Jatah Harian) budget configuration stored under users/{userId}/budgetSettings/daily.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthlyIncome": { "type": "number" },
+        "fixedExpenses": { "type": "number" },
+        "savingsTarget": { "type": "number" },
+        "dailyLimitOverride": { "type": "number" },
+        "carryOverEnabled": { "type": "boolean" },
+        "warnThresholdPct": { "type": "number" },
+        "isEnabled": { "type": "boolean" },
+        "excludedCategoryIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "monthlyIncome",
+        "fixedExpenses",
+        "savingsTarget",
+        "carryOverEnabled",
+        "warnThresholdPct",
+        "isEnabled",
+        "excludedCategoryIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SmartBudgetSetting": {
+      "title": "SmartBudgetSetting",
+      "description": "User 5-step Smart Budget allocation ratios, jar classifications, savings goal target, and category limits stored under users/{userId}/budgetSettings/smart.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthlyNetSalary": { "type": "number" },
+        "needsPct": { "type": "number" },
+        "wantsPct": { "type": "number" },
+        "savingsPct": { "type": "number" },
+        "recipeId": {
+          "type": "string",
+          "enum": ["balanced", "saver", "urban", "debt_free", "custom"]
+        },
+        "categoryJars": {
+          "type": "object"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["EMERGENCY_FUND", "VACATION", "HOME", "CUSTOM", "NONE"]
+        },
+        "targetName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "targetMonths": { "type": "number" },
+        "targetGoalAmount": { "type": "number" },
+        "categoryLimits": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "applyCategoryLimits": { "type": "boolean" },
+        "workspaceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "monthlyNetSalary",
+        "needsPct",
+        "wantsPct",
+        "savingsPct",
+        "recipeId",
+        "categoryJars",
+        "targetType",
+        "targetName",
+        "targetMonths",
+        "targetGoalAmount",
+        "categoryLimits",
+        "applyCategoryLimits",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -546,6 +658,10 @@
     "/users/{userId}/workspaceRefs/{workspaceId}": {
       "schema": { "$ref": "#/entities/UserWorkspaceRef" },
       "description": "User's personal index of authorized workspaces."
+    },
+    "/users/{userId}/budgetSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/DailyBudgetSetting" },
+      "description": "Personal Daily Allowance ('daily') and Smart Budget ('smart') configuration documents owned by userId."
     },
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/Workspace" },

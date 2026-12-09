@@ -18,9 +18,9 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => void install()}
-        className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+        className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
       >
-        <Download className="h-3.5 w-3.5 text-[#16A36A]" />
+        <Download className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
         Pasang Aplikasi (PWA)
       </button>
     );
@@ -32,35 +32,35 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+          className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
         >
-          <Download className="h-3.5 w-3.5 text-[#16A36A]" />
+          <Download className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
           Pasang di iOS
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
+            <div className="w-full max-w-sm rounded-[22px] fh-surface-card p-6 shadow-2xl">
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <h3 className="font-display text-base font-bold text-[var(--fh-text)]">
                   Pasang FINANCE HUB di iOS
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="p-1.5 rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
                 1. Ketuk ikon <strong>Bagikan (Share)</strong> di bilah Safari.<br />
                 2. Gulir ke bawah lalu pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 w-full min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] text-xs font-semibold text-white cursor-pointer"
+                className="mt-4 w-full min-h-[42px] rounded-[14px] bg-[var(--fh-accent)] text-xs font-semibold text-white cursor-pointer"
               >
                 Mengerti
               </button>
@@ -82,9 +82,9 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
-      className="mb-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 flex items-center gap-3 text-xs text-amber-900 dark:text-amber-200"
+      className="mb-4 rounded-[16px] border border-amber-500/25 bg-[var(--fh-amber-soft)] px-4 py-2.5 flex items-center gap-3 text-xs text-[var(--fh-amber)]"
     >
-      <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+      <WifiOff className="h-4 w-4 shrink-0" />
       <p className="leading-snug">
         <strong>Mode Offline Aktif.</strong> Anda tetap dapat melihat data tersimpan serta mencatat, mengedit, dan menghapus transaksi. Perubahan akan disinkronkan otomatis saat perangkat kembali online.
       </p>
@@ -115,10 +115,10 @@ export function AppUpdateBanner() {
   return (
     <div
       role="status"
-      className="mb-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-emerald-950 dark:text-emerald-100"
+      className="mb-4 rounded-[16px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--fh-text)]"
     >
       <div className="flex items-start sm:items-center gap-2.5">
-        <RefreshCw className="h-4 w-4 text-[#16A36A] shrink-0 mt-0.5 sm:mt-0" />
+        <RefreshCw className="h-4 w-4 text-[var(--fh-mint)] shrink-0 mt-0.5 sm:mt-0" />
         <p className="leading-snug">
           <strong>Pembaruan Aplikasi Tersedia ({updateInfo.versionName}).</strong> Unduh APK terbaru untuk memperbarui fitur tanpa menghapus data.
         </p>
@@ -127,7 +127,7 @@ export function AppUpdateBanner() {
         <button
           type="button"
           onClick={() => void openExternalUrl(updateInfo.downloadUrl)}
-          className="min-h-[34px] inline-flex items-center gap-1.5 rounded-lg bg-[#16A36A] px-3 text-[11px] font-semibold text-white cursor-pointer"
+          className="min-h-[36px] inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--fh-mint)] px-3 text-[11px] font-semibold text-slate-950 cursor-pointer"
         >
           <Download className="h-3.5 w-3.5" />
           Unduh Update
@@ -136,7 +136,7 @@ export function AppUpdateBanner() {
           type="button"
           onClick={() => setDismissed(true)}
           aria-label="Tutup pemberitahuan update"
-          className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+          className="p-1.5 rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>

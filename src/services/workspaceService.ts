@@ -1,12 +1,23 @@
 import {
   collection,
   doc,
+  getCountFromServer,
   getDoc,
+  getDocs,
   increment,
+  limit,
+  orderBy,
+  query,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
+  where,
   writeBatch,
+  type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -25,36 +36,11 @@ import {
   type UserRole,
   type WorkspaceType,
 } from '../types/finance';
-import { clampString, formatIDR, generateSafeId, getTodayISO } from '../utils/formatters';
-
-function computeBalanceDeltas(tx: {
-  type: TransactionType;
-  adjustmentDirection?: 'INCREASE' | 'DECREASE';
-  accountId: string;
-  toAccountId?: string;
-  amount: number;
-}): Map<string, number> {
-  const deltas = new Map<string, number>();
-  const amt = Number(tx.amount) || 0;
-  if (amt <= 0) return deltas;
-
-  const add = (accId: string, val: number) => {
-    deltas.set(accId, (deltas.get(accId) ?? 0) + val);
-  };
-
-  if (tx.type === 'INCOME' || tx.type === 'RECEIVABLE_PAYMENT') {
-    add(tx.accountId, amt);
-  } else if (tx.type === 'EXPENSE' || tx.type === 'DEBT_PAYMENT') {
-    add(tx.accountId, -amt);
-  } else if (tx.type === 'TRANSFER') {
-    add(tx.accountId, -amt);
-    if (tx.toAccountId) add(tx.toAccountId, amt);
-  } else if (tx.type === 'ADJUSTMENT') {
-    add(tx.accountId, tx.adjustmentDirection === 'DECREASE' ? -amt : amt);
-  }
-
-  return deltas;
-}
+import {
+  computeBalanceDeltas,
+  mergeAndDeduplicateTransactions,
+} from '../utils/financialCalculations';
+import { clampString, formatIDR, generateSafeId, getTodayISO, roundIDR } from '../utils/formatters';
 
 export async function writeAuditLog(
   workspaceId: string,
@@ -436,98 +422,395 @@ export async function updateFinancialAccountRecord(
   }
 }
 
+export async function getAccountLinkedTransactions(
+  workspaceId: string,
+  accountId: string
+): Promise<Transaction[]> {
+  const txCol = collection(db, 'workspaces', workspaceId, 'transactions');
+  try {
+    const [primarySnap, targetSnap] = await Promise.all([
+      getDocs(query(txCol, where('accountId', '==', accountId))),
+      getDocs(query(txCol, where('toAccountId', '==', accountId))),
+    ]);
+
+    const txMap = new Map<string, Transaction>();
+    for (const d of primarySnap.docs) {
+      txMap.set(d.id, d.data() as Transaction);
+    }
+    for (const d of targetSnap.docs) {
+      txMap.set(d.id, d.data() as Transaction);
+    }
+    return Array.from(txMap.values());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `workspaces/${workspaceId}/transactions`);
+  }
+}
+
+export async function inspectFinancialAccountDeletion(
+  workspaceId: string,
+  accountId: string
+): Promise<{
+  linkedCount: number;
+  approvedCount: number;
+  transferPartnerCount: number;
+}> {
+  const linked = await getAccountLinkedTransactions(workspaceId, accountId);
+  let approvedCount = 0;
+  const partnerIds = new Set<string>();
+
+  for (const tx of linked) {
+    if (tx.approvalStatus === 'APPROVED') {
+      approvedCount += 1;
+      if (tx.type === 'TRANSFER') {
+        if (tx.accountId && tx.accountId !== accountId) partnerIds.add(tx.accountId);
+        if (tx.toAccountId && tx.toAccountId !== accountId) partnerIds.add(tx.toAccountId);
+      }
+    }
+  }
+
+  return {
+    linkedCount: linked.length,
+    approvedCount,
+    transferPartnerCount: partnerIds.size,
+  };
+}
+
+export async function deleteFinancialAccountRecord(
+  workspaceId: string,
+  user: User,
+  userName: string,
+  memberRole: UserRole,
+  account: FinancialAccount,
+  options?: { deleteLinkedTransactions?: boolean }
+): Promise<{ deletedTransactionsCount: number }> {
+  if (!['SUPER_ADMIN', 'OWNER', 'ADMIN', 'FINANCE'].includes(memberRole)) {
+    throw new Error('Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus akun keuangan.');
+  }
+
+  const linkedTxs = await getAccountLinkedTransactions(workspaceId, account.id);
+  if (linkedTxs.length > 0 && !options?.deleteLinkedTransactions) {
+    throw new Error(
+      `Akun "${account.name}" masih memiliki ${linkedTxs.length} transaksi terkait. Centang persetujuan hapus transaksi terkait atau arsipkan akun.`
+    );
+  }
+
+  const partnerDeltas = new Map<string, number>();
+  for (const tx of linkedTxs) {
+    if (tx.approvalStatus !== 'APPROVED') continue;
+    const deltas = computeBalanceDeltas(tx);
+    for (const [accId, val] of deltas.entries()) {
+      if (accId !== account.id && val !== 0) {
+        partnerDeltas.set(accId, (partnerDeltas.get(accId) ?? 0) - val);
+      }
+    }
+  }
+
+  const verifiedPartnerDeltas: Array<[string, number]> = [];
+  for (const [partnerId, net] of partnerDeltas.entries()) {
+    if (net === 0) continue;
+    try {
+      const partnerSnap = await getDoc(doc(db, 'workspaces', workspaceId, 'accounts', partnerId));
+      if (partnerSnap.exists()) {
+        verifiedPartnerDeltas.push([partnerId, net]);
+      }
+    } catch {
+      // Skip partner adjustment if partner doc cannot be read/found
+    }
+  }
+
+  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
+  const logId = generateSafeId('log');
+  const CHUNK_SIZE = 400;
+
+  for (let i = 0; i < linkedTxs.length; i += CHUNK_SIZE) {
+    const chunk = linkedTxs.slice(i, i + CHUNK_SIZE);
+    const isLastChunk = i + CHUNK_SIZE >= linkedTxs.length;
+    const batch = writeBatch(db);
+
+    for (const tx of chunk) {
+      batch.delete(doc(db, 'workspaces', workspaceId, 'transactions', tx.id));
+    }
+
+    if (isLastChunk) {
+      for (const [partnerId, net] of verifiedPartnerDeltas) {
+        batch.update(doc(db, 'workspaces', workspaceId, 'accounts', partnerId), {
+          currentBalance: increment(net),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      batch.delete(doc(db, 'workspaces', workspaceId, 'accounts', account.id));
+      batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+        id: logId,
+        workspaceId,
+        userId: user.uid,
+        userName: cleanUserName,
+        action: 'ACCOUNT_DELETED',
+        module: 'ACCOUNTS',
+        recordId: account.id,
+        summary: clampString(
+          `Menghapus permanen akun "${account.name}"${
+            linkedTxs.length > 0 ? ` beserta ${linkedTxs.length} transaksi terkait` : ''
+          }.`,
+          SCHEMA_LIMITS.auditSummaryMaxLength
+        ),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/accounts/${account.id}`);
+    }
+  }
+
+  if (linkedTxs.length === 0) {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'workspaces', workspaceId, 'accounts', account.id));
+    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+      id: logId,
+      workspaceId,
+      userId: user.uid,
+      userName: cleanUserName,
+      action: 'ACCOUNT_DELETED',
+      module: 'ACCOUNTS',
+      recordId: account.id,
+      summary: clampString(
+        `Menghapus permanen akun "${account.name}".`,
+        SCHEMA_LIMITS.auditSummaryMaxLength
+      ),
+      createdAt: serverTimestamp(),
+    });
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/accounts/${account.id}`);
+    }
+  }
+
+  return { deletedTransactionsCount: linkedTxs.length };
+}
+
 export async function reconcileAccountBalanceRecord(
   workspaceId: string,
   user: User,
   userName: string,
   account: FinancialAccount,
   actualBalance: number,
-  note: string
-): Promise<{ adjusted: boolean; difference: number }> {
+  reason: string
+): Promise<{
+  adjusted: boolean;
+  difference: number;
+  beforeBalance: number;
+  afterBalance: number;
+}> {
   if (!Number.isFinite(actualBalance)) {
     throw new Error('Saldo aktual tidak valid.');
   }
-  const diff = actualBalance - Number(account.currentBalance || 0);
-  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
-  const logId = generateSafeId('log');
-  const batch = writeBatch(db);
-
-  if (diff === 0) {
-    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
-      id: logId,
-      workspaceId,
-      userId: user.uid,
-      userName: cleanUserName,
-      action: 'ACCOUNT_RECONCILED',
-      module: 'ACCOUNTS',
-      recordId: account.id,
-      summary: clampString(
-        `Rekonsiliasi akun "${account.name}" cocok di saldo ${formatIDR(actualBalance)}.`,
-        SCHEMA_LIMITS.auditSummaryMaxLength
-      ),
-      createdAt: serverTimestamp(),
-    });
-    try {
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `workspaces/${workspaceId}/auditLogs/${logId}`);
-    }
-    return { adjusted: false, difference: 0 };
+  const cleanReason = clampString(reason || '', 140);
+  if (cleanReason.length < 3) {
+    throw new Error('Alasan penyesuaian saldo wajib diisi (minimal 3 karakter).');
   }
 
+  const afterBalance = roundIDR(actualBalance);
+  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
+  const accountRef = doc(db, 'workspaces', workspaceId, 'accounts', account.id);
+  const logId = generateSafeId('log');
+  const logRef = doc(db, 'workspaces', workspaceId, 'auditLogs', logId);
   const txId = generateSafeId('tx');
-  const direction: 'INCREASE' | 'DECREASE' = diff > 0 ? 'INCREASE' : 'DECREASE';
-  const cleanDesc = clampString(
-    `Rekonsiliasi saldo ${account.name}${note.trim() ? `: ${note.trim()}` : ''}`,
-    SCHEMA_LIMITS.transactionDescriptionMaxLength
-  );
-
-  batch.set(doc(db, 'workspaces', workspaceId, 'transactions', txId), {
-    id: txId,
-    workspaceId,
-    type: 'ADJUSTMENT' as TransactionType,
-    adjustmentDirection: direction,
-    accountId: account.id,
-    categoryName: 'Rekonsiliasi Saldo',
-    description: cleanDesc,
-    amount: Math.abs(diff),
-    transactionDate: getTodayISO(),
-    paymentMethod: 'Penyesuaian',
-    approvalStatus: 'APPROVED' as ApprovalStatus,
-    approvedBy: user.uid,
-    createdBy: user.uid,
-    createdByName: cleanUserName,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.update(doc(db, 'workspaces', workspaceId, 'accounts', account.id), {
-    currentBalance: increment(diff),
-    updatedAt: serverTimestamp(),
-  });
-
-  batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
-    id: logId,
-    workspaceId,
-    userId: user.uid,
-    userName: cleanUserName,
-    action: 'ACCOUNT_RECONCILED',
-    module: 'ACCOUNTS',
-    recordId: account.id,
-    summary: clampString(
-      `Rekonsiliasi "${account.name}": selisih ${diff > 0 ? '+' : ''}${formatIDR(diff)} disesuaikan ke ${formatIDR(actualBalance)}.`,
-      SCHEMA_LIMITS.auditSummaryMaxLength
-    ),
-    createdAt: serverTimestamp(),
-  });
+  const txRef = doc(db, 'workspaces', workspaceId, 'transactions', txId);
 
   try {
-    await batch.commit();
+    return await runTransaction(db, async (txRunner) => {
+      const accountSnap = await txRunner.get(accountRef);
+      if (!accountSnap.exists()) {
+        throw new Error('Akun keuangan tidak ditemukan di database.');
+      }
+      const freshAccount = accountSnap.data() as FinancialAccount;
+      if (freshAccount.status === 'ARCHIVED') {
+        throw new Error('Akun yang diarsipkan tidak dapat direkonsiliasi.');
+      }
+
+      const beforeBalance = roundIDR(freshAccount.currentBalance);
+      const diff = afterBalance - beforeBalance;
+
+      if (diff === 0) {
+        txRunner.set(logRef, {
+          id: logId,
+          workspaceId,
+          userId: user.uid,
+          userName: cleanUserName,
+          action: 'ACCOUNT_RECONCILED',
+          module: 'ACCOUNTS',
+          recordId: account.id,
+          summary: clampString(
+            `Rekonsiliasi akun "${freshAccount.name}" cocok di saldo ${formatIDR(afterBalance)} (Alasan: ${cleanReason}).`,
+            SCHEMA_LIMITS.auditSummaryMaxLength
+          ),
+          createdAt: serverTimestamp(),
+        });
+        return {
+          adjusted: false,
+          difference: 0,
+          beforeBalance,
+          afterBalance,
+        };
+      }
+
+      const direction: 'INCREASE' | 'DECREASE' = diff > 0 ? 'INCREASE' : 'DECREASE';
+      const cleanDesc = clampString(
+        `Rekonsiliasi saldo ${freshAccount.name}: ${cleanReason}`,
+        SCHEMA_LIMITS.transactionDescriptionMaxLength
+      );
+
+      txRunner.set(txRef, {
+        id: txId,
+        workspaceId,
+        type: 'ADJUSTMENT' as TransactionType,
+        adjustmentDirection: direction,
+        beforeBalance,
+        afterBalance,
+        accountId: account.id,
+        categoryName: 'Rekonsiliasi Saldo',
+        description: cleanDesc,
+        amount: Math.abs(diff),
+        transactionDate: getTodayISO(),
+        paymentMethod: 'Penyesuaian',
+        referenceNumber: `REC-${txId.slice(-8).toUpperCase()}`,
+        approvalStatus: 'APPROVED' as ApprovalStatus,
+        approvedBy: user.uid,
+        createdBy: user.uid,
+        createdByName: cleanUserName,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      txRunner.update(accountRef, {
+        currentBalance: afterBalance,
+        updatedAt: serverTimestamp(),
+      });
+
+      txRunner.set(logRef, {
+        id: logId,
+        workspaceId,
+        userId: user.uid,
+        userName: cleanUserName,
+        action: 'ACCOUNT_RECONCILED',
+        module: 'ACCOUNTS',
+        recordId: account.id,
+        summary: clampString(
+          `Rekonsiliasi "${freshAccount.name}": ${formatIDR(beforeBalance)} → ${formatIDR(afterBalance)} (${
+            diff > 0 ? '+' : ''
+          }${formatIDR(diff)}, ${cleanReason}).`,
+          SCHEMA_LIMITS.auditSummaryMaxLength
+        ),
+        createdAt: serverTimestamp(),
+      });
+
+      return {
+        adjusted: true,
+        difference: diff,
+        beforeBalance,
+        afterBalance,
+      };
+    });
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith('{')) {
+      throw error;
+    }
+    if (
+      error instanceof Error &&
+      (error.message.includes('Alasan penyesuaian') ||
+        error.message.includes('Akun') ||
+        error.message.includes('Saldo'))
+    ) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/accounts/${account.id}`);
   }
+}
 
-  return { adjusted: true, difference: diff };
+export interface TransactionPageResult {
+  items: Transaction[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+export async function fetchTransactionsPage(
+  workspaceId: string,
+  options?: {
+    pageSize?: number;
+    cursorDoc?: QueryDocumentSnapshot<DocumentData> | null;
+    dateFrom?: string;
+    dateTo?: string;
+  }
+): Promise<TransactionPageResult> {
+  const pageSize = Math.max(1, Math.min(200, options?.pageSize ?? 50));
+  const constraints: QueryConstraint[] = [];
+
+  if (options?.dateFrom) {
+    constraints.push(where('transactionDate', '>=', options.dateFrom));
+  }
+  if (options?.dateTo) {
+    constraints.push(where('transactionDate', '<=', options.dateTo));
+  }
+  constraints.push(orderBy('transactionDate', 'desc'));
+  if (options?.cursorDoc) {
+    constraints.push(startAfter(options.cursorDoc));
+  }
+  constraints.push(limit(pageSize + 1));
+
+  const txCol = collection(db, 'workspaces', workspaceId, 'transactions');
+  try {
+    const snap = await getDocs(query(txCol, ...constraints));
+    const hasMore = snap.docs.length > pageSize;
+    const slicedDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+    return {
+      items: slicedDocs.map((d) => d.data() as Transaction),
+      lastDoc: slicedDocs[slicedDocs.length - 1] ?? null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `workspaces/${workspaceId}/transactions`);
+  }
+}
+
+export async function fetchTransactionsInDateRange(
+  workspaceId: string,
+  startISO: string,
+  endISO: string
+): Promise<Transaction[]> {
+  const collected: Transaction[] = [];
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  let hasMore = true;
+  let guardPages = 0;
+
+  while (hasMore && guardPages < 40) {
+    const page = await fetchTransactionsPage(workspaceId, {
+      pageSize: 500,
+      cursorDoc: cursor,
+      dateFrom: startISO,
+      dateTo: endISO,
+    });
+    collected.push(...page.items);
+    cursor = page.lastDoc;
+    hasMore = page.hasMore && Boolean(cursor);
+    guardPages += 1;
+  }
+
+  return mergeAndDeduplicateTransactions(collected);
+}
+
+export async function fetchWorkspaceTransactionsCount(workspaceId: string): Promise<number> {
+  const txCol = collection(db, 'workspaces', workspaceId, 'transactions');
+  try {
+    const agg = await getCountFromServer(txCol);
+    return agg.data().count;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `workspaces/${workspaceId}/transactions`);
+  }
 }
 
 export async function seedIndonesianDefaultCategories(
@@ -663,7 +946,7 @@ export async function createTransactionRecord(
     referenceNumber?: string;
   }
 ): Promise<{ transactionId: string; approvalStatus: ApprovalStatus }> {
-  const amount = Number(payload.amount);
+  const amount = roundIDR(payload.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Nominal transaksi harus lebih dari Rp0.');
   }
@@ -788,6 +1071,9 @@ export async function updateTransactionRecord(
     referenceNumber?: string;
   }
 ): Promise<void> {
+  if (existingTx.type === 'ADJUSTMENT') {
+    throw new Error('Transaksi rekonsiliasi saldo tidak dapat diubah untuk menjaga integritas audit.');
+  }
   if (existingTx.approvalStatus === 'REJECTED') {
     throw new Error('Transaksi yang sudah ditolak tidak dapat diedit.');
   }
@@ -803,7 +1089,7 @@ export async function updateTransactionRecord(
     throw new Error('Anda tidak memiliki izin untuk mengubah transaksi ini.');
   }
 
-  const amount = Number(updates.amount);
+  const amount = roundIDR(updates.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Nominal transaksi harus lebih dari Rp0.');
   }
@@ -1074,6 +1360,74 @@ export async function createBudgetRecord(
   }
 
   return budgetId;
+}
+
+export async function updateBudgetRecord(
+  workspaceId: string,
+  user: User,
+  userName: string,
+  budget: {
+    id: string;
+    categoryName: string;
+    period: BudgetPeriod;
+    allocatedAmount: number;
+    status: 'ACTIVE' | 'ARCHIVED';
+  },
+  updates: {
+    period?: BudgetPeriod;
+    allocatedAmount?: number;
+    status?: 'ACTIVE' | 'ARCHIVED';
+  }
+): Promise<void> {
+  if (budget.status === 'ARCHIVED') {
+    throw new Error('Anggaran yang sudah diarsipkan tidak dapat diubah.');
+  }
+
+  const nextAllocated =
+    updates.allocatedAmount !== undefined
+      ? Number(updates.allocatedAmount)
+      : budget.allocatedAmount;
+
+  if (!Number.isFinite(nextAllocated) || nextAllocated < 0) {
+    throw new Error('Alokasi anggaran tidak valid.');
+  }
+
+  const nextPeriod = updates.period ?? budget.period;
+  const nextStatus = updates.status ?? budget.status;
+  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
+  const logId = generateSafeId('log');
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'workspaces', workspaceId, 'budgets', budget.id), {
+    categoryName: clampString(budget.categoryName, SCHEMA_LIMITS.categoryNameMaxLength),
+    period: nextPeriod,
+    allocatedAmount: nextAllocated,
+    status: nextStatus,
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+    id: logId,
+    workspaceId,
+    userId: user.uid,
+    userName: cleanUserName,
+    action: nextStatus === 'ARCHIVED' ? 'BUDGET_ARCHIVED' : 'BUDGET_UPDATED',
+    module: 'BUDGETS',
+    recordId: budget.id,
+    summary: clampString(
+      nextStatus === 'ARCHIVED'
+        ? `Mengarsipkan anggaran "${budget.categoryName}".`
+        : `Memperbarui anggaran "${budget.categoryName}" menjadi ${formatIDR(nextAllocated)} (${nextPeriod === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}).`,
+      SCHEMA_LIMITS.auditSummaryMaxLength
+    ),
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/budgets/${budget.id}`);
+  }
 }
 
 export function getWorkspaceCollectionsPaths(workspaceId: string) {

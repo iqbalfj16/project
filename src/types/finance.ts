@@ -16,6 +16,7 @@ export type TransactionType =
   | 'INCOME'
   | 'EXPENSE'
   | 'TRANSFER'
+  | 'REFUND'
   | 'DEBT_PAYMENT'
   | 'RECEIVABLE_PAYMENT'
   | 'ADJUSTMENT';
@@ -28,7 +29,14 @@ export type BudgetPeriod = 'MONTHLY' | 'ANNUAL';
 
 export type ThemeMode = 'light' | 'dark';
 
-export type DateFilterPreset = 'TODAY' | 'WEEK' | 'MONTH' | 'YEAR' | 'CUSTOM';
+export type DateFilterPreset =
+  | 'TODAY'
+  | 'YESTERDAY'
+  | 'WEEK'
+  | 'MONTH'
+  | 'LAST_MONTH'
+  | 'YEAR'
+  | 'CUSTOM';
 
 export type AppPage =
   | 'dashboard'
@@ -73,7 +81,69 @@ export const SCHEMA_LIMITS = {
   referenceNumberMaxLength: 64,
   rejectionReasonMaxLength: 240,
   auditSummaryMaxLength: 240,
+  targetNameMaxLength: 80,
+  maxExcludedCategories: 50,
+  maxSmartBudgetCategories: 50,
+  maxSmartBudgetJarEntries: 100,
 } as const;
+
+export type DailyAllowanceStatus = 'SAFE' | 'WARNING' | 'OVER';
+
+export interface DailyAllowanceSettings {
+  uid: string;
+  monthlyIncome: number;
+  fixedExpenses: number;
+  savingsTarget: number;
+  dailyLimitOverride?: number;
+  carryOverEnabled: boolean;
+  warnThresholdPct: number;
+  isEnabled: boolean;
+  excludedCategoryIds: string[];
+  workspaceId?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type SmartBudgetJar = 'NEEDS' | 'WANTS' | 'NON_SPENDING';
+export type SmartBudgetTargetType =
+  | 'EMERGENCY_FUND'
+  | 'VACATION'
+  | 'HOME'
+  | 'CUSTOM'
+  | 'NONE';
+export type SmartBudgetRecipeId =
+  | 'balanced'
+  | 'saver'
+  | 'urban'
+  | 'debt_free'
+  | 'custom';
+
+export interface SmartBudgetCategoryAllocation {
+  categoryId: string;
+  categoryName: string;
+  jar: 'NEEDS' | 'WANTS';
+  allocatedAmount: number;
+  enabled: boolean;
+}
+
+export interface SmartBudgetSettings {
+  uid: string;
+  monthlyNetSalary: number;
+  needsPct: number;
+  wantsPct: number;
+  savingsPct: number;
+  recipeId: SmartBudgetRecipeId;
+  categoryJars: Record<string, SmartBudgetJar>;
+  targetType: SmartBudgetTargetType;
+  targetName: string;
+  targetMonths: number;
+  targetGoalAmount: number;
+  categoryLimits: SmartBudgetCategoryAllocation[];
+  applyCategoryLimits: boolean;
+  workspaceId?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
 
 export interface UserProfile {
   uid: string;
@@ -159,6 +229,8 @@ export interface Transaction {
   workspaceId: string;
   type: TransactionType;
   adjustmentDirection?: 'INCREASE' | 'DECREASE';
+  beforeBalance?: number;
+  afterBalance?: number;
   accountId: string;
   toAccountId?: string;
   categoryId?: string;

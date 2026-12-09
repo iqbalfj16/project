@@ -1,42 +1,87 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   ArrowLeftRight,
   Building,
   CreditCard,
   History,
+  Landmark,
+  Loader2,
   Pencil,
   Plus,
   Scale,
   Smartphone,
+  Trash2,
   TrendingUp,
   Wallet,
-  X,
 } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
-import type { AccountType, FinancialAccount } from '../../types/finance';
+import { getAccountLinkedTransactions } from '../../services/workspaceService';
+import type { AccountType, FinancialAccount, Transaction } from '../../types/finance';
 import {
+  computeTotalLiquidBalance,
+  mergeAndDeduplicateTransactions,
+} from '../../utils/financialCalculations';
+import {
+  formatCompactIDR,
   formatDateID,
   formatIDR,
+  formatTimestampID,
   getAccountTypeLabel,
   getTodayISO,
   getTransactionTypeLabel,
 } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
+import {
+  Button,
+  Card,
+  Chip,
+  ConfirmDialog,
+  EmptyState,
+  FH_INPUT_CLASS,
+  FH_SELECT_CLASS,
+  ModalShell,
+  PageHeader,
+  ProgressBar,
+  SegmentedControl,
+  StatTile,
+  SurfaceCard,
+} from '../ui/DesignSystem';
 
-export function AccountsView() {
+interface AccountsViewProps {
+  onQuickAddForAccount?: (accountId: string) => void;
+}
+
+type AccountTypeFilter = 'ALL' | AccountType;
+
+const ACCOUNT_FILTER_OPTIONS: { value: AccountTypeFilter; label: string }[] = [
+  { value: 'ALL', label: 'Semua' },
+  { value: 'BANK', label: 'Bank' },
+  { value: 'CASH', label: 'Tunai' },
+  { value: 'EWALLET', label: 'E-Wallet' },
+  { value: 'INVESTMENT', label: 'Investasi' },
+  { value: 'OTHER', label: 'Lainnya' },
+];
+
+export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
   const {
+    activeWorkspaceId,
     accounts,
     transactions,
+    txMutationVersion,
     canManageFinance,
     addAccount,
     editAccount,
     reconcileAccount,
+    inspectAccountDeletion,
+    removeAccount,
     addTransaction,
   } = useWorkspace();
   const { showToast } = useToast();
 
+  const [typeFilter, setTypeFilter] = useState<AccountTypeFilter>('ALL');
   const [showArchived, setShowArchived] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [name, setName] = useState('');
@@ -55,12 +100,27 @@ export function AccountsView() {
   const [reconcileAcc, setReconcileAcc] = useState<FinancialAccount | null>(null);
   const [actualBalance, setActualBalance] = useState('');
   const [reconcileNote, setReconcileNote] = useState('');
+  const reconcileLockRef = useRef(false);
 
   // Archive confirm modal
   const [archiveTarget, setArchiveTarget] = useState<FinancialAccount | null>(null);
 
-  // Mutation history drawer/modal
+  // Permanent delete modal
+  const [deleteTarget, setDeleteTarget] = useState<FinancialAccount | null>(null);
+  const [inspectingDelete, setInspectingDelete] = useState(false);
+  const [deleteInfo, setDeleteInfo] = useState<{
+    linkedCount: number;
+    approvedCount: number;
+    transferPartnerCount: number;
+  } | null>(null);
+  const [deleteLinkedConfirmed, setDeleteLinkedConfirmed] = useState(false);
+  const [deleteInspectError, setDeleteInspectError] = useState<string | null>(null);
+
+  // Mutation history drawer/modal (complete Firestore history, not limited to 120)
   const [historyAcc, setHistoryAcc] = useState<FinancialAccount | null>(null);
+  const [fetchedHistoryTxs, setFetchedHistoryTxs] = useState<Transaction[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Dedicated Transfer modal
   const [transferOpen, setTransferOpen] = useState(false);
@@ -70,23 +130,72 @@ export function AccountsView() {
   const [trfDate, setTrfDate] = useState(getTodayISO());
   const [trfDesc, setTrfDesc] = useState('');
 
+  useEffect(() => {
+    if (!historyAcc || !activeWorkspaceId) {
+      setFetchedHistoryTxs([]);
+      setLoadingHistory(false);
+      setHistoryError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingHistory(true);
+    setHistoryError(null);
+
+    getAccountLinkedTransactions(activeWorkspaceId, historyAcc.id)
+      .then((rows) => {
+        if (!cancelled) {
+          setFetchedHistoryTxs(rows);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setHistoryError(
+            err instanceof Error ? err.message : 'Gagal memuat seluruh mutasi akun.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingHistory(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [historyAcc, activeWorkspaceId, txMutationVersion]);
+
   const activeAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'ACTIVE'),
+    () =>
+      accounts
+        .filter((a) => a.status === 'ACTIVE')
+        .sort((a, b) => Number(b.currentBalance || 0) - Number(a.currentBalance || 0)),
     [accounts]
   );
+
   const archivedAccounts = useMemo(
     () => accounts.filter((a) => a.status === 'ARCHIVED'),
     [accounts]
   );
-  const displayedAccounts = showArchived ? accounts : activeAccounts;
-  const totalAssets = activeAccounts.reduce((s, a) => s + Number(a.currentBalance || 0), 0);
+
+  const displayedAccounts = useMemo(() => {
+    const base = showArchived ? accounts : activeAccounts;
+    if (typeFilter === 'ALL') return base;
+    return base.filter((a) => a.accountType === typeFilter);
+  }, [accounts, activeAccounts, showArchived, typeFilter]);
+
+  const totalAssets = useMemo(() => computeTotalLiquidBalance(accounts), [accounts]);
+
+  const topAccount = activeAccounts[0];
 
   const historyMutations = useMemo(() => {
     if (!historyAcc) return [];
-    return transactions.filter(
+    const liveMatches = transactions.filter(
       (tx) => tx.accountId === historyAcc.id || tx.toAccountId === historyAcc.id
     );
-  }, [historyAcc, transactions]);
+    return mergeAndDeduplicateTransactions(liveMatches, fetchedHistoryTxs);
+  }, [historyAcc, transactions, fetchedHistoryTxs]);
 
   const getIcon = (type: AccountType) => {
     switch (type) {
@@ -105,6 +214,7 @@ export function AccountsView() {
 
   const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     try {
       await addAccount({
@@ -134,7 +244,7 @@ export function AccountsView() {
 
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!editingAcc) return;
+    if (!editingAcc || submitting) return;
     setSubmitting(true);
     try {
       await editAccount(editingAcc, {
@@ -152,7 +262,7 @@ export function AccountsView() {
   };
 
   const handleConfirmArchiveToggle = async () => {
-    if (!archiveTarget) return;
+    if (!archiveTarget || submitting) return;
     const nextStatus = archiveTarget.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
     setSubmitting(true);
     try {
@@ -171,25 +281,87 @@ export function AccountsView() {
     }
   };
 
+  const openDeleteModal = async (acc: FinancialAccount) => {
+    setDeleteTarget(acc);
+    setDeleteInfo(null);
+    setDeleteLinkedConfirmed(false);
+    setDeleteInspectError(null);
+    setInspectingDelete(true);
+    try {
+      const info = await inspectAccountDeletion(acc);
+      setDeleteInfo(info);
+    } catch (err) {
+      setDeleteInspectError(
+        err instanceof Error ? err.message : 'Gagal memeriksa keterkaitan transaksi akun.'
+      );
+    } finally {
+      setInspectingDelete(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deleteTarget || submitting || inspectingDelete) return;
+    const hasLinked = Boolean(deleteInfo && deleteInfo.linkedCount > 0);
+    if (hasLinked && !deleteLinkedConfirmed) {
+      showToast('Centang konfirmasi penghapusan transaksi terkait terlebih dahulu.', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await removeAccount(deleteTarget, {
+        deleteLinkedTransactions: deleteLinkedConfirmed,
+      });
+      showToast(
+        res.deletedTransactionsCount > 0
+          ? `Akun "${deleteTarget.name}" dan ${res.deletedTransactionsCount} transaksi terkait berhasil dihapus permanen.`
+          : `Akun "${deleteTarget.name}" berhasil dihapus permanen.`,
+        'success'
+      );
+      if (historyAcc?.id === deleteTarget.id) setHistoryAcc(null);
+      if (editingAcc?.id === deleteTarget.id) setEditingAcc(null);
+      setDeleteTarget(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus akun.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const openReconcileModal = (acc: FinancialAccount) => {
     setReconcileAcc(acc);
     setActualBalance(String(acc.currentBalance));
     setReconcileNote('');
+    reconcileLockRef.current = false;
   };
 
   const handleReconcileSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!reconcileAcc) return;
+    if (!reconcileAcc || submitting || reconcileLockRef.current) return;
+    const numericActual = Number(actualBalance);
+    if (!Number.isFinite(numericActual)) {
+      showToast('Masukkan nominal saldo aktual yang valid.', 'error');
+      return;
+    }
+    const cleanReason = reconcileNote.trim();
+    if (cleanReason.length < 3) {
+      showToast('Alasan penyesuaian saldo wajib diisi (minimal 3 karakter).', 'error');
+      return;
+    }
+
+    reconcileLockRef.current = true;
     setSubmitting(true);
     try {
       const res = await reconcileAccount(
         reconcileAcc,
-        Number(actualBalance),
-        reconcileNote
+        numericActual,
+        cleanReason
       );
       showToast(
         res.adjusted
-          ? `Rekonsiliasi selesai. Penyesuaian ${res.difference > 0 ? '+' : ''}${formatIDR(res.difference)} dicatat.`
+          ? `Rekonsiliasi selesai (${formatIDR(res.beforeBalance)} → ${formatIDR(
+              res.afterBalance
+            )}). Selisih ${res.difference > 0 ? '+' : ''}${formatIDR(res.difference)} dicatat.`
           : 'Saldo tercatat sudah cocok dengan saldo aktual.',
         'success'
       );
@@ -197,6 +369,7 @@ export function AccountsView() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal merekonsiliasi saldo.', 'error');
     } finally {
+      reconcileLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -212,6 +385,7 @@ export function AccountsView() {
 
   const handleTransferSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const numericAmt = Number(trfAmount);
     if (!trfFromId || !trfToId || trfFromId === trfToId) {
       showToast('Pilih akun asal dan tujuan transfer yang berbeda.', 'error');
@@ -235,7 +409,10 @@ export function AccountsView() {
         transactionDate: trfDate,
         paymentMethod: 'Transfer Internal',
       });
-      showToast(`Transfer ${formatIDR(numericAmt)} berhasil dicatat (tidak dihitung sebagai pemasukan/pengeluaran).`, 'success');
+      showToast(
+        `Transfer ${formatIDR(numericAmt)} berhasil dicatat (tidak dihitung sebagai pemasukan/pengeluaran).`,
+        'success'
+      );
       setTransferOpen(false);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal melakukan transfer.', 'error');
@@ -245,189 +422,286 @@ export function AccountsView() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Akun Keuangan
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Total saldo aktif:{' '}
-            <span className="font-mono tabular-nums-strict font-semibold text-slate-900 dark:text-slate-100">
-              {formatIDR(totalAssets)}
-            </span>
-            {archivedAccounts.length > 0 && ` · ${archivedAccounts.length} akun diarsipkan`}
-          </p>
-        </div>
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Akun Keuangan"
+        subtitle="Kelola rekening bank, kas tunai, dompet digital, rekonsiliasi saldo, dan transfer internal"
+        actions={
+          <>
+            {archivedAccounts.length > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowArchived((v) => !v)}
+              >
+                {showArchived
+                  ? 'Sembunyikan Arsip'
+                  : `Tampilkan Arsip (${archivedAccounts.length})`}
+              </Button>
+            )}
+            {activeAccounts.length >= 2 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={openTransferModal}
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+                Transfer Antar Akun
+              </Button>
+            )}
+            {canManageFinance && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowCreateForm((v) => !v)}
+              >
+                <Plus className="h-4 w-4" />
+                {showCreateForm ? 'Tutup Formulir' : 'Tambah Akun Baru'}
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {archivedAccounts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowArchived((v) => !v)}
-              className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              {showArchived ? 'Sembunyikan Arsip' : `Tampilkan Arsip (${archivedAccounts.length})`}
-            </button>
+      {/* Account Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <StatTile
+          label="Total Saldo Aktif"
+          value={formatIDR(totalAssets)}
+          tone="positive"
+          caption={`${activeAccounts.length} akun aktif`}
+          icon={<Wallet className="h-4 w-4" strokeWidth={1.75} />}
+        />
+        <StatTile
+          label="Akun Terbesar"
+          value={topAccount ? formatIDR(topAccount.currentBalance) : 'Rp0'}
+          tone="electric"
+          caption={topAccount ? topAccount.name : 'Belum ada akun'}
+          icon={<Landmark className="h-4 w-4" strokeWidth={1.75} />}
+        />
+        <StatTile
+          label="Rekening & E-Wallet"
+          value={String(
+            activeAccounts.filter(
+              (a) => a.accountType === 'BANK' || a.accountType === 'EWALLET'
+            ).length
           )}
-          {activeAccounts.length >= 2 && (
-            <button
-              type="button"
-              onClick={openTransferModal}
-              className="min-h-[40px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <ArrowLeftRight className="h-4 w-4" />
-              Transfer Antar Akun
-            </button>
-          )}
-          {canManageFinance && (
-            <button
-              type="button"
-              onClick={() => setShowCreateForm((v) => !v)}
-              className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-4 text-xs font-semibold text-white cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              {showCreateForm ? 'Tutup Formulir' : 'Tambah Akun Baru'}
-            </button>
-          )}
-        </div>
+          caption="Akun transaksi digital"
+          icon={<Smartphone className="h-4 w-4" strokeWidth={1.75} />}
+        />
+        <StatTile
+          label="Akun Diarsipkan"
+          value={String(archivedAccounts.length)}
+          caption="Riwayat tetap tersimpan"
+          icon={<Archive className="h-4 w-4" strokeWidth={1.75} />}
+        />
       </div>
 
+      {/* Filter Segmented Control */}
+      <div className="flex items-center justify-between gap-3">
+        <SegmentedControl
+          ariaLabel="Filter jenis akun"
+          options={ACCOUNT_FILTER_OPTIONS}
+          value={typeFilter}
+          onChange={setTypeFilter}
+        />
+      </div>
+
+      {/* Create Form */}
       {showCreateForm && (
-        <form
-          onSubmit={handleCreateSubmit}
-          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
-        >
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            Buat Akun Keuangan
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Nama Akun
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Contoh: BCA Operasional / Kas Kantor"
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              />
+        <SurfaceCard padding="lg">
+          <form onSubmit={handleCreateSubmit} className="space-y-4">
+            <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
+              Buat Akun Keuangan Baru
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Nama Akun
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Contoh: BCA Operasional / Kas Kantor"
+                  className={FH_INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Jenis Akun
+                </label>
+                <select
+                  value={accountType}
+                  onChange={(e) => setAccountType(e.target.value as AccountType)}
+                  className={FH_SELECT_CLASS}
+                >
+                  <option value="BANK">Rekening Bank</option>
+                  <option value="CASH">Kas Tunai</option>
+                  <option value="EWALLET">Dompet Digital (E-Wallet)</option>
+                  <option value="INVESTMENT">Investasi</option>
+                  <option value="OTHER">Akun Lainnya</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                  Institusi / Penyedia (Opsional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={institution}
+                  onChange={(e) => setInstitution(e.target.value)}
+                  placeholder="Contoh: Bank BCA / Mandiri / GoPay"
+                  className={FH_INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+                    Saldo Awal (IDR)
+                  </label>
+                  <span className="text-[11px] font-mono text-[var(--fh-mint)]">
+                    {formatCompactIDR(Number(initialBalance) || 0)}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  value={initialBalance}
+                  onChange={(e) => setInitialBalance(e.target.value)}
+                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Jenis Akun
-              </label>
-              <select
-                value={accountType}
-                onChange={(e) => setAccountType(e.target.value as AccountType)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+            <div className="flex justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowCreateForm(false)}
               >
-                <option value="BANK">Rekening Bank</option>
-                <option value="CASH">Kas Tunai</option>
-                <option value="EWALLET">Dompet Digital (E-Wallet)</option>
-                <option value="INVESTMENT">Investasi</option>
-                <option value="OTHER">Akun Lainnya</option>
-              </select>
+                Batal
+              </Button>
+              <Button type="submit" size="sm" disabled={submitting}>
+                {submitting ? 'Menyimpan...' : 'Simpan Akun'}
+              </Button>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Institusi / Penyedia (Opsional)
-              </label>
-              <input
-                type="text"
-                maxLength={80}
-                value={institution}
-                onChange={(e) => setInstitution(e.target.value)}
-                placeholder="Contoh: Bank BCA / Mandiri / GoPay"
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Saldo Awal (IDR)
-              </label>
-              <input
-                type="number"
-                required
-                value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono tabular-nums-strict text-slate-900 dark:text-slate-100"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setShowCreateForm(false)}
-              className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? 'Menyimpan...' : 'Simpan Akun'}
-            </button>
-          </div>
-        </form>
+          </form>
+        </SurfaceCard>
       )}
 
+      {/* Account Cards */}
       {displayedAccounts.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center">
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-            Belum ada akun keuangan aktif pada ruang kerja ini
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Buat rekening bank, kas tunai, atau e-wallet untuk mulai melacak saldo dan mutasi.
-          </p>
-        </div>
+        <SurfaceCard>
+          <EmptyState
+            icon={<Wallet className="h-5 w-5" />}
+            title="Belum ada akun yang sesuai"
+            description="Buat rekening bank, kas tunai, atau dompet digital untuk mulai melacak saldo dan mutasi."
+            action={
+              canManageFinance && !showCreateForm ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setTypeFilter('ALL');
+                    setShowCreateForm(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                  Tambah Akun Pertama
+                </Button>
+              ) : undefined
+            }
+          />
+        </SurfaceCard>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {displayedAccounts.map((acc) => {
             const Icon = getIcon(acc.accountType);
             const isArchived = acc.status === 'ARCHIVED';
+            const sharePct =
+              !isArchived && totalAssets > 0
+                ? Math.max(0, Math.min(100, Math.round((Number(acc.currentBalance || 0) / totalAssets) * 100)))
+                : 0;
+
             return (
-              <div
+              <Card
                 key={acc.id}
-                className={`rounded-2xl border p-5 flex flex-col justify-between ${
-                  isArchived
-                    ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 opacity-75'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                }`}
+                variant={isArchived ? 'subtle' : 'default'}
+                interactive={!isArchived}
+                className={`flex flex-col justify-between ${isArchived ? 'opacity-75' : ''}`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {getAccountTypeLabel(acc.accountType)}
-                      {acc.institution ? ` · ${acc.institution}` : ''}
-                      {isArchived ? ' · Diarsipkan' : ''}
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs text-[var(--fh-text-muted)] truncate">
+                        {getAccountTypeLabel(acc.accountType)}
+                        {acc.institution ? ` · ${acc.institution}` : ''}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2 min-w-0">
+                        <h3 className="font-display text-base font-bold text-[var(--fh-text)] truncate">
+                          {acc.name}
+                        </h3>
+                        {isArchived && <Chip size="sm" tone="neutral">Arsip</Chip>}
+                      </div>
+                    </div>
+                    <div
+                      className={`h-9 w-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                        isArchived
+                          ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)]'
+                          : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" strokeWidth={1.75} />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-4 border-t border-[var(--fh-border)]">
+                    <div className="flex items-center justify-between text-[11px] text-[var(--fh-text-muted)]">
+                      <span>Saldo Saat Ini</span>
+                      {!isArchived && totalAssets > 0 && (
+                        <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text-secondary)]">
+                          {sharePct}% aset
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 font-display text-xl font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
+                      {formatIDR(acc.currentBalance)}
                     </p>
-                    <h3 className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-                      {acc.name}
-                    </h3>
-                  </div>
-                  <div className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-[#14213D] dark:text-[#16A36A] flex items-center justify-center shrink-0">
-                    <Icon className="h-4 w-4" />
+                    {!isArchived && totalAssets > 0 && (
+                      <div className="mt-2.5">
+                        <ProgressBar
+                          progress={sharePct}
+                          tone="electric"
+                          size="sm"
+                          label={`Porsi saldo ${acc.name}`}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Saldo Saat Ini</p>
-                  <p className="mt-0.5 text-xl font-bold font-mono tabular-nums-strict text-slate-900 dark:text-white">
-                    {formatIDR(acc.currentBalance)}
-                  </p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+                <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center gap-1.5">
+                  {!isArchived && onQuickAddForAccount && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddForAccount(acc.id)}
+                      className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] bg-[var(--fh-accent)] px-3 text-[11px] font-semibold text-white hover:opacity-95 cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Catat
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setHistoryAcc(acc)}
-                    className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/60 px-2.5 text-[11px] font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                   >
                     <History className="h-3 w-3" />
                     Mutasi
@@ -437,7 +711,7 @@ export function AccountsView() {
                       <button
                         type="button"
                         onClick={() => openReconcileModal(acc)}
-                        className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/60 px-2.5 text-[11px] font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
                         <Scale className="h-3 w-3" />
                         Rekonsiliasi
@@ -446,125 +720,156 @@ export function AccountsView() {
                         type="button"
                         onClick={() => openEditModal(acc)}
                         aria-label={`Edit ${acc.name}`}
-                        className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] border border-[var(--fh-border-strong)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
-                        <Pencil className="h-3 w-3" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                     </>
                   )}
                   {canManageFinance && (
-                    <button
-                      type="button"
-                      onClick={() => setArchiveTarget(acc)}
-                      aria-label={isArchived ? `Aktifkan ${acc.name}` : `Arsipkan ${acc.name}`}
-                      className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      {isArchived ? (
-                        <ArchiveRestore className="h-3 w-3 text-[#16A36A]" />
-                      ) : (
-                        <Archive className="h-3 w-3" />
-                      )}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setArchiveTarget(acc)}
+                        aria-label={isArchived ? `Aktifkan ${acc.name}` : `Arsipkan ${acc.name}`}
+                        title={isArchived ? 'Aktifkan kembali akun' : 'Arsipkan akun'}
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] border border-[var(--fh-border-strong)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                      >
+                        {isArchived ? (
+                          <ArchiveRestore className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
+                        ) : (
+                          <Archive className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openDeleteModal(acc)}
+                        aria-label={`Hapus permanen ${acc.name}`}
+                        title="Hapus permanen akun"
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] border border-rose-500/25 bg-[var(--fh-coral-soft)]/50 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
                   )}
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>
       )}
 
       {/* Edit Account Modal */}
-      {editingAcc && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleEditSubmit}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
-          >
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Edit Informasi Akun
-            </h3>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Nama Akun
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Jenis Akun
-              </label>
-              <select
-                value={editType}
-                onChange={(e) => setEditType(e.target.value as AccountType)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              >
-                <option value="BANK">Rekening Bank</option>
-                <option value="CASH">Kas Tunai</option>
-                <option value="EWALLET">Dompet Digital</option>
-                <option value="INVESTMENT">Investasi</option>
-                <option value="OTHER">Akun Lainnya</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Institusi
-              </label>
-              <input
-                type="text"
-                maxLength={80}
-                value={editInstitution}
-                onChange={(e) => setEditInstitution(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              />
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
+      <ModalShell
+        open={Boolean(editingAcc)}
+        onClose={() => setEditingAcc(null)}
+        title="Edit Informasi Akun"
+        maxWidth="md"
+      >
+        <form onSubmit={handleEditSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Nama Akun
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={80}
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Jenis Akun
+            </label>
+            <select
+              value={editType}
+              onChange={(e) => setEditType(e.target.value as AccountType)}
+              className={FH_SELECT_CLASS}
+            >
+              <option value="BANK">Rekening Bank</option>
+              <option value="CASH">Kas Tunai</option>
+              <option value="EWALLET">Dompet Digital</option>
+              <option value="INVESTMENT">Investasi</option>
+              <option value="OTHER">Akun Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Institusi
+            </label>
+            <input
+              type="text"
+              maxLength={80}
+              value={editInstitution}
+              onChange={(e) => setEditInstitution(e.target.value)}
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
+            {editingAcc && canManageFinance ? (
+              <Button
                 type="button"
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  const target = editingAcc;
+                  setEditingAcc(null);
+                  void openDeleteModal(target);
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Hapus Akun
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setEditingAcc(null)}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 Batal
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 text-xs font-semibold text-white cursor-pointer"
-              >
-                Simpan
-              </button>
+              </Button>
+              <Button type="submit" size="sm" disabled={submitting}>
+                {submitting ? 'Menyimpan...' : 'Simpan'}
+              </Button>
             </div>
-          </form>
-        </div>
-      )}
+          </div>
+        </form>
+      </ModalShell>
 
       {/* Reconcile Account Modal */}
-      {reconcileAcc && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleReconcileSubmit}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
-          >
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Rekonsiliasi Saldo · {reconcileAcc.name}
-            </h3>
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3.5 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">Saldo Tercatat di Sistem:</span>
-                <span className="font-mono tabular-nums-strict font-semibold text-slate-900 dark:text-slate-100">
+      <ModalShell
+        open={Boolean(reconcileAcc)}
+        onClose={() => setReconcileAcc(null)}
+        title={reconcileAcc ? `Rekonsiliasi Saldo · ${reconcileAcc.name}` : 'Rekonsiliasi Saldo'}
+        subtitle="Sesuaikan saldo sistem dengan saldo riil rekening atau uang tunai"
+        maxWidth="md"
+      >
+        {reconcileAcc && (
+          <form onSubmit={handleReconcileSubmit} className="space-y-4">
+            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 p-3.5 text-xs space-y-1.5">
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--fh-text-muted)]">Saldo Tercatat:</span>
+                <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
                   {formatIDR(reconcileAcc.currentBalance)}
                 </span>
               </div>
               {Number.isFinite(Number(actualBalance)) && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">Selisih Penyesuaian:</span>
-                  <span className="font-mono tabular-nums-strict font-semibold text-[#16A36A]">
+                <div className="flex justify-between gap-3">
+                  <span className="text-[var(--fh-text-muted)]">Selisih Penyesuaian:</span>
+                  <span
+                    className={`font-mono tabular-nums-strict font-semibold ${
+                      Number(actualBalance) - reconcileAcc.currentBalance >= 0
+                        ? 'text-[var(--fh-mint)]'
+                        : 'text-[var(--fh-coral)]'
+                    }`}
+                  >
                     {Number(actualBalance) - reconcileAcc.currentBalance >= 0 ? '+' : ''}
                     {formatIDR(Number(actualBalance) - reconcileAcc.currentBalance)}
                   </span>
@@ -572,247 +877,360 @@ export function AccountsView() {
               )}
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
                 Saldo Aktual (Mutasi Bank / Fisik Kas)
               </label>
               <input
                 type="number"
+                inputMode="numeric"
                 required
                 value={actualBalance}
                 onChange={(e) => setActualBalance(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono tabular-nums-strict text-slate-900 dark:text-slate-100"
+                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Catatan Rekonsiliasi (Opsional)
+              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                Alasan Penyesuaian Saldo (Wajib)
               </label>
               <input
                 type="text"
-                maxLength={160}
+                required
+                minLength={3}
+                maxLength={140}
                 value={reconcileNote}
                 onChange={(e) => setReconcileNote(e.target.value)}
-                placeholder="Contoh: Biaya admin bank atau selisih kas tunai"
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+                placeholder="Contoh: Biaya admin bank, bunga, atau selisih kas tunai"
+                className={FH_INPUT_CLASS}
               />
+              <p className="mt-1 text-[11px] text-[var(--fh-text-muted)]">
+                Dicatat sebagai transaksi penyesuaian berstatus audit (tidak mengubah histori transaksi lama).
+              </p>
             </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
+            <div className="flex justify-end gap-2.5 pt-2">
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setReconcileAcc(null)}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 Batal
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 text-xs font-semibold text-white cursor-pointer"
-              >
+              </Button>
+              <Button type="submit" size="sm" disabled={submitting}>
                 {submitting ? 'Memproses...' : 'Simpan Rekonsiliasi'}
-              </button>
+              </Button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {/* Dedicated Transfer Modal */}
-      {transferOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleTransferSubmit}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Transfer Antar Akun
-              </h3>
-              <button
-                type="button"
-                onClick={() => setTransferOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Pemindahan dana antar akun internal tidak dihitung sebagai pemasukan atau pengeluaran di laporan konsolidasi.
-            </p>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Dari Akun
-              </label>
-              <select
-                value={trfFromId}
-                onChange={(e) => setTrfFromId(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              >
-                {activeAccounts.map((a) => (
+      <ModalShell
+        open={transferOpen}
+        onClose={() => setTransferOpen(false)}
+        title="Transfer Antar Akun"
+        subtitle="Pemindahan dana internal tidak memengaruhi total pemasukan atau pengeluaran"
+        maxWidth="md"
+      >
+        <form onSubmit={handleTransferSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Dari Akun
+            </label>
+            <select
+              value={trfFromId}
+              onChange={(e) => setTrfFromId(e.target.value)}
+              className={FH_SELECT_CLASS}
+            >
+              {activeAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} ({formatIDR(a.currentBalance)})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Ke Akun Tujuan
+            </label>
+            <select
+              required
+              value={trfToId}
+              onChange={(e) => setTrfToId(e.target.value)}
+              className={FH_SELECT_CLASS}
+            >
+              <option value="">Pilih akun tujuan</option>
+              {activeAccounts
+                .filter((a) => a.id !== trfFromId)
+                .map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({formatIDR(a.currentBalance)})
                   </option>
                 ))}
-              </select>
-            </div>
+            </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Ke Akun Tujuan
-              </label>
-              <select
-                required
-                value={trfToId}
-                onChange={(e) => setTrfToId(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-              >
-                <option value="">Pilih akun tujuan</option>
-                {activeAccounts
-                  .filter((a) => a.id !== trfFromId)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({formatIDR(a.currentBalance)})
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
                   Nominal (IDR)
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={trfAmount}
-                  onChange={(e) => setTrfAmount(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono tabular-nums-strict text-slate-900 dark:text-slate-100"
-                />
+                {Number(trfAmount) > 0 && (
+                  <span className="text-[11px] font-mono text-[var(--fh-mint)]">
+                    {formatCompactIDR(Number(trfAmount))}
+                  </span>
+                )}
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Tanggal
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={trfDate}
-                  onChange={(e) => setTrfDate(e.target.value)}
-                  className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Keterangan (Opsional)
-              </label>
               <input
-                type="text"
-                maxLength={240}
-                value={trfDesc}
-                onChange={(e) => setTrfDesc(e.target.value)}
-                placeholder="Contoh: Top up kas operasional atau saldo e-wallet"
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                required
+                value={trfAmount}
+                onChange={(e) => setTrfAmount(e.target.value)}
+                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
               />
             </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setTransferOpen(false)}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-5 text-xs font-semibold text-white cursor-pointer"
-              >
-                {submitting ? 'Memproses...' : 'Kirim Transfer'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Archive / Restore Confirmation Modal */}
-      {archiveTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              {archiveTarget.status === 'ACTIVE' ? 'Arsipkan Akun?' : 'Aktifkan Kembali Akun?'}
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              {archiveTarget.status === 'ACTIVE'
-                ? `Akun "${archiveTarget.name}" tidak akan tampil di opsi transaksi baru maupun total saldo aktif, namun riwayat transaksinya tetap tersimpan.`
-                : `Akun "${archiveTarget.name}" akan kembali aktif dan dihitung dalam saldo ruang kerja.`}
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setArchiveTarget(null)}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleConfirmArchiveToggle()}
-                className="min-h-[40px] rounded-xl bg-[#14213D] dark:bg-[#16A36A] px-4 text-xs font-semibold text-white cursor-pointer"
-              >
-                Konfirmasi
-              </button>
+            <div>
+              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                Tanggal
+              </label>
+              <input
+                type="date"
+                required
+                value={trfDate}
+                onChange={(e) => setTrfDate(e.target.value)}
+                className={`${FH_INPUT_CLASS} font-mono`}
+              />
             </div>
           </div>
-        </div>
-      )}
+          <div>
+            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              Keterangan (Opsional)
+            </label>
+            <input
+              type="text"
+              maxLength={240}
+              value={trfDesc}
+              onChange={(e) => setTrfDesc(e.target.value)}
+              placeholder="Contoh: Top up kas operasional atau saldo e-wallet"
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setTransferOpen(false)}
+            >
+              Batal
+            </Button>
+            <Button type="submit" size="sm" disabled={submitting}>
+              {submitting ? 'Memproses...' : 'Kirim Transfer'}
+            </Button>
+          </div>
+        </form>
+      </ModalShell>
 
-      {/* Account Mutation History Modal */}
-      {historyAcc && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Riwayat Mutasi · {historyAcc.name}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Saldo Awal: <span className="font-mono">{formatIDR(historyAcc.initialBalance)}</span> · Saldo Saat Ini:{' '}
-                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                    {formatIDR(historyAcc.currentBalance)}
-                  </span>
-                </p>
+      {/* Archive / Restore Confirmation Modal */}
+      <ConfirmDialog
+        open={Boolean(archiveTarget)}
+        title={archiveTarget?.status === 'ACTIVE' ? 'Arsipkan Akun?' : 'Aktifkan Kembali Akun?'}
+        description={
+          archiveTarget
+            ? archiveTarget.status === 'ACTIVE'
+              ? `Akun "${archiveTarget.name}" tidak akan tampil di opsi transaksi baru maupun total saldo aktif, namun riwayat transaksinya tetap tersimpan.`
+              : `Akun "${archiveTarget.name}" akan kembali aktif dan dihitung dalam saldo ruang kerja.`
+            : ''
+        }
+        confirmLabel="Konfirmasi"
+        cancelLabel="Batal"
+        variant="primary"
+        loading={submitting}
+        onCancel={() => setArchiveTarget(null)}
+        onConfirm={handleConfirmArchiveToggle}
+      />
+
+      {/* Permanent Delete Account Modal */}
+      <ModalShell
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          if (!submitting) setDeleteTarget(null);
+        }}
+        title="Hapus Akun Keuangan Permanen"
+        subtitle="Tindakan ini menghapus data akun secara permanen dari ruang kerja."
+        maxWidth="md"
+      >
+        {deleteTarget && (
+          <div className="space-y-4">
+            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 p-3.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[var(--fh-text-muted)]">Nama Akun</span>
+                <span className="font-bold text-[var(--fh-text)] truncate">
+                  {deleteTarget.name}
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setHistoryAcc(null)}
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[var(--fh-text-muted)]">Jenis</span>
+                <span className="font-medium text-[var(--fh-text-secondary)]">
+                  {getAccountTypeLabel(deleteTarget.accountType)}
+                  {deleteTarget.institution ? ` · ${deleteTarget.institution}` : ''}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[var(--fh-text-muted)]">Saldo Saat Ini</span>
+                <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
+                  {formatIDR(deleteTarget.currentBalance)}
+                </span>
+              </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 mt-2">
-              {historyMutations.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+            {inspectingDelete ? (
+              <div className="rounded-[16px] border border-[var(--fh-border)] p-4 text-xs text-[var(--fh-text-muted)] text-center">
+                Memeriksa riwayat transaksi yang terhubung dengan akun ini...
+              </div>
+            ) : deleteInspectError ? (
+              <div className="rounded-[16px] border border-rose-500/25 bg-[var(--fh-coral-soft)] p-3.5 text-xs text-[var(--fh-coral)]">
+                {deleteInspectError}
+              </div>
+            ) : deleteInfo && deleteInfo.linkedCount === 0 ? (
+              <div className="rounded-[16px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] p-3.5 text-xs text-[var(--fh-mint)]">
+                Akun ini belum memiliki riwayat transaksi di ruang kerja, sehingga dapat langsung dihapus secara permanen.
+              </div>
+            ) : deleteInfo && deleteInfo.linkedCount > 0 ? (
+              <div className="space-y-3">
+                <div className="rounded-[16px] border border-amber-500/25 bg-[var(--fh-amber-soft)] p-3.5 text-xs text-[var(--fh-amber)] space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-semibold">
+                        Akun ini masih terhubung dengan {deleteInfo.linkedCount} transaksi.
+                      </p>
+                      <p className="leading-relaxed opacity-90">
+                        Jika Anda hanya ingin menyembunyikan akun tanpa menghilangkan histori pembukuan, pilih{' '}
+                        <span className="font-semibold">Arsipkan Saja</span>.
+                      </p>
+                      {deleteInfo.transferPartnerCount > 0 && (
+                        <p className="leading-relaxed opacity-90">
+                          Terdapat transfer internal dengan {deleteInfo.transferPartnerCount} akun pasangan. Menghapus akun beserta transaksinya akan otomatis menyesuaikan kembali saldo akun pasangan tersebut.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2.5 rounded-[16px] border border-rose-500/25 bg-[var(--fh-coral-soft)]/70 p-3 text-xs text-[var(--fh-text)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={deleteLinkedConfirmed}
+                    onChange={(e) => setDeleteLinkedConfirmed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-[var(--fh-border-strong)] accent-[var(--fh-coral)]"
+                  />
+                  <span>
+                    Saya mengerti dan setuju menghapus permanen akun{' '}
+                    <span className="font-semibold">&ldquo;{deleteTarget.name}&rdquo;</span> beserta seluruh{' '}
+                    <span className="font-semibold">{deleteInfo.linkedCount} transaksi terkait</span>.
+                  </span>
+                </label>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={submitting}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Batal
+              </Button>
+              {deleteInfo && deleteInfo.linkedCount > 0 && deleteTarget.status === 'ACTIVE' && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => {
+                    const target = deleteTarget;
+                    setDeleteTarget(null);
+                    setArchiveTarget(target);
+                  }}
+                >
+                  <Archive className="h-3.5 w-3.5" />
+                  Arsipkan Saja
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={
+                  submitting ||
+                  inspectingDelete ||
+                  Boolean(deleteInspectError) ||
+                  (Boolean(deleteInfo && deleteInfo.linkedCount > 0) && !deleteLinkedConfirmed)
+                }
+                onClick={() => void handleConfirmDeleteAccount()}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {submitting ? 'Menghapus...' : 'Hapus Permanen'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </ModalShell>
+
+      {/* Account Mutation History Modal */}
+      <ModalShell
+        open={Boolean(historyAcc)}
+        onClose={() => setHistoryAcc(null)}
+        title={historyAcc ? `Riwayat Mutasi · ${historyAcc.name}` : 'Riwayat Mutasi'}
+        subtitle={
+          historyAcc
+            ? `Saldo Awal: ${formatIDR(historyAcc.initialBalance)} · Saldo Kini: ${formatIDR(
+                historyAcc.currentBalance
+              )}`
+            : undefined
+        }
+        maxWidth="xl"
+      >
+        {historyAcc && (
+          <div className="space-y-3">
+            {historyError && (
+              <div className="rounded-[14px] border border-amber-500/25 bg-[var(--fh-amber-soft)] p-3 text-xs text-[var(--fh-amber)]">
+                {historyError} (menampilkan mutasi sinkronisasi terbaru)
+              </div>
+            )}
+            <div className="divide-y divide-[var(--fh-border)] max-h-[58vh] overflow-y-auto">
+              {loadingHistory && historyMutations.length === 0 ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-muted)]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
+                  <span>Memuat seluruh riwayat mutasi akun...</span>
+                </div>
+              ) : historyMutations.length === 0 ? (
+                <p className="py-10 text-center text-xs text-[var(--fh-text-muted)]">
                   Belum ada mutasi tercatat pada akun ini.
                 </p>
               ) : (
                 historyMutations.map((tx) => {
-                  const isInboundTransfer = tx.type === 'TRANSFER' && tx.toAccountId === historyAcc.id;
+                  const isInboundTransfer =
+                    tx.type === 'TRANSFER' && tx.toAccountId === historyAcc.id;
                   const isInflow =
                     isInboundTransfer ||
                     tx.type === 'INCOME' ||
                     tx.type === 'RECEIVABLE_PAYMENT' ||
+                    tx.type === 'REFUND' ||
                     (tx.type === 'ADJUSTMENT' && tx.adjustmentDirection !== 'DECREASE');
 
                   return (
                     <div key={tx.id} className="py-3 flex items-center justify-between gap-4 text-xs">
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <p className="font-semibold text-[var(--fh-text)] truncate">
                           {tx.description}
                         </p>
-                        <p className="text-slate-500 dark:text-slate-400">
+                        <p className="text-[var(--fh-text-muted)]">
                           {formatDateID(tx.transactionDate)} · {getTransactionTypeLabel(tx.type)} ·{' '}
                           {tx.approvalStatus === 'APPROVED'
                             ? 'Tercatat di saldo'
@@ -820,14 +1238,22 @@ export function AccountsView() {
                             ? 'Menunggu persetujuan'
                             : 'Ditolak'}
                         </p>
+                        {tx.type === 'ADJUSTMENT' &&
+                          tx.beforeBalance !== undefined &&
+                          tx.afterBalance !== undefined && (
+                            <p className="text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)] mt-0.5">
+                              Saldo: {formatIDR(tx.beforeBalance)} → {formatIDR(tx.afterBalance)} ·{' '}
+                              {formatTimestampID(tx.createdAt)}
+                            </p>
+                          )}
                       </div>
                       <span
                         className={`font-mono tabular-nums-strict font-semibold whitespace-nowrap ${
                           tx.approvalStatus !== 'APPROVED'
-                            ? 'text-slate-400 line-through'
+                            ? 'text-[var(--fh-text-muted)] line-through'
                             : isInflow
-                            ? 'text-[#16A36A]'
-                            : 'text-red-600 dark:text-red-400'
+                            ? 'text-[var(--fh-mint)]'
+                            : 'text-[var(--fh-coral)]'
                         }`}
                       >
                         {isInflow ? '+' : '-'}
@@ -839,8 +1265,8 @@ export function AccountsView() {
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
     </div>
   );
 }

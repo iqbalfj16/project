@@ -10,6 +10,7 @@
 6. **Immutable Audit Trail**: Documents in `/workspaces/{workspaceId}/auditLogs/{logId}` can only be created (append-only) and never updated or deleted by any user.
 7. **Terminal State Locking**: Archived workspaces, archived accounts, archived budgets, and approved/rejected transactions are locked against unauthorized modification.
 8. **Self-Approval Guard**: In workspace expense approvals, a transaction creator cannot approve or reject their own `PENDING` transaction unless they are the sole workspace `OWNER` / `SUPER_ADMIN` or workspace policy permits.
+9. **Budget Settings Ownership & Numeric Bounds**: Personal Jatah Harian (`/users/{userId}/budgetSettings/daily`) and Smart Budget (`/users/{userId}/budgetSettings/smart`) documents are gated by `settingId in ['daily', 'smart']`, verified email, `isOwner(userId)`, bounded arrays (`<= 50`), bounded maps (`<= 100`), valid percentages (`needsPct + wantsPct + savingsPct == 100`), and immutable `uid` / `createdAt`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 
@@ -25,3 +26,4 @@
 10. **Amount Value Poisoning**: Creating a transaction with negative `amount: -50000` or string `"50000"`. -> Must return `PERMISSION_DENIED`.
 11. **Terminal State Bypass**: Modifying amount/description of an already `APPROVED` transaction as a `MEMBER`. -> Must return `PERMISSION_DENIED`.
 12. **Blanket Workspace List**: Querying `/workspaces` without `ownerId == request.auth.uid`. -> Must return `PERMISSION_DENIED`.
+13. **Budget Settings Ratio / Cross-User Forgery**: Writing `/users/user-B/budgetSettings/daily`, using an arbitrary doc ID `/users/{uid}/budgetSettings/hack`, or saving Smart Budget ratios where `needsPct + wantsPct + savingsPct != 100`. -> Must return `PERMISSION_DENIED`.
