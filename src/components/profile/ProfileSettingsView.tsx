@@ -1,7 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Lock, User as UserIcon } from 'lucide-react';
+import { CheckCircle2, Lock, Server, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import {
+  getApiBaseUrl,
+  getApiUrl,
+  getCustomApiBaseUrl,
+  isNativeCapacitor,
+  setCustomApiBaseUrl,
+} from '../../lib/capacitor';
 import { updateUserProfileData } from '../../services/workspaceService';
 import type { ThemeMode } from '../../types/finance';
 import { useToast } from '../ToastProvider';
@@ -38,6 +45,9 @@ export function ProfileSettingsView() {
   const [newPassword, setNewPassword] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [aiServerInput, setAiServerInput] = useState(() => getCustomApiBaseUrl() || getApiBaseUrl());
+  const [testingAiServer, setTestingAiServer] = useState(false);
+  const [aiServerStatus, setAiServerStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (userProfile?.displayName) {
@@ -256,6 +266,76 @@ export function ProfileSettingsView() {
           <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
             Akun Anda masuk menggunakan penyedia Google OAuth. Pengaturan kata sandi dikelola melalui keamanan Akun Google Anda.
           </p>
+        )}
+      </SurfaceCard>
+      {/* AI Server URL Configuration (APK / Custom Backend) */}
+      <SurfaceCard padding="lg" className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Server className="h-4 w-4 text-[var(--fh-accent)]" />
+              <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
+                Koneksi Server AI (Voice Note &amp; Baca Struk)
+              </h2>
+            </div>
+            <p className="text-xs text-[var(--fh-text-muted)] mt-1 leading-relaxed">
+              {isNativeCapacitor()
+                ? 'Masukkan URL backend Finance Hub (mis. https://domain-anda.app) agar Voice Note, Baca Struk, dan Finance AI aktif di Android APK.'
+                : 'Pada mode web, aplikasi otomatis terhubung ke server bawaan. Anda dapat menguji status layanan atau mengarahkan ke URL server khusus.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="url"
+            value={aiServerInput}
+            onChange={(e) => setAiServerInput(e.target.value)}
+            placeholder="https://financehub.contoh.app"
+            className={`${FH_INPUT_CLASS} font-mono text-xs flex-1`}
+          />
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={testingAiServer}
+              onClick={async () => {
+                setCustomApiBaseUrl(aiServerInput);
+                setTestingAiServer(true);
+                setAiServerStatus(null);
+                try {
+                  const res = await fetch(getApiUrl('/api/health'));
+                  const data = (await res.json()) as { status?: string; aiConfigured?: boolean };
+                  if (res.ok && data.status === 'ok') {
+                    const statusMsg = data.aiConfigured
+                      ? 'Terhubung! Voice Note, Baca Struk & Finance AI siap digunakan.'
+                      : 'Server aktif, namun kunci Gemini AI server belum dikonfigurasi.';
+                    setAiServerStatus(statusMsg);
+                    showToast(statusMsg, data.aiConfigured ? 'success' : 'info');
+                  } else {
+                    throw new Error('Server tidak merespons status sehat.');
+                  }
+                } catch (err) {
+                  const msg =
+                    err instanceof Error ? err.message : 'Gagal menghubungi server AI.';
+                  setAiServerStatus(msg);
+                  showToast(msg, 'error');
+                } finally {
+                  setTestingAiServer(false);
+                }
+              }}
+            >
+              {testingAiServer ? 'Menguji...' : 'Simpan & Uji Koneksi'}
+            </Button>
+          </div>
+        </div>
+
+        {aiServerStatus && (
+          <div className="flex items-center gap-2 text-xs text-[var(--fh-mint)]">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            <span>{aiServerStatus}</span>
+          </div>
         )}
       </SurfaceCard>
     </div>

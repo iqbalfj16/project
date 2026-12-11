@@ -14,6 +14,7 @@ import {
   Search,
   Sparkles,
   Sun,
+  Target,
   User as UserIcon,
   Wallet,
   X,
@@ -160,6 +161,7 @@ export function AppShell({
         { id: 'transactions', label: 'Transaksi', icon: ArrowLeftRight },
         { id: 'accounts', label: 'Akun Keuangan', icon: Wallet },
         { id: 'budgets', label: 'Anggaran & Kategori', icon: PieChart },
+        { id: 'goals', label: 'Target Tabungan', icon: Target },
         {
           id: 'approvals',
           label: 'Persetujuan',
@@ -205,7 +207,7 @@ export function AppShell({
               FINANCE HUB
             </span>
             <span className="text-[10px] font-medium tracking-wider uppercase text-[var(--fh-text-muted)] block">
-              Private Ledger
+              Manajemen Keuangan
             </span>
           </div>
         </div>
@@ -544,6 +546,7 @@ export function AppShell({
               [
                 'budgets',
                 'categories',
+                'goals',
                 'approvals',
                 'finance-ai',
                 'workspaces',

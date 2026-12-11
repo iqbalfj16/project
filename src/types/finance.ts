@@ -76,12 +76,15 @@ export const SCHEMA_LIMITS = {
   accountNameMaxLength: 80,
   institutionMaxLength: 80,
   categoryNameMaxLength: 60,
+  categoryIconMaxLength: 16,
   transactionDescriptionMaxLength: 240,
   paymentMethodMaxLength: 40,
   referenceNumberMaxLength: 64,
   rejectionReasonMaxLength: 240,
   auditSummaryMaxLength: 240,
   targetNameMaxLength: 80,
+  goalNameMaxLength: 80,
+  goalNoteMaxLength: 240,
   maxExcludedCategories: 50,
   maxSmartBudgetCategories: 50,
   maxSmartBudgetJarEntries: 100,
@@ -217,6 +220,7 @@ export interface Category {
   workspaceId: string;
   name: string;
   type: CategoryType;
+  icon?: string;
   color?: string;
   isActive: boolean;
   createdBy: string;
@@ -271,5 +275,53 @@ export interface AuditLog {
   module: string;
   recordId: string;
   summary: string;
+  createdAt?: Timestamp;
+}
+
+export type GoalStorageMode = 'WALLET' | 'EXTERNAL';
+export type GoalStatus = 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+export type GoalIconKey =
+  | 'SHIELD'
+  | 'PLANE'
+  | 'HOME'
+  | 'CAR'
+  | 'HEART'
+  | 'GRADUATION'
+  | 'WALLET'
+  | 'STAR';
+
+export interface SavingsGoal {
+  id: string;
+  workspaceId: string;
+  name: string;
+  iconKey: GoalIconKey;
+  color: string;
+  targetAmount: number;
+  currentAmount: number;
+  monthlyPlanAmount: number;
+  storageMode: GoalStorageMode;
+  linkedAccountId?: string;
+  linkedAccountName?: string;
+  targetDate?: string;
+  note?: string;
+  depositCount: number;
+  status: GoalStatus;
+  createdBy: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface GoalDeposit {
+  id: string;
+  workspaceId: string;
+  goalId: string;
+  amount: number;
+  depositDate: string; // YYYY-MM-DD
+  sourceAccountId?: string;
+  sourceAccountName?: string;
+  transactionId?: string;
+  note?: string;
+  createdBy: string;
+  createdByName: string;
   createdAt?: Timestamp;
 }

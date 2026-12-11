@@ -23,6 +23,11 @@ const BudgetsAndCategoriesView = lazy(() =>
     default: m.BudgetsAndCategoriesView,
   }))
 );
+const SavingsGoalsView = lazy(() =>
+  import('./components/goals/SavingsGoalsView').then((m) => ({
+    default: m.SavingsGoalsView,
+  }))
+);
 const ApprovalsView = lazy(() =>
   import('./components/approvals/ApprovalsView').then((m) => ({ default: m.ApprovalsView }))
 );
@@ -107,7 +112,9 @@ function MainRouter() {
         );
       case 'budgets':
       case 'categories':
-        return <BudgetsAndCategoriesView />;
+        return <BudgetsAndCategoriesView onNavigate={setActivePage} />;
+      case 'goals':
+        return <SavingsGoalsView onNavigateAccounts={() => setActivePage('accounts')} />;
       case 'approvals':
         return <ApprovalsView />;
       case 'finance-ai':

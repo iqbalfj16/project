@@ -26,11 +26,16 @@ import {
   createFinancialAccount,
   createTransactionRecord,
   createWorkspaceRecord,
+  deleteBudgetRecord,
+  deleteCategoryRecord,
   deleteFinancialAccountRecord,
   deleteTransactionRecord,
+  deleteAllTransactionsRecord,
   fetchTransactionsInDateRange,
   fetchTransactionsPage,
   fetchWorkspaceTransactionsCount,
+  inspectAllTransactionsDeletion,
+  inspectCategoryDeletion,
   inspectFinancialAccountDeletion,
   processTransactionApproval,
   reconcileAccountBalanceRecord,
@@ -41,6 +46,15 @@ import {
   updateTransactionRecord,
   updateUserProfileData,
 } from '../services/workspaceService';
+import {
+  createGoalDepositRecord,
+  createSavingsGoalRecord,
+  deleteGoalDepositRecord,
+  deleteSavingsGoalRecord,
+  fetchGoalDepositsList,
+  updateSavingsGoalRecord,
+  type CreateSavingsGoalInput,
+} from '../services/savingsGoalService';
 import { mergeAndDeduplicateTransactions } from '../utils/financialCalculations';
 import type {
   AccountType,
@@ -50,6 +64,11 @@ import type {
   Category,
   CategoryType,
   FinancialAccount,
+  GoalDeposit,
+  GoalIconKey,
+  GoalStatus,
+  GoalStorageMode,
+  SavingsGoal,
   Transaction,
   TransactionType,
   UserRole,
@@ -76,6 +95,7 @@ interface WorkspaceContextValue {
   totalTransactionsCount: number | null;
   txMutationVersion: number;
   budgets: Budget[];
+  goals: SavingsGoal[];
   auditLogs: AuditLog[];
   loadingWorkspaceData: boolean;
   canManageFinance: boolean;
@@ -124,11 +144,27 @@ interface WorkspaceContextValue {
     account: FinancialAccount,
     options?: { deleteLinkedTransactions?: boolean }
   ) => Promise<{ deletedTransactionsCount: number }>;
-  addCategory: (payload: { name: string; type: CategoryType; color?: string }) => Promise<string>;
+  addCategory: (payload: {
+    name: string;
+    type: CategoryType;
+    icon?: string;
+    color?: string;
+  }) => Promise<string>;
   editCategory: (
     category: Category,
-    updates: { name?: string; type?: CategoryType; color?: string; isActive?: boolean }
+    updates: {
+      name?: string;
+      type?: CategoryType;
+      icon?: string;
+      color?: string;
+      isActive?: boolean;
+    }
   ) => Promise<void>;
+  inspectCategoryRemoval: (category: Category) => Promise<{
+    linkedTransactionCount: number;
+    linkedBudgetCount: number;
+  }>;
+  removeCategory: (category: Category) => Promise<{ deletedBudgetsCount: number }>;
   seedDefaultCategories: () => Promise<void>;
   addTransaction: (payload: {
     type: TransactionType;
@@ -160,6 +196,15 @@ interface WorkspaceContextValue {
     }
   ) => Promise<void>;
   removeTransaction: (existingTx: Transaction) => Promise<void>;
+  inspectClearAllTransactions: () => Promise<{
+    totalCount: number;
+    approvedCount: number;
+    pendingCount: number;
+    rejectedCount: number;
+  }>;
+  clearAllTransactions: (options?: {
+    revertAccountBalances?: boolean;
+  }) => Promise<{ deletedCount: number; revertedAccountsCount: number }>;
   reviewTransaction: (
     txRecord: Transaction,
     decision: 'APPROVED' | 'REJECTED',
@@ -179,6 +224,37 @@ interface WorkspaceContextValue {
       status?: 'ACTIVE' | 'ARCHIVED';
     }
   ) => Promise<void>;
+  removeBudget: (budget: Budget) => Promise<void>;
+  addGoal: (payload: CreateSavingsGoalInput) => Promise<string>;
+  editGoal: (
+    goal: SavingsGoal,
+    updates: Partial<{
+      name: string;
+      iconKey: GoalIconKey;
+      color: string;
+      targetAmount: number;
+      monthlyPlanAmount: number;
+      storageMode: GoalStorageMode;
+      linkedAccountId: string;
+      linkedAccountName: string;
+      targetDate: string;
+      note: string;
+      status: GoalStatus;
+    }>
+  ) => Promise<void>;
+  removeGoal: (goal: SavingsGoal) => Promise<void>;
+  fetchGoalDeposits: (goalId: string) => Promise<GoalDeposit[]>;
+  addGoalDeposit: (
+    goal: SavingsGoal,
+    payload: {
+      amount: number;
+      depositDate?: string;
+      sourceAccountId?: string;
+      sourceAccountName?: string;
+      note?: string;
+    }
+  ) => Promise<string>;
+  removeGoalDeposit: (goal: SavingsGoal, deposit: GoalDeposit) => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -203,6 +279,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [totalTransactionsCount, setTotalTransactionsCount] = useState<number | null>(null);
   const [txMutationVersion, setTxMutationVersion] = useState(0);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loadingWorkspaceData, setLoadingWorkspaceData] = useState(false);
 
@@ -267,6 +344,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       olderLastDocRef.current = null;
       periodCacheRef.current.clear();
       setBudgets([]);
+      setGoals([]);
       setAuditLogs([]);
       setLoadingWorkspaceData(false);
       return;
@@ -403,6 +481,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
     );
 
+    const unsubGoals = onSnapshot(
+      query(collection(db, 'workspaces', wsId, 'goals'), limit(50)),
+      (snap) => {
+        setGoals(snap.docs.map((d) => d.data() as SavingsGoal));
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/goals`);
+      }
+    );
+
     const unsubLogs = onSnapshot(
       query(
         collection(db, 'workspaces', wsId, 'auditLogs'),
@@ -425,6 +513,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       unsubRecentTransactions();
       unsubPendingTransactions();
       unsubBudgets();
+      unsubGoals();
       unsubLogs();
     };
   }, [authReady, uid, emailVerified, activeWorkspaceId]);
@@ -598,6 +687,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const addCategory = async (payload: {
     name: string;
     type: CategoryType;
+    icon?: string;
     color?: string;
   }) => {
     if (!firebaseUser || !activeWorkspaceId) {
@@ -608,7 +698,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const editCategory = async (
     category: Category,
-    updates: { name?: string; type?: CategoryType; color?: string; isActive?: boolean }
+    updates: {
+      name?: string;
+      type?: CategoryType;
+      icon?: string;
+      color?: string;
+      isActive?: boolean;
+    }
   ) => {
     if (!firebaseUser || !activeWorkspaceId) {
       throw new Error('Pilih ruang kerja terlebih dahulu.');
@@ -619,6 +715,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       currentUserName,
       category,
       updates
+    );
+  };
+
+  const inspectCategoryRemoval = async (category: Category) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return inspectCategoryDeletion(activeWorkspaceId, category.id);
+  };
+
+  const removeCategory = async (category: Category) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return deleteCategoryRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      category
     );
   };
 
@@ -697,6 +813,38 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  const inspectClearAllTransactions = async () => {
+    if (!activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return inspectAllTransactionsDeletion(activeWorkspaceId);
+  };
+
+  const clearAllTransactions = async (options?: { revertAccountBalances?: boolean }) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    const result = await deleteAllTransactionsRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      options
+    );
+    setRealtimeRecentTxs([]);
+    setOlderTransactions([]);
+    setPendingTransactions([]);
+    recentLastDocRef.current = null;
+    olderLastDocRef.current = null;
+    setHasMoreTransactions(false);
+    setTotalTransactionsCount(0);
+    setTransactionsError(null);
+    periodCacheRef.current.clear();
+    txVersionRef.current += 1;
+    setTxMutationVersion(txVersionRef.current);
+    return result;
+  };
+
   const reviewTransaction = async (
     txRecord: Transaction,
     decision: 'APPROVED' | 'REJECTED',
@@ -747,6 +895,116 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  const removeBudget = async (budget: Budget) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    await deleteBudgetRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      budget
+    );
+  };
+
+  const addGoal = async (payload: CreateSavingsGoalInput) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return createSavingsGoalRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      payload
+    );
+  };
+
+  const editGoal = async (
+    goal: SavingsGoal,
+    updates: Partial<{
+      name: string;
+      iconKey: GoalIconKey;
+      color: string;
+      targetAmount: number;
+      monthlyPlanAmount: number;
+      storageMode: GoalStorageMode;
+      linkedAccountId: string;
+      linkedAccountName: string;
+      targetDate: string;
+      note: string;
+      status: GoalStatus;
+    }>
+  ) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    await updateSavingsGoalRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      goal,
+      updates
+    );
+  };
+
+  const removeGoal = async (goal: SavingsGoal) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    await deleteSavingsGoalRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      goal
+    );
+  };
+
+  const fetchGoalDeposits = async (goalId: string) => {
+    if (!activeWorkspaceId) return [];
+    return fetchGoalDepositsList(activeWorkspaceId, goalId);
+  };
+
+  const addGoalDeposit = async (
+    goal: SavingsGoal,
+    payload: {
+      amount: number;
+      depositDate?: string;
+      sourceAccountId?: string;
+      sourceAccountName?: string;
+      note?: string;
+    }
+  ) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return createGoalDepositRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      goal,
+      payload
+    );
+  };
+
+  const removeGoalDeposit = async (goal: SavingsGoal, deposit: GoalDeposit) => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    await deleteGoalDepositRecord(
+      activeWorkspaceId,
+      firebaseUser,
+      currentUserName,
+      memberRole,
+      goal,
+      deposit
+    );
+  };
+
   return (
     <WorkspaceContext.Provider
       value={{
@@ -765,6 +1023,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         totalTransactionsCount,
         txMutationVersion,
         budgets,
+        goals,
         auditLogs,
         loadingWorkspaceData,
         canManageFinance,
@@ -781,13 +1040,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         removeAccount,
         addCategory,
         editCategory,
+        inspectCategoryRemoval,
+        removeCategory,
         seedDefaultCategories,
         addTransaction,
         editTransaction,
         removeTransaction,
+        inspectClearAllTransactions,
+        clearAllTransactions,
         reviewTransaction,
         addBudget,
         editBudget,
+        removeBudget,
+        addGoal,
+        editGoal,
+        removeGoal,
+        fetchGoalDeposits,
+        addGoalDeposit,
+        removeGoalDeposit,
       }}
     >
       {children}

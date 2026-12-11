@@ -297,6 +297,10 @@
           "type": "string",
           "enum": ["INCOME", "EXPENSE"]
         },
+        "icon": {
+          "type": "string",
+          "maxLength": 16
+        },
         "color": {
           "type": "string",
           "maxLength": 20
@@ -644,6 +648,135 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Savings goal envelope scoped to a workspace supporting Finance Hub wallet or external storage tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "iconKey": {
+          "type": "string",
+          "enum": ["SHIELD", "PLANE", "HOME", "CAR", "HEART", "GRADUATION", "WALLET", "STAR"]
+        },
+        "color": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "monthlyPlanAmount": { "type": "number" },
+        "storageMode": { "type": "string", "enum": ["WALLET", "EXTERNAL"] },
+        "linkedAccountId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "linkedAccountName": { "type": "string", "maxLength": 80 },
+        "targetDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "note": { "type": "string", "maxLength": 240 },
+        "depositCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED", "ARCHIVED"] },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "name",
+        "iconKey",
+        "color",
+        "targetAmount",
+        "currentAmount",
+        "monthlyPlanAmount",
+        "storageMode",
+        "depositCount",
+        "status",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GoalDeposit": {
+      "title": "GoalDeposit",
+      "description": "Deposit entry recorded toward a workspace savings goal.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "goalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": { "type": "number" },
+        "depositDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "sourceAccountId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "sourceAccountName": { "type": "string", "maxLength": 80 },
+        "transactionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "goalId",
+        "amount",
+        "depositDate",
+        "createdBy",
+        "createdByName",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -690,6 +823,14 @@
     "/workspaces/{workspaceId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
       "description": "Append-only audit trail scoped to a workspace."
+    },
+    "/workspaces/{workspaceId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Savings goals (Target Tabungan) scoped to a workspace."
+    },
+    "/workspaces/{workspaceId}/goals/{goalId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/GoalDeposit" },
+      "description": "Deposit history entries recorded toward a savings goal."
     }
   }
 }

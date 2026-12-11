@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  Target,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
@@ -125,6 +126,7 @@ export function DashboardView({
     transactions,
     pendingTransactions,
     budgets,
+    goals,
     loadingWorkspaceData,
     txMutationVersion,
     fetchPeriodTransactions,
@@ -1296,6 +1298,72 @@ export function DashboardView({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <SectionHeader
+              title="Target Tabungan"
+              action={
+                <button
+                  type="button"
+                  onClick={() => onNavigate('goals')}
+                  className="min-h-[36px] px-2 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+                >
+                  Kelola
+                </button>
+              }
+              className="mb-3"
+            />
+            {goals.filter((g) => g.status !== 'ARCHIVED').length === 0 ? (
+              <div className="space-y-2.5">
+                <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
+                  Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian Anda.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('goals')}
+                  className="w-full"
+                >
+                  <Target className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
+                  Buka Target Tabungan
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {goals
+                  .filter((g) => g.status !== 'ARCHIVED')
+                  .slice(0, 3)
+                  .map((goal) => {
+                    const pct =
+                      goal.targetAmount > 0
+                        ? Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100))
+                        : 0;
+                    return (
+                      <div key={goal.id}>
+                        <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                          <span className="font-semibold text-[var(--fh-text)] truncate">
+                            {goal.name}
+                          </span>
+                          <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)] shrink-0">
+                            {pct}%
+                          </span>
+                        </div>
+                        <ProgressBar
+                          progress={pct}
+                          tone={pct >= 100 ? 'mint' : 'electric'}
+                          size="sm"
+                          label={`Progres ${goal.name}`}
+                        />
+                        <p className="mt-1 text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
+                          {formatCompactIDR(goal.currentAmount)} / {formatCompactIDR(goal.targetAmount)}
+                        </p>
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </Card>

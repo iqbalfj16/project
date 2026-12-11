@@ -654,3 +654,360 @@ export function buildSmartBudgetPlan(params: {
     totalAllocatedToCategories,
   };
 }
+
+// =========================================================
+// UPGRADED ANGGARAN & TARGET TABUNGAN ANALYTICS HELPERS
+// =========================================================
+
+export interface MonthRangeInfo {
+  monthKey: string; // YYYY-MM
+  startISO: string;
+  endISO: string;
+  daysInMonth: number;
+  monthLabel: string;
+  rangeLabel: string;
+  isCurrentMonth: boolean;
+  isPastMonth: boolean;
+  isFutureMonth: boolean;
+  pacePct: number;
+  daysElapsed: number;
+  daysRemaining: number;
+}
+
+export function shiftYearMonthKey(monthKey: string, deltaMonths: number): string {
+  const clean = /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : getTodayISO().slice(0, 7);
+  const year = Number(clean.slice(0, 4));
+  const month = Number(clean.slice(5, 7));
+  const total = year * 12 + (month - 1) + Math.round(deltaMonths);
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = ((total % 12) + 12) % 12 + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+}
+
+export function getMonthInfo(monthKey: string, todayISO: string = getTodayISO()): MonthRangeInfo {
+  const validKey = /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : todayISO.slice(0, 7);
+  const year = Number(validKey.slice(0, 4));
+  const month = Number(validKey.slice(5, 7));
+  const daysInMonth = getDaysInMonth(year, month);
+  const startISO = `${validKey}-01`;
+  const endISO = `${validKey}-${String(daysInMonth).padStart(2, '0')}`;
+  const currentMonthKey = todayISO.slice(0, 7);
+  const isCurrentMonth = validKey === currentMonthKey;
+  const isPastMonth = validKey < currentMonthKey;
+  const isFutureMonth = validKey > currentMonthKey;
+
+  const todayParts = parseISODateParts(todayISO);
+  const dayNow = todayParts ? Math.min(daysInMonth, Math.max(1, todayParts.day)) : daysInMonth;
+
+  const daysElapsed = isPastMonth ? daysInMonth : isFutureMonth ? 0 : dayNow;
+  const daysRemaining = isPastMonth ? 0 : isFutureMonth ? daysInMonth : Math.max(1, daysInMonth - dayNow + 1);
+  const pacePct = isPastMonth ? 100 : isFutureMonth ? 0 : Math.round((daysElapsed / Math.max(1, daysInMonth)) * 100);
+
+  const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const shortM = monthNamesShort[month - 1] ?? 'Bln';
+
+  return {
+    monthKey: validKey,
+    startISO,
+    endISO,
+    daysInMonth,
+    monthLabel: formatMonthYearID(validKey),
+    rangeLabel: `1 ${shortM} – ${daysInMonth} ${shortM}`,
+    isCurrentMonth,
+    isPastMonth,
+    isFutureMonth,
+    pacePct,
+    daysElapsed,
+    daysRemaining,
+  };
+}
+
+export interface MonthlyBudgetCardStats {
+  budgetId: string;
+  categoryId: string;
+  categoryName: string;
+  period: 'MONTHLY' | 'ANNUAL';
+  allocatedAmount: number;
+  used: number;
+  remaining: number;
+  rawPct: number;
+  pct: number;
+  over: boolean;
+  dailySafeAllowance: number;
+  jarLabel: 'KEBUTUHAN' | 'KEINGINAN' | 'NON_SPENDING';
+}
+
+export function buildMonthlyBudgetCards(params: {
+  budgets: Array<{
+    id: string;
+    categoryId: string;
+    categoryName: string;
+    period: 'MONTHLY' | 'ANNUAL';
+    allocatedAmount: number;
+    status: 'ACTIVE' | 'ARCHIVED';
+  }>;
+  transactions: Transaction[];
+  selectedMonthKey: string;
+  categoryJars?: Record<string, SmartBudgetJar>;
+  todayISO?: string;
+}): MonthlyBudgetCardStats[] {
+  const info = getMonthInfo(params.selectedMonthKey, params.todayISO ?? getTodayISO());
+  const yearPrefix = info.monthKey.slice(0, 4);
+  const uniqueTxs = mergeAndDeduplicateTransactions(params.transactions);
+
+  const monthlySpendByCat = new Map<string, number>();
+  const annualSpendByCat = new Map<string, number>();
+
+  for (const tx of uniqueTxs) {
+    if (tx.approvalStatus !== 'APPROVED' || !tx.categoryId) continue;
+    const amt = roundIDR(tx.amount);
+    if (amt <= 0) continue;
+
+    let delta = 0;
+    if (tx.type === 'EXPENSE' || tx.type === 'DEBT_PAYMENT') delta = amt;
+    else if (tx.type === 'REFUND') delta = -amt;
+    if (delta === 0) continue;
+
+    if (tx.transactionDate.startsWith(info.monthKey)) {
+      monthlySpendByCat.set(tx.categoryId, (monthlySpendByCat.get(tx.categoryId) ?? 0) + delta);
+    }
+    if (tx.transactionDate.startsWith(yearPrefix)) {
+      annualSpendByCat.set(tx.categoryId, (annualSpendByCat.get(tx.categoryId) ?? 0) + delta);
+    }
+  }
+
+  return params.budgets
+    .filter((b) => b.status === 'ACTIVE')
+    .map((b) => {
+      const map = b.period === 'MONTHLY' ? monthlySpendByCat : annualSpendByCat;
+      const used = Math.max(0, map.get(b.categoryId) ?? 0);
+      const limitAmt = Math.max(0, roundIDR(b.allocatedAmount));
+      const remaining = limitAmt - used;
+      const rawPct = limitAmt > 0 ? Math.round((used / limitAmt) * 100) : used > 0 ? 100 : 0;
+      const pct = Math.min(100, Math.max(0, rawPct));
+      const dailySafeAllowance =
+        remaining > 0 && info.daysRemaining > 0
+          ? Math.round(remaining / info.daysRemaining)
+          : 0;
+      const rawJar = params.categoryJars?.[b.categoryId] ?? suggestCategoryJar(b.categoryName);
+      const jarLabel: 'KEBUTUHAN' | 'KEINGINAN' | 'NON_SPENDING' =
+        rawJar === 'NEEDS' ? 'KEBUTUHAN' : rawJar === 'WANTS' ? 'KEINGINAN' : 'NON_SPENDING';
+
+      return {
+        budgetId: b.id,
+        categoryId: b.categoryId,
+        categoryName: b.categoryName,
+        period: b.period,
+        allocatedAmount: limitAmt,
+        used,
+        remaining,
+        rawPct,
+        pct,
+        over: used > limitAmt,
+        dailySafeAllowance,
+        jarLabel,
+      };
+    })
+    .sort((a, b) => b.rawPct - a.rawPct);
+}
+
+export interface CategoryMonthPoint {
+  monthKey: string;
+  shortLabel: string;
+  spent: number;
+}
+
+export function buildCategorySixMonthHistory(
+  categoryId: string,
+  transactions: Transaction[],
+  anchorMonthKey: string
+): CategoryMonthPoint[] {
+  const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const monthKeys: string[] = [];
+  for (let offset = -5; offset <= 0; offset += 1) {
+    monthKeys.push(shiftYearMonthKey(anchorMonthKey, offset));
+  }
+
+  const spendByMonth = new Map<string, number>();
+  const uniqueTxs = mergeAndDeduplicateTransactions(transactions);
+  for (const tx of uniqueTxs) {
+    if (tx.approvalStatus !== 'APPROVED' || tx.categoryId !== categoryId) continue;
+    const mk = tx.transactionDate.slice(0, 7);
+    if (!monthKeys.includes(mk)) continue;
+    const amt = roundIDR(tx.amount);
+    if (amt <= 0) continue;
+    if (tx.type === 'EXPENSE' || tx.type === 'DEBT_PAYMENT') {
+      spendByMonth.set(mk, (spendByMonth.get(mk) ?? 0) + amt);
+    } else if (tx.type === 'REFUND') {
+      spendByMonth.set(mk, (spendByMonth.get(mk) ?? 0) - amt);
+    }
+  }
+
+  return monthKeys.map((mk) => {
+    const mNum = Number(mk.slice(5, 7));
+    return {
+      monthKey: mk,
+      shortLabel: monthNamesShort[mNum - 1] ?? mk,
+      spent: Math.max(0, spendByMonth.get(mk) ?? 0),
+    };
+  });
+}
+
+export interface SmartBudgetJarUsageSummary {
+  needsLimit: number;
+  needsSpent: number;
+  needsRemaining: number;
+  needsDailySafe: number;
+  needsFillPct: number;
+  wantsLimit: number;
+  wantsSpent: number;
+  wantsRemaining: number;
+  wantsDailySafe: number;
+  wantsFillPct: number;
+  savingsTarget: number;
+  savingsCollected: number;
+  savingsRemaining: number;
+  savingsFillPct: number;
+  pacePct: number;
+  daysRemaining: number;
+}
+
+export function buildSmartBudgetJarUsage(params: {
+  settings: SmartBudgetSettings;
+  categories: Category[];
+  transactions: Transaction[];
+  selectedMonthKey: string;
+  extraSavingsInMonth?: number;
+  todayISO?: string;
+}): SmartBudgetJarUsageSummary {
+  const { settings, categories, transactions, selectedMonthKey, extraSavingsInMonth = 0 } = params;
+  const info = getMonthInfo(selectedMonthKey, params.todayISO ?? getTodayISO());
+  const ratios = normalizeSmartBudgetRatios(settings.needsPct, settings.wantsPct, settings.savingsPct);
+  const salary = Math.max(0, roundIDR(settings.monthlyNetSalary));
+  const needsLimit = Math.round((salary * ratios.needsPct) / 100);
+  const wantsLimit = Math.round((salary * ratios.wantsPct) / 100);
+  const savingsTarget = Math.max(0, salary - needsLimit - wantsLimit);
+
+  const catNameById = new Map<string, string>();
+  for (const c of categories) {
+    catNameById.set(c.id, c.name);
+  }
+
+  let needsSpent = 0;
+  let wantsSpent = 0;
+  let nonSpendingOutflow = 0;
+
+  const uniqueTxs = mergeAndDeduplicateTransactions(transactions);
+  for (const tx of uniqueTxs) {
+    if (tx.approvalStatus !== 'APPROVED') continue;
+    if (!tx.transactionDate.startsWith(info.monthKey)) continue;
+    const amt = roundIDR(tx.amount);
+    if (amt <= 0) continue;
+
+    let delta = 0;
+    if (tx.type === 'EXPENSE' || tx.type === 'DEBT_PAYMENT') delta = amt;
+    else if (tx.type === 'REFUND') delta = -amt;
+    if (delta === 0) continue;
+
+    const catName =
+      tx.categoryName || (tx.categoryId ? catNameById.get(tx.categoryId) ?? '' : '');
+    const jar =
+      (tx.categoryId ? settings.categoryJars?.[tx.categoryId] : undefined) ??
+      suggestCategoryJar(catName);
+
+    if (jar === 'NEEDS') needsSpent += delta;
+    else if (jar === 'WANTS') wantsSpent += delta;
+    else nonSpendingOutflow += delta;
+  }
+
+  needsSpent = Math.max(0, needsSpent);
+  wantsSpent = Math.max(0, wantsSpent);
+  const savingsCollected = Math.max(0, nonSpendingOutflow + roundIDR(extraSavingsInMonth));
+
+  const needsRemaining = Math.max(0, needsLimit - needsSpent);
+  const wantsRemaining = Math.max(0, wantsLimit - wantsSpent);
+  const savingsRemaining = Math.max(0, savingsTarget - savingsCollected);
+
+  // Tank level represents remaining safe liquid ratio (full when unspent, drains as spent) OR fill toward target for Tabungan
+  const needsFillPct =
+    needsLimit > 0
+      ? Math.max(0, Math.min(100, Math.round((needsRemaining / needsLimit) * 100)))
+      : 0;
+  const wantsFillPct =
+    wantsLimit > 0
+      ? Math.max(0, Math.min(100, Math.round((wantsRemaining / wantsLimit) * 100)))
+      : 0;
+  const savingsFillPct =
+    savingsTarget > 0
+      ? Math.max(0, Math.min(100, Math.round((savingsCollected / savingsTarget) * 100)))
+      : 0;
+
+  const divisorDays = Math.max(1, info.daysRemaining || info.daysInMonth);
+
+  return {
+    needsLimit,
+    needsSpent,
+    needsRemaining,
+    needsDailySafe: Math.round(needsRemaining / divisorDays),
+    needsFillPct,
+    wantsLimit,
+    wantsSpent,
+    wantsRemaining,
+    wantsDailySafe: Math.round(wantsRemaining / divisorDays),
+    wantsFillPct,
+    savingsTarget,
+    savingsCollected,
+    savingsRemaining,
+    savingsFillPct,
+    pacePct: info.pacePct,
+    daysRemaining: info.daysRemaining,
+  };
+}
+
+export interface SavingsGoalStats {
+  currentAmount: number;
+  targetAmount: number;
+  remainingAmount: number;
+  rawPct: number;
+  pct: number;
+  isCompleted: boolean;
+  estimatedMonthsLeft: number | null;
+  estimatedCompletionLabel: string | null;
+}
+
+export function calculateSavingsGoalStats(params: {
+  targetAmount: number;
+  currentAmount: number;
+  monthlyPlanAmount?: number;
+  todayISO?: string;
+}): SavingsGoalStats {
+  const targetAmount = Math.max(1, roundIDR(params.targetAmount));
+  const currentAmount = Math.max(0, roundIDR(params.currentAmount));
+  const remainingAmount = Math.max(0, targetAmount - currentAmount);
+  const rawPct = Math.round((currentAmount / targetAmount) * 100);
+  const pct = Math.min(100, Math.max(0, rawPct));
+  const isCompleted = currentAmount >= targetAmount;
+  const monthlyPlan = Math.max(0, roundIDR(params.monthlyPlanAmount ?? 0));
+  const todayISO = params.todayISO ?? getTodayISO();
+
+  let estimatedMonthsLeft: number | null = null;
+  let estimatedCompletionLabel: string | null = null;
+  if (isCompleted) {
+    estimatedMonthsLeft = 0;
+    estimatedCompletionLabel = 'Target tercapai';
+  } else if (monthlyPlan > 0) {
+    estimatedMonthsLeft = Math.max(1, Math.ceil(remainingAmount / monthlyPlan));
+    estimatedCompletionLabel = formatMonthYearID(shiftMonthISO(todayISO, estimatedMonthsLeft));
+  }
+
+  return {
+    currentAmount,
+    targetAmount,
+    remainingAmount,
+    rawPct,
+    pct,
+    isCompleted,
+    estimatedMonthsLeft,
+    estimatedCompletionLabel,
+  };
+}

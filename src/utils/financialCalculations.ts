@@ -126,6 +126,57 @@ export function computeTotalLiquidBalance(accounts: FinancialAccount[]): number 
   return total;
 }
 
+export interface BulkTransactionClearSummary {
+  totalCount: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+  netReversalByAccount: Map<string, number>;
+}
+
+/**
+ * Summarizes all workspace transactions for bulk deletion and computes exact net balance
+ * reversals per account across APPROVED transactions only (deduplicated by ID).
+ */
+export function summarizeTransactionsForBulkClear(
+  transactions: Transaction[]
+): BulkTransactionClearSummary {
+  const unique = mergeAndDeduplicateTransactions(transactions);
+  let approvedCount = 0;
+  let pendingCount = 0;
+  let rejectedCount = 0;
+  const netReversalByAccount = new Map<string, number>();
+
+  for (const tx of unique) {
+    if (tx.approvalStatus === 'APPROVED') {
+      approvedCount += 1;
+      const deltas = computeBalanceDeltas(tx);
+      for (const [accId, delta] of deltas.entries()) {
+        if (delta !== 0) {
+          const next = (netReversalByAccount.get(accId) ?? 0) - delta;
+          if (next === 0) {
+            netReversalByAccount.delete(accId);
+          } else {
+            netReversalByAccount.set(accId, next);
+          }
+        }
+      }
+    } else if (tx.approvalStatus === 'PENDING') {
+      pendingCount += 1;
+    } else if (tx.approvalStatus === 'REJECTED') {
+      rejectedCount += 1;
+    }
+  }
+
+  return {
+    totalCount: unique.length,
+    approvedCount,
+    pendingCount,
+    rejectedCount,
+    netReversalByAccount,
+  };
+}
+
 /**
  * Computes validated financial summary metrics without double-counting transfers or adjustments.
  * Pending transactions are excluded from approved totals unless `includePending: true` is explicitly passed.

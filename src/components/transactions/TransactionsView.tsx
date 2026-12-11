@@ -19,7 +19,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { exportCsvFile } from '../../lib/capacitor';
 import { fetchTransactionsPage } from '../../services/workspaceService';
-import type { ApprovalStatus, Transaction, TransactionType } from '../../types/finance';
+import type { ApprovalStatus, Category, Transaction, TransactionType } from '../../types/finance';
+import { resolveCategoryEmoji } from '../../utils/categoryVisuals';
 import {
   computePeriodSummary,
   filterTransactionsClientSide,
@@ -77,6 +78,8 @@ export function TransactionsView({
     txMutationVersion,
     loadMoreTransactions,
     removeTransaction,
+    inspectClearAllTransactions,
+    clearAllTransactions,
   } = useWorkspace();
   const { showToast } = useToast();
 
@@ -92,6 +95,18 @@ export function TransactionsView({
   const [transferQuickOpen, setTransferQuickOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [clearAllOpen, setClearAllOpen] = useState(false);
+  const [clearAllLoadingInfo, setClearAllLoadingInfo] = useState(false);
+  const [clearAllInfo, setClearAllInfo] = useState<{
+    totalCount: number;
+    approvedCount: number;
+    pendingCount: number;
+    rejectedCount: number;
+  } | null>(null);
+  const [clearAllError, setClearAllError] = useState<string | null>(null);
+  const [revertBalancesOnClear, setRevertBalancesOnClear] = useState(true);
+  const [confirmClearAllChecked, setConfirmClearAllChecked] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
 
   // Cursor-paginated server date-range query state (active when dateFrom or dateTo is set)
   const [rangeTransactions, setRangeTransactions] = useState<Transaction[]>([]);
@@ -251,6 +266,24 @@ export function TransactionsView({
     return map;
   }, [accounts]);
 
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const c of categories) map.set(c.id, c);
+    return map;
+  }, [categories]);
+
+  const formatTxCategoryLabel = (tx: Transaction): string => {
+    if (!tx.categoryName && !tx.categoryId) return '';
+    const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
+    const emoji = cat
+      ? resolveCategoryEmoji(cat)
+      : tx.categoryName
+      ? resolveCategoryEmoji({ name: tx.categoryName })
+      : '';
+    const label = tx.categoryName || cat?.name || '';
+    return label ? `${emoji ? `${emoji} ` : ''}${label}` : '';
+  };
+
   const hasActiveFilters =
     searchTerm.trim() !== '' ||
     typeFilter !== 'ALL' ||
@@ -332,6 +365,56 @@ export function TransactionsView({
     }
   };
 
+  const handleOpenClearAll = async () => {
+    setClearAllOpen(true);
+    setClearAllLoadingInfo(true);
+    setClearAllInfo(null);
+    setClearAllError(null);
+    setRevertBalancesOnClear(true);
+    setConfirmClearAllChecked(false);
+    try {
+      const info = await inspectClearAllTransactions();
+      setClearAllInfo(info);
+    } catch (err) {
+      setClearAllError(
+        err instanceof Error ? err.message : 'Gagal memeriksa jumlah riwayat transaksi.'
+      );
+    } finally {
+      setClearAllLoadingInfo(false);
+    }
+  };
+
+  const handleConfirmClearAll = async () => {
+    if (!confirmClearAllChecked || clearingAll) return;
+    setClearingAll(true);
+    setClearAllError(null);
+    try {
+      const result = await clearAllTransactions({
+        revertAccountBalances: revertBalancesOnClear,
+      });
+      setRangeTransactions([]);
+      setRangeHasMore(false);
+      rangeLastDocRef.current = null;
+      setSelectedTx(null);
+      setEditingTx(null);
+      setDeleteTarget(null);
+      setClearAllOpen(false);
+      showToast(
+        revertBalancesOnClear && result.revertedAccountsCount > 0
+          ? `${result.deletedCount} riwayat transaksi dihapus & saldo ${result.revertedAccountsCount} akun dikembalikan.`
+          : `${result.deletedCount} riwayat transaksi berhasil dihapus permanen.`,
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal menghapus keseluruhan riwayat transaksi.';
+      setClearAllError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
   const handleExportCSV = async () => {
     if (filtered.length === 0) return;
     const headers = [
@@ -401,6 +484,19 @@ export function TransactionsView({
         subtitle="Kelola mutasi, telusuri riwayat historis berhalaman, dan ekspor laporan ruang kerja"
         actions={
           <>
+            {canManageFinance &&
+              (activeSourceTransactions.length > 0 || (totalTransactionsCount ?? 0) > 0) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleOpenClearAll()}
+                  className="!text-[var(--fh-coral)] border-rose-500/25 hover:bg-[var(--fh-coral-soft)]"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Hapus Semua
+                </Button>
+              )}
             <Button
               type="button"
               variant="secondary"
@@ -512,7 +608,7 @@ export function TransactionsView({
             <option value="__NONE__">Tanpa Kategori</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}
+                {resolveCategoryEmoji(c)} {c.name}
               </option>
             ))}
           </select>
@@ -652,7 +748,7 @@ export function TransactionsView({
                           {toAcc ? `${fromAcc} → ${toAcc}` : fromAcc}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--fh-text-muted)]">
-                          <span>{tx.categoryName || getTransactionTypeLabel(tx.type)}</span>
+                          <span>{formatTxCategoryLabel(tx) || getTransactionTypeLabel(tx.type)}</span>
                           <Chip
                             size="sm"
                             tone={
@@ -753,7 +849,7 @@ export function TransactionsView({
                             ` → ${accountNameMap.get(tx.toAccountId) ?? tx.toAccountId}`}
                         </td>
                         <td className="py-3.5 px-4 text-xs text-[var(--fh-text-muted)] whitespace-nowrap">
-                          {tx.categoryName || '-'}
+                          {formatTxCategoryLabel(tx) || '-'}
                         </td>
                         <td className="py-3.5 px-4 text-xs whitespace-nowrap">
                           <Chip
@@ -987,7 +1083,7 @@ export function TransactionsView({
               <div className="py-2.5 flex justify-between gap-4">
                 <span className="text-[var(--fh-text-muted)]">Kategori</span>
                 <span className="font-semibold text-[var(--fh-text)]">
-                  {selectedTx.categoryName || '-'}
+                  {formatTxCategoryLabel(selectedTx) || '-'}
                 </span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
@@ -1098,6 +1194,204 @@ export function TransactionsView({
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
       />
+
+      {/* Clear All Transaction History Confirmation Modal */}
+      <ModalShell
+        open={clearAllOpen}
+        onClose={() => {
+          if (!clearingAll) setClearAllOpen(false);
+        }}
+        title="Hapus Riwayat Transaksi Keseluruhan"
+        subtitle={`Ruang kerja: ${activeWorkspace?.name || 'Keuangan Aktif'}`}
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          <div className="rounded-[16px] border border-rose-500/25 bg-[var(--fh-coral-soft)] p-3.5 flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-[var(--fh-coral)] shrink-0 mt-0.5" />
+            <div className="text-xs leading-relaxed text-[var(--fh-text)] space-y-1">
+              <p className="font-semibold text-[var(--fh-coral)]">
+                Tindakan ini permanen dan tidak dapat dibatalkan.
+              </p>
+              <p className="text-[var(--fh-text-secondary)]">
+                Seluruh catatan mutasi pemasukan, pengeluaran, refund, transfer, dan penyesuaian di
+                ruang kerja ini akan dihapus dari buku transaksi.
+              </p>
+            </div>
+          </div>
+
+          {clearAllLoadingInfo ? (
+            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/75 p-4 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
+              <span>Menghitung seluruh riwayat transaksi ruang kerja...</span>
+            </div>
+          ) : clearAllInfo ? (
+            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div>
+                <p className="text-[11px] text-[var(--fh-text-muted)]">Total Mutasi</p>
+                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-text)]">
+                  {clearAllInfo.totalCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--fh-text-muted)]">Disetujui</p>
+                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-mint)]">
+                  {clearAllInfo.approvedCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--fh-text-muted)]">Menunggu</p>
+                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-amber)]">
+                  {clearAllInfo.pendingCount}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--fh-text-muted)]">Ditolak</p>
+                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-coral)]">
+                  {clearAllInfo.rejectedCount}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {clearAllError && (
+            <div className="rounded-[14px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 py-2.5 text-xs text-[var(--fh-coral)]">
+              {clearAllError}
+            </div>
+          )}
+
+          {clearAllInfo && clearAllInfo.totalCount > 0 && (
+            <>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--fh-text)]">
+                  Pengaturan Saldo Akun Setelah Dihapus
+                </p>
+                <div className="space-y-2">
+                  <label
+                    className={`flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                      revertBalancesOnClear
+                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                        : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 hover:bg-[var(--fh-surface-3)]/40'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="clearAllBalanceMode"
+                      checked={revertBalancesOnClear}
+                      onChange={() => setRevertBalancesOnClear(true)}
+                      disabled={clearingAll}
+                      className="mt-0.5 accent-[var(--fh-accent)]"
+                    />
+                    <div className="text-xs space-y-0.5">
+                      <p className="font-semibold text-[var(--fh-text)]">
+                        Kembalikan Saldo Akun (Disarankan)
+                      </p>
+                      <p className="text-[var(--fh-text-muted)]">
+                        Membatalkan dampak semua transaksi disetujui sehingga saldo akun kembali ke
+                        posisi awal sebelum transaksi dicatat.
+                      </p>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                      !revertBalancesOnClear
+                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                        : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 hover:bg-[var(--fh-surface-3)]/40'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="clearAllBalanceMode"
+                      checked={!revertBalancesOnClear}
+                      onChange={() => setRevertBalancesOnClear(false)}
+                      disabled={clearingAll}
+                      className="mt-0.5 accent-[var(--fh-accent)]"
+                    />
+                    <div className="text-xs space-y-0.5">
+                      <p className="font-semibold text-[var(--fh-text)]">
+                        Pertahankan Saldo Saat Ini
+                      </p>
+                      <p className="text-[var(--fh-text-muted)]">
+                        Menghapus catatan riwayat transaksi saja tanpa mengubah angka saldo akun
+                        yang tampil saat ini.
+                      </p>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {filtered.length > 0 && (
+                <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-3.5 py-2.5">
+                  <span className="text-xs text-[var(--fh-text-secondary)]">
+                    Ingin simpan salinan laporan dulu?
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={clearingAll}
+                    onClick={() => void handleExportCSV()}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Unduh CSV
+                  </Button>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2.5 rounded-[14px] border border-[var(--fh-border)] px-3.5 py-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmClearAllChecked}
+                  onChange={(e) => setConfirmClearAllChecked(e.target.checked)}
+                  disabled={clearingAll}
+                  className="mt-0.5 h-4 w-4 rounded accent-[var(--fh-coral)]"
+                />
+                <span className="text-xs font-medium text-[var(--fh-text)]">
+                  Saya paham seluruh {clearAllInfo.totalCount} riwayat transaksi akan dihapus
+                  permanen.
+                </span>
+              </label>
+            </>
+          )}
+
+          <div className="pt-1 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={clearingAll}
+              onClick={() => setClearAllOpen(false)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={
+                clearingAll ||
+                clearAllLoadingInfo ||
+                !clearAllInfo ||
+                clearAllInfo.totalCount === 0 ||
+                !confirmClearAllChecked
+              }
+              onClick={() => void handleConfirmClearAll()}
+            >
+              {clearingAll ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Menghapus...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" />
+                  Ya, Hapus Semua Riwayat
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </ModalShell>
     </div>
   );
 }

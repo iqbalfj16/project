@@ -13,6 +13,7 @@ import {
   computeTotalLiquidBalance,
   filterTransactionsClientSide,
   mergeAndDeduplicateTransactions,
+  summarizeTransactionsForBulkClear,
 } from '../src/utils/financialCalculations';
 import {
   formatDateID,
@@ -407,4 +408,29 @@ test('12. IDR rounding precision & active-only liquid balance calculation', () =
     makeAccount('acc_archived', 9_999_999, 'ARCHIVED'),
   ];
   assert.equal(computeTotalLiquidBalance(accounts), 4_250_000);
+});
+
+test('13. Bulk clear summary: counts statuses, deduplicates, and computes exact account reversals for APPROVED only', () => {
+  const txs: Transaction[] = [
+    makeTx({ id: 'b1', type: 'INCOME', accountId: 'acc_bca', amount: 1_000_000, approvalStatus: 'APPROVED' }),
+    makeTx({ id: 'b2', type: 'EXPENSE', accountId: 'acc_bca', amount: 250_000, approvalStatus: 'APPROVED' }),
+    makeTx({ id: 'b3', type: 'TRANSFER', accountId: 'acc_bca', toAccountId: 'acc_cash', amount: 300_000, approvalStatus: 'APPROVED' }),
+    makeTx({ id: 'b4', type: 'REFUND', accountId: 'acc_cash', amount: 50_000, approvalStatus: 'APPROVED' }),
+    makeTx({ id: 'b5', type: 'ADJUSTMENT', adjustmentDirection: 'DECREASE', accountId: 'acc_cash', amount: 20_000, approvalStatus: 'APPROVED' }),
+    makeTx({ id: 'b6', type: 'EXPENSE', accountId: 'acc_bca', amount: 999_000, approvalStatus: 'PENDING' }),
+    makeTx({ id: 'b7', type: 'EXPENSE', accountId: 'acc_cash', amount: 500_000, approvalStatus: 'REJECTED' }),
+    // Duplicate ID should not be double counted
+    makeTx({ id: 'b1', type: 'INCOME', accountId: 'acc_bca', amount: 1_000_000, approvalStatus: 'APPROVED' }),
+  ];
+
+  const summary = summarizeTransactionsForBulkClear(txs);
+  assert.equal(summary.totalCount, 7);
+  assert.equal(summary.approvedCount, 5);
+  assert.equal(summary.pendingCount, 1);
+  assert.equal(summary.rejectedCount, 1);
+
+  // acc_bca applied delta: +1_000_000 - 250_000 - 300_000 = +450_000 => reversal = -450_000
+  // acc_cash applied delta: +300_000 + 50_000 - 20_000 = +330_000 => reversal = -330_000
+  assert.equal(summary.netReversalByAccount.get('acc_bca'), -450_000);
+  assert.equal(summary.netReversalByAccount.get('acc_cash'), -330_000);
 });

@@ -18,6 +18,7 @@ import {
   type DocumentData,
   type QueryConstraint,
   type QueryDocumentSnapshot,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -25,6 +26,7 @@ import {
   SCHEMA_LIMITS,
   type AccountType,
   type ApprovalStatus,
+  type Budget,
   type BudgetPeriod,
   type Category,
   type CategoryType,
@@ -39,6 +41,7 @@ import {
 import {
   computeBalanceDeltas,
   mergeAndDeduplicateTransactions,
+  summarizeTransactionsForBulkClear,
 } from '../utils/financialCalculations';
 import { clampString, formatIDR, generateSafeId, getTodayISO, roundIDR } from '../utils/formatters';
 
@@ -817,15 +820,15 @@ export async function seedIndonesianDefaultCategories(
   workspaceId: string,
   user: User
 ): Promise<void> {
-  const defaults: Array<{ name: string; type: CategoryType; color: string }> = [
-    { name: 'Gaji & Honor', type: 'INCOME', color: '#16A36A' },
-    { name: 'Pendapatan Usaha', type: 'INCOME', color: '#0D9488' },
-    { name: 'Makanan & Minuman', type: 'EXPENSE', color: '#EA580C' },
-    { name: 'Transportasi', type: 'EXPENSE', color: '#2563EB' },
-    { name: 'Hunian & Utilitas', type: 'EXPENSE', color: '#7C3AED' },
-    { name: 'Operasional Bisnis', type: 'EXPENSE', color: '#14213D' },
-    { name: 'Kesehatan', type: 'EXPENSE', color: '#DC2626' },
-    { name: 'Lainnya', type: 'EXPENSE', color: '#64748B' },
+  const defaults: Array<{ name: string; type: CategoryType; icon: string; color: string }> = [
+    { name: 'Gaji & Honor', type: 'INCOME', icon: '💼', color: '#16A36A' },
+    { name: 'Pendapatan Usaha', type: 'INCOME', icon: '🏪', color: '#0D9488' },
+    { name: 'Makanan & Minuman', type: 'EXPENSE', icon: '🍽️', color: '#EA580C' },
+    { name: 'Transportasi', type: 'EXPENSE', icon: '🚗', color: '#2563EB' },
+    { name: 'Hunian & Utilitas', type: 'EXPENSE', icon: '🏠', color: '#7C3AED' },
+    { name: 'Operasional Bisnis', type: 'EXPENSE', icon: '⚙️', color: '#14213D' },
+    { name: 'Kesehatan', type: 'EXPENSE', icon: '🩺', color: '#DC2626' },
+    { name: 'Lainnya', type: 'EXPENSE', icon: '📦', color: '#64748B' },
   ];
 
   const batch = writeBatch(db);
@@ -836,6 +839,7 @@ export async function seedIndonesianDefaultCategories(
       workspaceId,
       name: item.name,
       type: item.type,
+      icon: item.icon,
       color: item.color,
       isActive: true,
       createdBy: user.uid,
@@ -854,7 +858,7 @@ export async function seedIndonesianDefaultCategories(
 export async function createCategoryRecord(
   workspaceId: string,
   user: User,
-  payload: { name: string; type: CategoryType; color?: string }
+  payload: { name: string; type: CategoryType; icon?: string; color?: string }
 ): Promise<string> {
   const cleanName = clampString(payload.name, SCHEMA_LIMITS.categoryNameMaxLength);
   if (!cleanName) throw new Error('Nama kategori wajib diisi.');
@@ -870,6 +874,9 @@ export async function createCategoryRecord(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (payload.icon && payload.icon.trim()) {
+    data.icon = clampString(payload.icon.trim(), SCHEMA_LIMITS.categoryIconMaxLength);
+  }
   if (payload.color) {
     data.color = clampString(payload.color, 20);
   }
@@ -887,7 +894,7 @@ export async function updateCategoryRecord(
   user: User,
   userName: string,
   category: Category,
-  updates: { name?: string; type?: CategoryType; color?: string; isActive?: boolean }
+  updates: { name?: string; type?: CategoryType; icon?: string; color?: string; isActive?: boolean }
 ): Promise<void> {
   const payload: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
@@ -898,6 +905,9 @@ export async function updateCategoryRecord(
     payload.name = clean;
   }
   if (updates.type !== undefined) payload.type = updates.type;
+  if (updates.icon !== undefined) {
+    payload.icon = clampString(updates.icon.trim(), SCHEMA_LIMITS.categoryIconMaxLength);
+  }
   if (updates.color !== undefined) payload.color = clampString(updates.color, 20);
   if (updates.isActive !== undefined) payload.isActive = updates.isActive;
 
@@ -924,6 +934,101 @@ export async function updateCategoryRecord(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/categories/${category.id}`);
   }
+}
+
+export async function inspectCategoryDeletion(
+  workspaceId: string,
+  categoryId: string
+): Promise<{ linkedTransactionCount: number; linkedBudgetCount: number }> {
+  try {
+    const [txAgg, bdgAgg] = await Promise.all([
+      getCountFromServer(
+        query(
+          collection(db, 'workspaces', workspaceId, 'transactions'),
+          where('categoryId', '==', categoryId)
+        )
+      ),
+      getCountFromServer(
+        query(
+          collection(db, 'workspaces', workspaceId, 'budgets'),
+          where('categoryId', '==', categoryId)
+        )
+      ),
+    ]);
+    return {
+      linkedTransactionCount: txAgg.data().count,
+      linkedBudgetCount: bdgAgg.data().count,
+    };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      `workspaces/${workspaceId}/categories/${categoryId}`
+    );
+  }
+}
+
+export async function deleteCategoryRecord(
+  workspaceId: string,
+  user: User,
+  userName: string,
+  memberRole: UserRole,
+  category: Category
+): Promise<{ deletedBudgetsCount: number }> {
+  if (!['SUPER_ADMIN', 'OWNER', 'ADMIN', 'FINANCE'].includes(memberRole)) {
+    throw new Error('Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus kategori.');
+  }
+
+  let linkedBudgetsSnap;
+  try {
+    linkedBudgetsSnap = await getDocs(
+      query(
+        collection(db, 'workspaces', workspaceId, 'budgets'),
+        where('categoryId', '==', category.id)
+      )
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `workspaces/${workspaceId}/budgets`);
+  }
+
+  const deletedBudgetsCount = linkedBudgetsSnap.docs.length;
+  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
+  const logId = generateSafeId('log');
+  const batch = writeBatch(db);
+
+  for (const bdgDoc of linkedBudgetsSnap.docs) {
+    batch.delete(bdgDoc.ref);
+  }
+
+  batch.delete(doc(db, 'workspaces', workspaceId, 'categories', category.id));
+  batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+    id: logId,
+    workspaceId,
+    userId: user.uid,
+    userName: cleanUserName,
+    action: 'CATEGORY_DELETED',
+    module: 'CATEGORIES',
+    recordId: category.id,
+    summary: clampString(
+      `Menghapus permanen kategori "${category.name}"${
+        deletedBudgetsCount > 0 ? ` beserta ${deletedBudgetsCount} pos anggaran terkait` : ''
+      }.`,
+      SCHEMA_LIMITS.auditSummaryMaxLength
+    ),
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `workspaces/${workspaceId}/categories/${category.id}`
+    );
+  }
+
+  return { deletedBudgetsCount };
 }
 
 export async function createTransactionRecord(
@@ -1244,6 +1349,154 @@ export async function deleteTransactionRecord(
   }
 }
 
+async function fetchAllWorkspaceTransactions(workspaceId: string): Promise<Transaction[]> {
+  const txCol = collection(db, 'workspaces', workspaceId, 'transactions');
+  const all: Transaction[] = [];
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  const BATCH_FETCH_LIMIT = 400;
+
+  while (true) {
+    const constraints: QueryConstraint[] = cursor
+      ? [orderBy('__name__'), startAfter(cursor), limit(BATCH_FETCH_LIMIT)]
+      : [orderBy('__name__'), limit(BATCH_FETCH_LIMIT)];
+    const q = query(txCol, ...constraints);
+
+    let snap: QuerySnapshot<DocumentData>;
+    try {
+      snap = await getDocs(q);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, `workspaces/${workspaceId}/transactions`);
+    }
+
+    if (snap.empty) break;
+    for (const d of snap.docs) {
+      all.push(d.data() as Transaction);
+    }
+    if (snap.docs.length < BATCH_FETCH_LIMIT) break;
+    cursor = snap.docs[snap.docs.length - 1];
+  }
+
+  return mergeAndDeduplicateTransactions(all);
+}
+
+export async function inspectAllTransactionsDeletion(workspaceId: string): Promise<{
+  totalCount: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+}> {
+  const all = await fetchAllWorkspaceTransactions(workspaceId);
+  const summary = summarizeTransactionsForBulkClear(all);
+  return {
+    totalCount: summary.totalCount,
+    approvedCount: summary.approvedCount,
+    pendingCount: summary.pendingCount,
+    rejectedCount: summary.rejectedCount,
+  };
+}
+
+export async function deleteAllTransactionsRecord(
+  workspaceId: string,
+  user: User,
+  userName: string,
+  memberRole: UserRole,
+  options?: { revertAccountBalances?: boolean }
+): Promise<{ deletedCount: number; revertedAccountsCount: number }> {
+  const isFinanceManager = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'FINANCE'].includes(memberRole);
+  const isWsAdmin = ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(memberRole);
+
+  if (!isFinanceManager) {
+    throw new Error('Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus keseluruhan riwayat transaksi.');
+  }
+
+  const allTxs = await fetchAllWorkspaceTransactions(workspaceId);
+  if (allTxs.length === 0) {
+    throw new Error('Belum ada riwayat transaksi yang dapat dihapus.');
+  }
+
+  if (!isWsAdmin) {
+    const hasForeignPending = allTxs.some(
+      (tx) => tx.approvalStatus === 'PENDING' && tx.createdBy !== user.uid
+    );
+    if (hasForeignPending) {
+      throw new Error(
+        'Terdapat transaksi berstatus Menunggu Persetujuan milik anggota lain. Minta Admin atau Pemilik ruang kerja untuk menyetujui/menghapusnya terlebih dahulu.'
+      );
+    }
+  }
+
+  const revertBalances = options?.revertAccountBalances !== false;
+  const summary = summarizeTransactionsForBulkClear(allTxs);
+  const verifiedReversals: Array<[string, number]> = [];
+
+  if (revertBalances) {
+    for (const [accId, net] of summary.netReversalByAccount.entries()) {
+      if (net === 0) continue;
+      try {
+        const accSnap = await getDoc(doc(db, 'workspaces', workspaceId, 'accounts', accId));
+        if (accSnap.exists()) {
+          verifiedReversals.push([accId, net]);
+        }
+      } catch {
+        // Skip account if it was previously deleted or unreadable
+      }
+    }
+  }
+
+  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
+  const logId = generateSafeId('log');
+  const CHUNK_SIZE = 350;
+
+  for (let i = 0; i < allTxs.length; i += CHUNK_SIZE) {
+    const chunk = allTxs.slice(i, i + CHUNK_SIZE);
+    const isLastChunk = i + CHUNK_SIZE >= allTxs.length;
+    const batch = writeBatch(db);
+
+    for (const tx of chunk) {
+      batch.delete(doc(db, 'workspaces', workspaceId, 'transactions', tx.id));
+    }
+
+    if (isLastChunk) {
+      for (const [accId, net] of verifiedReversals) {
+        batch.update(doc(db, 'workspaces', workspaceId, 'accounts', accId), {
+          currentBalance: increment(net),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+        id: logId,
+        workspaceId,
+        userId: user.uid,
+        userName: cleanUserName,
+        action: 'TRANSACTIONS_CLEARED',
+        module: 'TRANSACTIONS',
+        recordId: workspaceId,
+        summary: clampString(
+          `Menghapus keseluruhan ${allTxs.length} riwayat transaksi (${
+            revertBalances
+              ? `saldo ${verifiedReversals.length} akun dikembalikan`
+              : 'saldo akun dipertahankan'
+          }).`,
+          SCHEMA_LIMITS.auditSummaryMaxLength
+        ),
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/transactions`);
+    }
+  }
+
+  return {
+    deletedCount: allTxs.length,
+    revertedAccountsCount: verifiedReversals.length,
+  };
+}
+
 export async function processTransactionApproval(
   workspaceId: string,
   user: User,
@@ -1379,10 +1632,6 @@ export async function updateBudgetRecord(
     status?: 'ACTIVE' | 'ARCHIVED';
   }
 ): Promise<void> {
-  if (budget.status === 'ARCHIVED') {
-    throw new Error('Anggaran yang sudah diarsipkan tidak dapat diubah.');
-  }
-
   const nextAllocated =
     updates.allocatedAmount !== undefined
       ? Number(updates.allocatedAmount)
@@ -1396,6 +1645,9 @@ export async function updateBudgetRecord(
   const nextStatus = updates.status ?? budget.status;
   const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
   const logId = generateSafeId('log');
+
+  const isArchiving = budget.status !== 'ARCHIVED' && nextStatus === 'ARCHIVED';
+  const isRestoring = budget.status === 'ARCHIVED' && nextStatus === 'ACTIVE';
 
   const batch = writeBatch(db);
   batch.update(doc(db, 'workspaces', workspaceId, 'budgets', budget.id), {
@@ -1411,12 +1663,18 @@ export async function updateBudgetRecord(
     workspaceId,
     userId: user.uid,
     userName: cleanUserName,
-    action: nextStatus === 'ARCHIVED' ? 'BUDGET_ARCHIVED' : 'BUDGET_UPDATED',
+    action: isArchiving
+      ? 'BUDGET_ARCHIVED'
+      : isRestoring
+      ? 'BUDGET_RESTORED'
+      : 'BUDGET_UPDATED',
     module: 'BUDGETS',
     recordId: budget.id,
     summary: clampString(
-      nextStatus === 'ARCHIVED'
+      isArchiving
         ? `Mengarsipkan anggaran "${budget.categoryName}".`
+        : isRestoring
+        ? `Mengaktifkan kembali anggaran "${budget.categoryName}".`
         : `Memperbarui anggaran "${budget.categoryName}" menjadi ${formatIDR(nextAllocated)} (${nextPeriod === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}).`,
       SCHEMA_LIMITS.auditSummaryMaxLength
     ),
@@ -1427,6 +1685,44 @@ export async function updateBudgetRecord(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/budgets/${budget.id}`);
+  }
+}
+
+export async function deleteBudgetRecord(
+  workspaceId: string,
+  user: User,
+  userName: string,
+  memberRole: UserRole,
+  budget: Budget
+): Promise<void> {
+  if (!['SUPER_ADMIN', 'OWNER', 'ADMIN', 'FINANCE'].includes(memberRole)) {
+    throw new Error('Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus anggaran.');
+  }
+
+  const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
+  const logId = generateSafeId('log');
+  const batch = writeBatch(db);
+
+  batch.delete(doc(db, 'workspaces', workspaceId, 'budgets', budget.id));
+  batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+    id: logId,
+    workspaceId,
+    userId: user.uid,
+    userName: cleanUserName,
+    action: 'BUDGET_DELETED',
+    module: 'BUDGETS',
+    recordId: budget.id,
+    summary: clampString(
+      `Menghapus permanen pos anggaran "${budget.categoryName}" (${formatIDR(budget.allocatedAmount)}).`,
+      SCHEMA_LIMITS.auditSummaryMaxLength
+    ),
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/budgets/${budget.id}`);
   }
 }
 

@@ -415,6 +415,7 @@ export function blobToBase64(blob: Blob): Promise<string> {
 
 /**
  * Resizes and compresses a receipt photo on canvas to stay lightweight while keeping text crisp.
+ * Falls back to raw FileReader data URL when browser canvas cannot decode formats like HEIC/AVIF.
  */
 export async function compressImageForReceipt(
   file: File,
@@ -426,7 +427,7 @@ export async function compressImageForReceipt(
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('File bukan gambar yang valid.'));
+      image.onerror = () => reject(new Error('File tidak dapat didekode oleh pratinjau browser.'));
       image.src = objectUrl;
     });
 
@@ -445,11 +446,39 @@ export async function compressImageForReceipt(
     ctx.drawImage(img, 0, 0, targetW, targetH);
     const dataUrl = canvas.toDataURL('image/jpeg', quality);
     const base64 = dataUrl.split(',')[1] ?? '';
+    if (!base64) {
+      throw new Error('Gagal mengonversi gambar struk.');
+    }
     return {
       base64,
       mimeType: 'image/jpeg',
       previewDataUrl: dataUrl,
     };
+  } catch (canvasErr) {
+    const fallbackMime = file.type && file.type.startsWith('image/') ? file.type : '';
+    const looksLikeImage =
+      Boolean(fallbackMime) || /\.(heic|heif|jpg|jpeg|png|webp|avif)$/i.test(file.name);
+    if (looksLikeImage && file.size > 0 && file.size <= 8 * 1024 * 1024) {
+      const rawDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === 'string' && reader.result.includes(',')) {
+            resolve(reader.result);
+          } else {
+            reject(new Error('Gagal membaca file gambar struk.'));
+          }
+        };
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar struk.'));
+        reader.readAsDataURL(file);
+      });
+      const base64 = rawDataUrl.split(',')[1] ?? '';
+      return {
+        base64,
+        mimeType: fallbackMime || 'image/jpeg',
+        previewDataUrl: rawDataUrl,
+      };
+    }
+    throw canvasErr instanceof Error ? canvasErr : new Error('File bukan gambar yang valid.');
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

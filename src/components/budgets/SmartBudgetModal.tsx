@@ -21,6 +21,7 @@ import {
   saveSmartBudgetSettings,
 } from '../../services/budgetSettingsService';
 import type {
+  GoalIconKey,
   SmartBudgetJar,
   SmartBudgetRecipeId,
   SmartBudgetSettings,
@@ -42,6 +43,7 @@ import {
   getTodayISO,
   roundIDR,
 } from '../../utils/formatters';
+import { resolveCategoryEmoji } from '../../utils/categoryVisuals';
 import { useToast } from '../ToastProvider';
 import { Button, Chip, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
 
@@ -124,9 +126,11 @@ export function SmartBudgetModal({
     activeWorkspaceId,
     categories,
     budgets,
+    goals,
     transactions,
     canManageFinance,
     seedDefaultCategories,
+    addGoal,
   } = useWorkspace();
   const { showToast } = useToast();
 
@@ -167,6 +171,7 @@ export function SmartBudgetModal({
 
   const [amountOverrides, setAmountOverrides] = useState<Record<string, number>>({});
   const [disabledCategoryIds, setDisabledCategoryIds] = useState<string[]>([]);
+  const [syncToGoals, setSyncToGoals] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
 
   // Hydrate when modal opens
@@ -215,6 +220,7 @@ export function SmartBudgetModal({
     }
     setAmountOverrides(overridesMap);
     setDisabledCategoryIds(disabledList);
+    setSyncToGoals(true);
   }, [open, initialSettings, uid, activeExpenseCategories]);
 
   // Keep categoryJars populated if categories get seeded while modal is open
@@ -443,6 +449,40 @@ export function SmartBudgetModal({
         { knownExists: Boolean(initialSettings) }
       );
 
+      let createdGoalSynced = false;
+      const effectiveTargetName = (targetName || 'Dana Darurat').trim();
+      const targetExists = goals.some(
+        (g) =>
+          g.status !== 'ARCHIVED' &&
+          g.name.trim().toLowerCase() === effectiveTargetName.toLowerCase()
+      );
+      if (
+        syncToGoals &&
+        targetType !== 'NONE' &&
+        activeWorkspaceId &&
+        canManageFinance &&
+        projection.effectiveGoalAmount > 0 &&
+        !targetExists
+      ) {
+        const iconMap: Record<Exclude<SmartBudgetTargetType, 'NONE'>, GoalIconKey> = {
+          EMERGENCY_FUND: 'SHIELD',
+          VACATION: 'PLANE',
+          HOME: 'HOME',
+          CUSTOM: 'STAR',
+        };
+        await addGoal({
+          name: effectiveTargetName,
+          iconKey: iconMap[targetType],
+          color: '#10B981',
+          targetAmount: projection.effectiveGoalAmount,
+          currentAmount: 0,
+          monthlyPlanAmount: projection.requiredMonthlySavings,
+          storageMode: 'EXTERNAL',
+          note: `Dibuat otomatis dari Smart Budget (${needsPct}/${wantsPct}/${savingsPct})`,
+        });
+        createdGoalSynced = true;
+      }
+
       if (
         applyCategoryLimits &&
         activeWorkspaceId &&
@@ -457,11 +497,18 @@ export function SmartBudgetModal({
           budgets
         );
         showToast(
-          `Smart Budget aktif! ${res.createdCount} batas baru & ${res.updatedCount} batas kategori diperbarui.`,
+          `Smart Budget aktif! ${res.createdCount} batas baru & ${res.updatedCount} batas diperbarui${
+            createdGoalSynced ? ` · Target "${effectiveTargetName}" dibuat.` : '.'
+          }`,
           'success'
         );
       } else {
-        showToast('Rasio & target Smart Budget berhasil disimpan.', 'success');
+        showToast(
+          createdGoalSynced
+            ? `Rasio Smart Budget & Target "${effectiveTargetName}" berhasil disimpan.`
+            : 'Rasio & target Smart Budget berhasil disimpan.',
+          'success'
+        );
       }
       onClose();
     } catch (err) {
@@ -767,7 +814,8 @@ export function SmartBudgetModal({
                                           : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)]'
                                       }`}
                                     >
-                                      {cat.name}
+                                      <span>{resolveCategoryEmoji(cat)}</span>
+                                      <span>{cat.name}</span>
                                     </button>
                                     {isEditingThis && (
                                       <div className="flex items-center gap-1 bg-[var(--fh-surface-2)] border border-[var(--fh-border-strong)] rounded-xl p-1 shadow-md">
@@ -1135,6 +1183,18 @@ export function SmartBudgetModal({
                     ? `Enam kali jatah Kebutuhan sebulan: ${formatIDR(projection.recommendedGoalAmount)}.`
                     : `Akumulasi target tabungan: ${formatIDR(projection.effectiveGoalAmount)} dengan alokasi bulanan ${formatIDR(projection.requiredMonthlySavings)}.`}
                 </div>
+
+                {canManageFinance && activeWorkspaceId && (
+                  <label className="flex items-center gap-2.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)]/60 px-3.5 py-2.5 text-xs text-[var(--fh-text)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={syncToGoals}
+                      onChange={(e) => setSyncToGoals(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[#10B981] cursor-pointer"
+                    />
+                    <span>Buat juga di menu Target Tabungan (jika belum ada)</span>
+                  </label>
+                )}
               </div>
             ) : (
               <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-5 text-center space-y-1.5">

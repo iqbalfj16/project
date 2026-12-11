@@ -161,11 +161,12 @@ service cloud.firestore {
 
     function isValidCategory(data) {
       return data.keys().hasAll(['id', 'workspaceId', 'name', 'type', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'workspaceId', 'name', 'type', 'color', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'name', 'type', 'icon', 'color', 'isActive', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.workspaceId) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
         data.type in ['INCOME', 'EXPENSE'] &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 16)) &&
         (!('color' in data) || (data.color is string && data.color.size() <= 20)) &&
         data.isActive is bool &&
         isValidId(data.createdBy) &&
@@ -268,6 +269,46 @@ service cloud.firestore {
         (!('workspaceId' in data) || isValidOptionalId(data.workspaceId)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsGoal(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'name', 'iconKey', 'color', 'targetAmount', 'currentAmount', 'monthlyPlanAmount', 'storageMode', 'depositCount', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'name', 'iconKey', 'color', 'targetAmount', 'currentAmount', 'monthlyPlanAmount', 'storageMode', 'linkedAccountId', 'linkedAccountName', 'targetDate', 'note', 'depositCount', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.workspaceId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.iconKey in ['SHIELD', 'PLANE', 'HOME', 'CAR', 'HEART', 'GRADUATION', 'WALLET', 'STAR'] &&
+        data.color is string && data.color.size() >= 1 && data.color.size() <= 20 &&
+        data.targetAmount is number && data.targetAmount > 0 &&
+        data.currentAmount is number && data.currentAmount >= 0 &&
+        data.monthlyPlanAmount is number && data.monthlyPlanAmount >= 0 &&
+        data.storageMode in ['WALLET', 'EXTERNAL'] &&
+        (!('linkedAccountId' in data) || isValidOptionalId(data.linkedAccountId)) &&
+        (!('linkedAccountName' in data) || (data.linkedAccountName is string && data.linkedAccountName.size() <= 80)) &&
+        (!('targetDate' in data) || (data.targetDate is string && (data.targetDate.size() == 0 || (data.targetDate.size() == 10 && data.targetDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))))) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.depositCount is number && data.depositCount >= 0 &&
+        data.status in ['ACTIVE', 'COMPLETED', 'ARCHIVED'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGoalDeposit(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'goalId', 'amount', 'depositDate', 'createdBy', 'createdByName', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'goalId', 'amount', 'depositDate', 'sourceAccountId', 'sourceAccountName', 'transactionId', 'note', 'createdBy', 'createdByName', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.workspaceId) &&
+        isValidId(data.goalId) &&
+        data.amount is number && data.amount > 0 &&
+        data.depositDate is string && data.depositDate.size() == 10 && data.depositDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('sourceAccountId' in data) || isValidOptionalId(data.sourceAccountId)) &&
+        (!('sourceAccountName' in data) || (data.sourceAccountName is string && data.sourceAccountName.size() <= 80)) &&
+        (!('transactionId' in data) || isValidOptionalId(data.transactionId)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp;
     }
 
     // =========================================================
@@ -518,10 +559,13 @@ service cloud.firestore {
             isAdmin() ||
             (
               canManageFinance(workspaceId) &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'color', 'isActive', 'updatedAt'])
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'icon', 'color', 'isActive', 'updatedAt'])
             )
           );
-        allow delete: if false;
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(categoryId) &&
+          (isAdmin() || canManageFinance(workspaceId));
       }
 
       match /transactions/{transactionId} {
@@ -633,12 +677,14 @@ service cloud.firestore {
           (
             isAdmin() ||
             (
-              existing().status != 'ARCHIVED' &&
               canManageFinance(workspaceId) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['categoryName', 'period', 'allocatedAmount', 'status', 'updatedAt'])
             )
           );
-        allow delete: if false;
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(budgetId) &&
+          (isAdmin() || canManageFinance(workspaceId));
       }
 
       match /auditLogs/{logId} {
@@ -654,6 +700,80 @@ service cloud.firestore {
           incoming().userId == request.auth.uid &&
           incoming().createdAt == request.time;
         allow update, delete: if false;
+      }
+
+      match /goals/{goalId} {
+        allow get: if isValidId(workspaceId) && isValidId(goalId) && (isActiveMember(workspaceId) || isAdmin());
+        allow list: if isActiveMember(workspaceId) || isAdmin();
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(goalId) &&
+          isValidSavingsGoal(incoming()) &&
+          canManageFinance(workspaceId) &&
+          (
+            incoming().storageMode != 'WALLET' ||
+            (
+              'linkedAccountId' in incoming() &&
+              isValidId(incoming().linkedAccountId) &&
+              exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().linkedAccountId))
+            )
+          ) &&
+          incoming().id == goalId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(goalId) &&
+          isValidSavingsGoal(incoming()) &&
+          (
+            incoming().storageMode != 'WALLET' ||
+            (
+              'linkedAccountId' in incoming() &&
+              isValidId(incoming().linkedAccountId) &&
+              exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().linkedAccountId))
+            )
+          ) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              canManageFinance(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'iconKey', 'color', 'targetAmount', 'currentAmount', 'monthlyPlanAmount', 'storageMode', 'linkedAccountId', 'linkedAccountName', 'targetDate', 'note', 'depositCount', 'status', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(goalId) &&
+          (isAdmin() || canManageFinance(workspaceId));
+
+        match /deposits/{depositId} {
+          allow get: if isValidId(workspaceId) && isValidId(goalId) && isValidId(depositId) && (isActiveMember(workspaceId) || isAdmin());
+          allow list: if isActiveMember(workspaceId) || isAdmin();
+          allow create: if isVerified() &&
+            isValidId(workspaceId) &&
+            isValidId(goalId) &&
+            isValidId(depositId) &&
+            isValidGoalDeposit(incoming()) &&
+            canManageFinance(workspaceId) &&
+            exists(/databases/$(database)/documents/workspaces/$(workspaceId)/goals/$(goalId)) &&
+            incoming().id == depositId &&
+            incoming().workspaceId == workspaceId &&
+            incoming().goalId == goalId &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isVerified() &&
+            isValidId(workspaceId) &&
+            isValidId(goalId) &&
+            isValidId(depositId) &&
+            (isAdmin() || canManageFinance(workspaceId));
+        }
       }
     }
   }

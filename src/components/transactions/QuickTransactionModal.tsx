@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
@@ -18,6 +19,7 @@ import {
   Check,
   ChevronDown,
   Delete,
+  FileAudio,
   Gift,
   GraduationCap,
   Heart,
@@ -54,6 +56,11 @@ import {
   getTransactionTypeLabel,
   shiftISODate,
 } from '../../utils/formatters';
+import {
+  CATEGORY_COLOR_PRESETS,
+  CATEGORY_ICON_PRESETS,
+  resolveCategoryEmoji,
+} from '../../utils/categoryVisuals';
 import {
   appendKeypadToken,
   blobToBase64,
@@ -218,6 +225,7 @@ export function QuickTransactionModal({
   const [categorySort, setCategorySort] = useState<'FREQUENT' | 'ALPHA'>('FREQUENT');
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryIcon, setNewCategoryIcon] = useState('🍽️');
   const [newCategoryColor, setNewCategoryColor] = useState('#3B82F6');
   const [savingCategory, setSavingCategory] = useState(false);
 
@@ -235,16 +243,28 @@ export function QuickTransactionModal({
 
   // Receipt scan state
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [receiptStatus, setReceiptStatus] = useState<'idle' | 'success' | 'warning' | 'error'>('idle');
   const [scanningReceipt, setScanningReceipt] = useState(false);
   const [smartBanner, setSmartBanner] = useState<string | null>(null);
+  const [smartNotice, setSmartNotice] = useState<string | null>(null);
+  const [smartError, setSmartError] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const speechRecRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceFileInputRef = useRef<HTMLInputElement>(null);
   const receiptCameraRef = useRef<HTMLInputElement>(null);
   const receiptGalleryRef = useRef<HTMLInputElement>(null);
   const noteInputRef = useRef<HTMLInputElement>(null);
+
+  const hasSpeechRecognition = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
+    );
+  }, []);
 
   const stopMediaResources = useCallback(() => {
     try {
@@ -278,8 +298,11 @@ export function QuickTransactionModal({
     setActivePanel('KEYPAD');
     setCreatingCategory(false);
     setSmartBanner(null);
+    setSmartNotice(null);
+    setSmartError(null);
     setVoiceTranscript('');
     setReceiptPreview(null);
+    setReceiptStatus('idle');
     setRecordingSeconds(0);
 
     if (editingTransaction) {
@@ -409,45 +432,17 @@ export function QuickTransactionModal({
 
       if (parsed.amount && Number.isFinite(parsed.amount) && parsed.amount > 0) {
         setAmountExpr(String(Math.round(parsed.amount)));
-      }
-      if (parsed.description && parsed.description.trim()) {
-        setDescription(parsed.description.trim().slice(0, 240));
-      }
-      if (parsed.transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transactionDate)) {
-        setTransactionDate(parsed.transactionDate);
-      }
-      if (parsed.paymentMethod && parsed.paymentMethod.trim()) {
-        setPaymentMethod(parsed.paymentMethod.trim());
-      }
-      if (parsed.accountName && parsed.accountName.trim()) {
-        const needle = parsed.accountName.toLowerCase();
-        const accMatch = activeAccounts.find(
-          (a) =>
-            a.name.toLowerCase().includes(needle) ||
-            (a.institution && a.institution.toLowerCase().includes(needle))
+        setSmartNotice(null);
+        setSmartBanner(
+          `${sourceLabel} mengisi nominal & detail otomatis. Periksa sekilas lalu tekan Catat.`
         );
-        if (accMatch) setAccountId(accMatch.id);
+      } else {
+        setSmartBanner(null);
+        setSmartNotice(
+          `${sourceLabel} membaca detail catatan, namun nominal total belum terbaca. Isi nominal secara manual.`
+        );
       }
-      if (nextType === 'TRANSFER') {
-        setCategoryId('');
-        if (parsed.toAccountName && parsed.toAccountName.trim()) {
-          const toNeedle = parsed.toAccountName.toLowerCase();
-          const toMatch = activeAccounts.find(
-            (a) =>
-              a.name.toLowerCase().includes(toNeedle) ||
-              (a.institution && a.institution.toLowerCase().includes(toNeedle))
-          );
-          if (toMatch) setToAccountId(toMatch.id);
-        }
-      } else if (parsed.categoryName && parsed.categoryName.trim()) {
-        const catNeedle = parsed.categoryName.toLowerCase();
-        const catMatch = categories.find((c) => c.name.toLowerCase().includes(catNeedle));
-        if (catMatch) setCategoryId(catMatch.id);
-      }
-
-      setSmartBanner(
-        `${sourceLabel} mengisi nominal & detail otomatis. Periksa sekilas lalu tekan Catat.`
-      );
+      setSmartError(null);
       setActivePanel('KEYPAD');
     },
     [activeAccounts, categories, type]
@@ -456,6 +451,8 @@ export function QuickTransactionModal({
   const handleParseNaturalLanguage = async () => {
     const raw = nlInput.trim();
     if (!raw) return;
+    setSmartError(null);
+    setSmartNotice(null);
 
     if (isOnline && hasConfiguredApiBackend()) {
       setParsingAI(true);
@@ -495,39 +492,167 @@ export function QuickTransactionModal({
     if (local.categoryId) setCategoryId(local.categoryId);
     if (local.paymentMethod) setPaymentMethod(local.paymentMethod);
     setTransactionDate(local.transactionDate);
-    setSmartBanner(
-      isOnline
-        ? 'Parser lokal mengisi form transaksi. Silakan tinjau sebelum menekan Catat.'
-        : 'Mode offline: kalimat dikenali secara lokal tanpa koneksi internet.'
-    );
+    if (local.amount > 0) {
+      setSmartBanner(
+        isOnline
+          ? 'Parser lokal mengisi form transaksi. Silakan tinjau sebelum menekan Catat.'
+          : 'Mode offline: kalimat dikenali secara lokal tanpa koneksi internet.'
+      );
+    } else {
+      setSmartNotice('Catatan dikenali, namun nominal belum terdeteksi. Silakan ketik nominal pada kalkulator.');
+    }
     setActivePanel('KEYPAD');
   };
 
-  // Voice Note (Gemini Audio Transcription + Local Web Speech fallback)
-  const startVoiceRecording = async () => {
-    setSmartBanner(null);
-    setVoiceTranscript('');
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-      startBrowserSpeechDictation();
+  const processVoiceBlob = async (audioBlob: Blob, rawMimeType: string) => {
+    if (!isOnline) {
+      const msg = 'Voice Note memerlukan koneksi internet. Gunakan tab Tulis Manual saat offline.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    if (!hasConfiguredApiBackend()) {
+      const msg =
+        'Server AI belum diatur untuk aplikasi Android. Buka Profil & Keamanan atau Finance AI untuk memasukkan URL Server AI.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    if (audioBlob.size < 400) {
+      const msg = 'Rekaman suara terlalu singkat atau hening. Coba ucapkan lebih jelas.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    if (audioBlob.size > 15 * 1024 * 1024) {
+      const msg = 'Ukuran file audio terlalu besar (maksimal 15 MB).';
+      setSmartError(msg);
+      showToast(msg, 'error');
       return;
     }
 
-    if (!isOnline || !hasConfiguredApiBackend()) {
-      startBrowserSpeechDictation();
+    const cleanMime = (rawMimeType || audioBlob.type || 'audio/webm')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    const normalizedMime =
+      cleanMime === 'video/webm' ? 'audio/webm' : cleanMime || 'audio/webm';
+
+    setProcessingVoice(true);
+    setSmartError(null);
+    setSmartNotice(null);
+    try {
+      const audioBase64 = await blobToBase64(audioBlob);
+      const res = await fetch(getApiUrl('/api/ai/voice-transaction'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64,
+          mimeType: normalizedMime,
+          accountNames: activeAccounts.map((a) => a.name),
+          categoryNames: categories.filter((c) => c.isActive).map((c) => c.name),
+          todayISO: getTodayISO(),
+        }),
+      });
+      const rawText = await res.text();
+      let data: {
+        transcript?: string;
+        parsed?: AIParsedPayload;
+        error?: string;
+      } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(
+          res.ok
+            ? 'Respons server suara tidak valid.'
+            : `Server AI mengembalikan galat HTTP ${res.status}.`
+        );
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal mentranskripsikan rekaman suara.');
+      }
+      if (data.transcript) {
+        setVoiceTranscript(data.transcript);
+        setNlInput(data.transcript);
+      }
+      if (data.parsed) {
+        applyParsedPayload(data.parsed, 'Voice Note');
+        if (data.parsed.amount && data.parsed.amount > 0) {
+          showToast('Voice note berhasil diubah menjadi draf transaksi.', 'success');
+        } else {
+          showToast('Transkrip suara selesai. Lengkapi nominal jika belum terisi.', 'info');
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memproses rekaman suara.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setProcessingVoice(false);
+    }
+  };
+
+  const handleVoiceFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processVoiceBlob(file, file.type || 'audio/mp3');
+  };
+
+  // Voice Note (Gemini Audio Transcription + Local Web Speech / File Upload fallback)
+  const startVoiceRecording = async () => {
+    setSmartBanner(null);
+    setSmartNotice(null);
+    setSmartError(null);
+    setVoiceTranscript('');
+
+    if (!isOnline) {
+      const msg = 'Voice Note memerlukan koneksi internet. Gunakan tab Tulis Manual saat offline.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!hasConfiguredApiBackend()) {
+      const msg =
+        'URL Server AI belum diatur untuk APK Android. Atur terlebih dahulu di Profil & Keamanan → Koneksi Server AI.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      if (hasSpeechRecognition) {
+        startBrowserSpeechDictation();
+      } else {
+        setSmartError(
+          'Browser/WebView ini belum mendukung rekam mikrofon langsung. Gunakan tombol Unggah File Audio atau tab Tulis Manual.'
+        );
+      }
       return;
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : 'audio/mp4';
 
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const chosenMime =
+        typeof MediaRecorder.isTypeSupported === 'function'
+          ? candidates.find((c) => MediaRecorder.isTypeSupported(c))
+          : undefined;
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+      const effectiveMime = recorder.mimeType || chosenMime || 'audio/webm';
+
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
 
@@ -537,7 +662,7 @@ export function QuickTransactionModal({
         }
       };
 
-      recorder.onstop = async () => {
+      recorder.onstop = () => {
         const chunks = audioChunksRef.current;
         if (mediaStreamRef.current) {
           for (const t of mediaStreamRef.current.getTracks()) t.stop();
@@ -545,58 +670,32 @@ export function QuickTransactionModal({
         }
         setIsRecordingVoice(false);
 
-        if (chunks.length === 0) return;
-        const audioBlob = new Blob(chunks, { type: mimeType });
-        if (audioBlob.size < 400) {
-          showToast('Rekaman suara terlalu singkat. Coba ucapkan lebih jelas.', 'error');
+        if (chunks.length === 0) {
+          setSmartError('Tidak ada data suara yang terekam.');
           return;
         }
-
-        setProcessingVoice(true);
-        try {
-          const audioBase64 = await blobToBase64(audioBlob);
-          const res = await fetch(getApiUrl('/api/ai/voice-transaction'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              audioBase64,
-              mimeType,
-              accountNames: activeAccounts.map((a) => a.name),
-              categoryNames: categories.filter((c) => c.isActive).map((c) => c.name),
-              todayISO: getTodayISO(),
-            }),
-          });
-          const data = (await res.json()) as {
-            transcript?: string;
-            parsed?: AIParsedPayload;
-            error?: string;
-          };
-          if (!res.ok) {
-            throw new Error(data.error || 'Gagal mentranskripsikan rekaman suara.');
-          }
-          if (data.transcript) {
-            setVoiceTranscript(data.transcript);
-            setNlInput(data.transcript);
-          }
-          if (data.parsed) {
-            applyParsedPayload(data.parsed, 'Voice Note');
-            showToast('Voice note berhasil diubah menjadi draf transaksi.', 'success');
-          }
-        } catch (err) {
-          showToast(
-            err instanceof Error ? err.message : 'Gagal memproses rekaman suara.',
-            'error'
-          );
-        } finally {
-          setProcessingVoice(false);
-        }
+        const audioBlob = new Blob(chunks, { type: effectiveMime });
+        void processVoiceBlob(audioBlob, effectiveMime);
       };
 
       setRecordingSeconds(0);
       setIsRecordingVoice(true);
-      recorder.start();
-    } catch {
-      showToast('Izin mikrofon tidak tersedia atau diblokir. Gunakan Tulis Manual atau aktifkan izin mikrofon.', 'error');
+      recorder.start(250);
+    } catch (err) {
+      if (mediaStreamRef.current) {
+        for (const t of mediaStreamRef.current.getTracks()) t.stop();
+        mediaStreamRef.current = null;
+      }
+      setIsRecordingVoice(false);
+      const errName = err instanceof Error ? err.name : '';
+      const msg =
+        errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
+          ? 'Izin mikrofon ditolak oleh browser/perangkat. Izinkan mikrofon, atau gunakan tombol Unggah File Audio di bawah.'
+          : errName === 'NotFoundError'
+          ? 'Mikrofon tidak ditemukan di perangkat ini. Anda tetap bisa memakai tombol Unggah File Audio.'
+          : 'Mikrofon tidak dapat diakses pada tampilan ini. Gunakan Unggah File Audio atau Tulis Manual.';
+      setSmartError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -611,16 +710,18 @@ export function QuickTransactionModal({
   };
 
   const startBrowserSpeechDictation = () => {
+    setSmartError(null);
+    setSmartNotice(null);
     const SpeechRecCtor =
       (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ??
       (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike })
         .webkitSpeechRecognition;
 
     if (!SpeechRecCtor) {
-      showToast(
-        'Rekaman suara memerlukan akses mikrofon atau browser yang mendukung dikte suara.',
-        'error'
-      );
+      const msg =
+        'Dikte suara langsung tidak didukung browser ini. Gunakan Rekam Voice Note, Unggah File Audio, atau Tulis Manual.';
+      setSmartError(msg);
+      showToast(msg, 'error');
       return;
     }
 
@@ -644,9 +745,14 @@ export function QuickTransactionModal({
         setNlInput(latestTranscript);
       };
 
-      rec.onerror = () => {
+      rec.onerror = (ev) => {
         setIsLiveDictating(false);
-        showToast('Tidak dapat menangkap suara. Pastikan mikrofon aktif.', 'error');
+        const msg =
+          ev.error === 'not-allowed'
+            ? 'Izin mikrofon diblokir. Aktifkan izin mikrofon atau unggah file audio.'
+            : 'Tidak dapat menangkap suara dikte. Pastikan mikrofon aktif dan coba lagi.';
+        setSmartError(msg);
+        showToast(msg, 'error');
       };
 
       rec.onend = () => {
@@ -666,7 +772,11 @@ export function QuickTransactionModal({
           if (local.categoryId) setCategoryId(local.categoryId);
           if (local.paymentMethod) setPaymentMethod(local.paymentMethod);
           setTransactionDate(local.transactionDate);
-          setSmartBanner(`Dikte suara ("${latestTranscript}") mengisi form secara otomatis.`);
+          if (local.amount > 0) {
+            setSmartBanner(`Dikte suara ("${latestTranscript}") mengisi form secara otomatis.`);
+          } else {
+            setSmartNotice(`Dikte menangkap "${latestTranscript}", silakan lengkapi nominalnya.`);
+          }
           setActivePanel('KEYPAD');
         }
       };
@@ -675,7 +785,9 @@ export function QuickTransactionModal({
       rec.start();
     } catch {
       setIsLiveDictating(false);
-      showToast('Gagal memulai dikte suara browser.', 'error');
+      const msg = 'Gagal memulai dikte suara browser.';
+      setSmartError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -685,13 +797,27 @@ export function QuickTransactionModal({
     e.target.value = '';
     if (!file) return;
 
-    if (!isOnline || !hasConfiguredApiBackend()) {
-      showToast('Fitur Baca Struk memerlukan koneksi internet untuk membaca gambar nota.', 'error');
+    setSmartError(null);
+    setSmartNotice(null);
+
+    if (!isOnline) {
+      const msg = 'Fitur Baca Struk memerlukan koneksi internet untuk membaca gambar nota.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!hasConfiguredApiBackend()) {
+      const msg =
+        'URL Server AI belum diatur untuk APK Android. Atur terlebih dahulu di Profil & Keamanan → Koneksi Server AI.';
+      setSmartError(msg);
+      showToast(msg, 'error');
       return;
     }
 
     setScanningReceipt(true);
     setSmartBanner(null);
+    setReceiptStatus('idle');
     try {
       const compressed = await compressImageForReceipt(file);
       setReceiptPreview(compressed.previewDataUrl);
@@ -707,17 +833,46 @@ export function QuickTransactionModal({
           todayISO: getTodayISO(),
         }),
       });
-      const data = (await res.json()) as { parsed?: AIParsedPayload; error?: string };
+      const rawText = await res.text();
+      let data: {
+        parsed?: AIParsedPayload;
+        unreadableReceipt?: boolean;
+        error?: string;
+      } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(
+          res.ok
+            ? 'Respons pembacaan struk tidak valid.'
+            : `Server AI mengembalikan galat HTTP ${res.status}.`
+        );
+      }
       if (!res.ok || !data.parsed) {
         throw new Error(data.error || 'Gagal membaca data dari gambar struk.');
       }
+
+      const detectedAmount = Number(data.parsed.amount ?? 0);
+      if (data.unreadableReceipt || !Number.isFinite(detectedAmount) || detectedAmount <= 0) {
+        setReceiptStatus('warning');
+        if (data.parsed.description && data.parsed.description.trim()) {
+          setDescription(data.parsed.description.trim().slice(0, 240));
+        }
+        const warnMsg =
+          'Foto struk diterima, tetapi nominal total tidak terbaca jelas. Coba foto ulang di tempat terang atau isi nominal manual.';
+        setSmartNotice(warnMsg);
+        showToast(warnMsg, 'info');
+        return;
+      }
+
+      setReceiptStatus('success');
       applyParsedPayload(data.parsed, 'Baca Struk');
       showToast('Struk berhasil dibaca dan nominal otomatis terisi.', 'success');
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Gagal membaca foto struk belanja.',
-        'error'
-      );
+      setReceiptStatus('error');
+      const msg = err instanceof Error ? err.message : 'Gagal membaca foto struk belanja.';
+      setSmartError(msg);
+      showToast(msg, 'error');
     } finally {
       setScanningReceipt(false);
     }
@@ -733,10 +888,12 @@ export function QuickTransactionModal({
       const newCatId = await addCategory({
         name: clean,
         type: targetCatType,
+        icon: newCategoryIcon.trim() || undefined,
         color: newCategoryColor,
       });
       setCategoryId(newCatId);
       setNewCategoryName('');
+      setNewCategoryIcon(targetCatType === 'INCOME' ? '💼' : '🍽️');
       setCreatingCategory(false);
       setActivePanel('KEYPAD');
       showToast(`Kategori "${clean}" ditambahkan dan langsung dipilih.`, 'success');
@@ -1045,6 +1202,20 @@ export function QuickTransactionModal({
                 </div>
               )}
 
+              {smartNotice && (
+                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-amber-500/30 bg-[var(--fh-amber-soft)] px-3 py-1.5 text-[11px] text-[var(--fh-amber)]">
+                  <span>{smartNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSmartNotice(null)}
+                    aria-label="Tutup peringatan"
+                    className="shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               {/* Hero Amount Card */}
               <div
                 onClick={() => {
@@ -1057,20 +1228,26 @@ export function QuickTransactionModal({
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div
-                    style={heroColorStyle}
-                    className={`h-11 w-11 rounded-[14px] flex items-center justify-center shrink-0 ${
-                      heroColorStyle
-                        ? ''
-                        : isInflow
-                        ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                        : type === 'TRANSFER'
-                        ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                        : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-                    }`}
-                  >
-                    <HeroGlyph className="h-5 w-5" strokeWidth={1.9} />
-                  </div>
+                    <div
+                      style={heroColorStyle}
+                      className={`h-11 w-11 rounded-[14px] flex items-center justify-center shrink-0 ${
+                        heroColorStyle
+                          ? ''
+                          : isInflow
+                          ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
+                          : type === 'TRANSFER'
+                          ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                          : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                      }`}
+                    >
+                      {selectedCategory ? (
+                        <span className="text-xl leading-none" aria-hidden="true">
+                          {resolveCategoryEmoji(selectedCategory)}
+                        </span>
+                      ) : (
+                        <HeroGlyph className="h-5 w-5" strokeWidth={1.9} />
+                      )}
+                    </div>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
@@ -1183,7 +1360,9 @@ export function QuickTransactionModal({
                       }`}
                     >
                       <span className="truncate">
-                        {selectedCategory?.name ?? 'pilih'}
+                        {selectedCategory
+                          ? `${resolveCategoryEmoji(selectedCategory)} ${selectedCategory.name}`
+                          : 'pilih'}
                       </span>
                       <ChevronDown className="h-3 w-3 shrink-0" />
                     </span>
@@ -1364,21 +1543,53 @@ export function QuickTransactionModal({
                         <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
                           Nama Kategori Baru
                         </label>
-                        <input
-                          type="text"
-                          value={newCategoryName}
-                          maxLength={60}
-                          onChange={(e) => setNewCategoryName(e.target.value)}
-                          placeholder="Mis. Kopi, Parkir, Langganan..."
-                          className={FH_INPUT_CLASS}
-                        />
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={newCategoryIcon}
+                            maxLength={8}
+                            onChange={(e) => setNewCategoryIcon(e.target.value)}
+                            aria-label="Ikon emoji kategori baru"
+                            className="h-11 w-14 text-center text-lg rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] shrink-0"
+                          />
+                          <input
+                            type="text"
+                            value={newCategoryName}
+                            maxLength={60}
+                            onChange={(e) => setNewCategoryName(e.target.value)}
+                            placeholder="Mis. Kopi, Parkir, Langganan..."
+                            className={FH_INPUT_CLASS}
+                          />
+                        </div>
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
-                          Warna Ikon
+                          Pilih Ikon / Emot
+                        </label>
+                        <div className="grid grid-cols-8 gap-1.5">
+                          {CATEGORY_ICON_PRESETS.slice(0, 16).map((preset) => (
+                            <button
+                              key={preset.emoji}
+                              type="button"
+                              onClick={() => setNewCategoryIcon(preset.emoji)}
+                              title={preset.label}
+                              className={`h-9 rounded-[10px] border text-base flex items-center justify-center cursor-pointer transition-colors ${
+                                newCategoryIcon === preset.emoji
+                                  ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                                  : 'border-[var(--fh-border)] bg-[var(--fh-surface)] hover:border-[var(--fh-border-strong)]'
+                              }`}
+                            >
+                              {preset.emoji}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
+                          Warna Kantong
                         </label>
                         <div className="flex flex-wrap gap-2">
-                          {CATEGORY_SWATCHES.map((hex) => (
+                          {(CATEGORY_COLOR_PRESETS.length > 0 ? CATEGORY_COLOR_PRESETS : CATEGORY_SWATCHES).map((hex) => (
                             <button
                               key={hex}
                               type="button"
@@ -1421,9 +1632,9 @@ export function QuickTransactionModal({
                   ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                       {filteredCategories.map((cat: Category) => {
-                        const Glyph = getCategoryGlyph(cat.name);
                         const isSelected = categoryId === cat.id;
                         const accentColor = cat.color || '#3B82F6';
+                        const emoji = resolveCategoryEmoji(cat);
                         return (
                           <button
                             key={cat.id}
@@ -1441,11 +1652,11 @@ export function QuickTransactionModal({
                             <span
                               style={{
                                 backgroundColor: `${accentColor}20`,
-                                color: accentColor,
+                                borderColor: `${accentColor}40`,
                               }}
-                              className="h-9 w-9 rounded-[12px] flex items-center justify-center shrink-0"
+                              className="h-9 w-9 rounded-[12px] border flex items-center justify-center text-lg leading-none shrink-0"
                             >
-                              <Glyph className="h-4 w-4" strokeWidth={1.9} />
+                              {emoji}
                             </span>
                             <span className="text-[11px] font-semibold text-[var(--fh-text)] leading-tight line-clamp-2 break-words">
                               {cat.name}
@@ -1642,7 +1853,10 @@ export function QuickTransactionModal({
                   <div className="grid grid-cols-3 gap-1.5 rounded-[12px] bg-[var(--fh-surface)] p-1 border border-[var(--fh-border)]">
                     <button
                       type="button"
-                      onClick={() => setSmartTab('TEXT')}
+                      onClick={() => {
+                        setSmartTab('TEXT');
+                        setSmartError(null);
+                      }}
                       className={`min-h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         smartTab === 'TEXT'
                           ? 'bg-[var(--fh-accent)] text-white'
@@ -1654,7 +1868,10 @@ export function QuickTransactionModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSmartTab('VOICE')}
+                      onClick={() => {
+                        setSmartTab('VOICE');
+                        setSmartError(null);
+                      }}
                       className={`min-h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         smartTab === 'VOICE'
                           ? 'bg-[var(--fh-accent)] text-white'
@@ -1666,7 +1883,10 @@ export function QuickTransactionModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSmartTab('RECEIPT')}
+                      onClick={() => {
+                        setSmartTab('RECEIPT');
+                        setSmartError(null);
+                      }}
                       className={`min-h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                         smartTab === 'RECEIPT'
                           ? 'bg-[var(--fh-accent)] text-white'
@@ -1677,6 +1897,23 @@ export function QuickTransactionModal({
                       <span>Baca Struk</span>
                     </button>
                   </div>
+
+                  {smartError && (
+                    <div className="flex items-start justify-between gap-2 rounded-[12px] border border-rose-500/35 bg-[var(--fh-coral-soft)] px-3 py-2 text-xs text-[var(--fh-coral)]">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <span className="leading-relaxed">{smartError}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSmartError(null)}
+                        aria-label="Tutup pesan galat"
+                        className="shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* Tool 1: Tulis Manual (Kalimat Alami) */}
                   {smartTab === 'TEXT' && (
@@ -1725,8 +1962,16 @@ export function QuickTransactionModal({
                   {/* Tool 2: Voice Note */}
                   {smartTab === 'VOICE' && (
                     <div className="space-y-3 text-center py-1">
+                      <input
+                        ref={voiceFileInputRef}
+                        type="file"
+                        accept="audio/*"
+                        onChange={(e) => void handleVoiceFileSelected(e)}
+                        className="hidden"
+                      />
+
                       <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                        Tekan rekam lalu sebutkan transaksi Anda, misalnya:
+                        Rekam langsung atau unggah rekaman suara, misalnya:
                         <span className="block font-medium text-[var(--fh-text-secondary)] mt-0.5">
                           “Beli bensin Pertamax seratus ribu dari BCA kemarin”
                         </span>
@@ -1735,7 +1980,7 @@ export function QuickTransactionModal({
                       {processingVoice ? (
                         <div className="py-4 flex flex-col items-center gap-2 text-xs text-[var(--fh-accent)]">
                           <Loader2 className="h-6 w-6 animate-spin" />
-                          <span>Mentranskripsi suara & mengisi transaksi...</span>
+                          <span>Mentranskripsi suara &amp; mengisi transaksi...</span>
                         </div>
                       ) : isRecordingVoice ? (
                         <div className="space-y-2.5">
@@ -1751,7 +1996,7 @@ export function QuickTransactionModal({
                               onClick={stopVoiceRecording}
                             >
                               <Square className="h-3.5 w-3.5 fill-current" />
-                              Selesai & Proses Suara
+                              Selesai &amp; Proses Suara
                             </Button>
                           </div>
                         </div>
@@ -1773,23 +2018,39 @@ export function QuickTransactionModal({
                           </div>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center justify-center gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => void startVoiceRecording()}
-                          >
-                            <Mic className="h-4 w-4" />
-                            Mulai Rekam Voice Note
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={startBrowserSpeechDictation}
-                          >
-                            Dikte Cepat
-                          </Button>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void startVoiceRecording()}
+                            >
+                              <Mic className="h-4 w-4" />
+                              Mulai Rekam
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => voiceFileInputRef.current?.click()}
+                            >
+                              <FileAudio className="h-4 w-4" />
+                              Unggah Audio
+                            </Button>
+                            {hasSpeechRecognition && (
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={startBrowserSpeechDictation}
+                              >
+                                Dikte Cepat
+                              </Button>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-[var(--fh-text-muted)]">
+                            Mendukung format MP3, WAV, M4A, OGG, dan WebM.
+                          </p>
                         </div>
                       )}
 
@@ -1830,7 +2091,7 @@ export function QuickTransactionModal({
                             Membaca total, toko, dan tanggal struk...
                           </p>
                           <p className="text-[11px] text-[var(--fh-text-muted)]">
-                            Hasil akan otomatis mengisi nominal & kategori transaksi.
+                            Hasil akan otomatis mengisi nominal &amp; kategori transaksi.
                           </p>
                         </div>
                       ) : (
@@ -1863,11 +2124,19 @@ export function QuickTransactionModal({
                           />
                           <div className="min-w-0 flex-1 text-xs">
                             <p className="font-semibold text-[var(--fh-text)]">
-                              Struk diunggah
+                              {receiptStatus === 'warning'
+                                ? 'Struk perlu diperiksa manual'
+                                : receiptStatus === 'error'
+                                ? 'Pembacaan struk gagal'
+                                : 'Struk diunggah'}
                             </p>
                             <p className="text-[11px] text-[var(--fh-text-muted)]">
                               {scanningReceipt
                                 ? 'Sedang diproses...'
+                                : receiptStatus === 'warning'
+                                ? 'Isi nominal transaksi secara manual atau unggah ulang foto.'
+                                : receiptStatus === 'error'
+                                ? 'Silakan coba gambar lain yang lebih jelas.'
                                 : 'Hasil pembacaan sudah diterapkan ke form.'}
                             </p>
                           </div>
