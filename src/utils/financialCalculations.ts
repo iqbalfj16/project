@@ -411,8 +411,8 @@ export function computeDateRangesForPreset(
 
   let start = todayISO;
   let end = todayISO;
-  let prevStart = todayISO;
-  let prevEnd = todayISO;
+  let prevStart: string;
+  let prevEnd: string;
 
   if (datePreset === 'TODAY') {
     prevStart = shiftISODate(todayISO, -1);

@@ -608,7 +608,7 @@ export interface SegmentedOption<T extends string> {
 interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   value: T;
-  onChange: (next: T) => void;
+  onChange: (next: NoInfer<T>) => void;
   ariaLabel?: string;
   className?: string;
   fullWidth?: boolean;

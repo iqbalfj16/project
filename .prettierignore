@@ -1,0 +1,9 @@
+dist
+dev-dist
+node_modules
+android
+public/assets
+.aistudio
+*.json
+*.rules
+*.md

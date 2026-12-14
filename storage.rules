@@ -1,0 +1,70 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny for every unmapped path
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFileName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 128 && name.matches('^[a-zA-Z0-9._\\-]+$');
+    }
+
+    function isActiveWorkspaceMember(workspaceId) {
+      return isVerified() &&
+        isValidId(workspaceId) &&
+        firestore.exists(/databases/ai-studio-bebfe3cf-851b-4079-9958-f36331a3e40d/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+        firestore.get(/databases/ai-studio-bebfe3cf-851b-4079-9958-f36331a3e40d/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)).data.status == 'ACTIVE';
+    }
+
+    function isImageUnderBytes(maxBytes) {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= maxBytes &&
+        request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif)');
+    }
+
+    // Private user avatar uploads (owner only, max 2 MB)
+    match /users/{userId}/avatar/{fileName} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(userId) && isValidFileName(fileName);
+      allow list: if false;
+      allow create, update: if isVerified() &&
+        request.auth.uid == userId &&
+        isValidId(userId) &&
+        isValidFileName(fileName) &&
+        isImageUnderBytes(2 * 1024 * 1024);
+      allow delete: if isVerified() && request.auth.uid == userId && isValidId(userId) && isValidFileName(fileName);
+    }
+
+    // Private workspace receipt images (active workspace members only, max 6 MB)
+    match /workspaces/{workspaceId}/receipts/{transactionId}/{fileName} {
+      allow get: if isValidId(workspaceId) &&
+        isValidId(transactionId) &&
+        isValidFileName(fileName) &&
+        isActiveWorkspaceMember(workspaceId);
+      allow list: if false;
+      allow create, update: if isValidId(workspaceId) &&
+        isValidId(transactionId) &&
+        isValidFileName(fileName) &&
+        isActiveWorkspaceMember(workspaceId) &&
+        isImageUnderBytes(6 * 1024 * 1024);
+      allow delete: if isValidId(workspaceId) &&
+        isValidId(transactionId) &&
+        isValidFileName(fileName) &&
+        isActiveWorkspaceMember(workspaceId);
+    }
+  }
+}

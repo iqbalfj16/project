@@ -14,28 +14,20 @@ import {
   ArrowUpRight,
   Briefcase,
   Calendar,
-  Camera,
   Car,
   Check,
   ChevronDown,
-  Delete,
-  FileAudio,
   Gift,
   GraduationCap,
   Heart,
   Home,
-  ImagePlus,
-  Loader2,
-  Mic,
   MoreHorizontal,
   Music,
   PenLine,
   Plus,
-  ReceiptText,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
-  Square,
   Tag,
   TrendingUp,
   Users,
@@ -45,10 +37,27 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { useOnlineStatus } from '../../hooks/useNetworkAndPWA';
-import { getApiUrl, hasConfiguredApiBackend } from '../../lib/capacitor';
-import type { Category, Transaction, TransactionType } from '../../types/finance';
+import { authenticatedApiPost } from '../../lib/apiClient';
+import {
+  captureNativeReceiptPhoto,
+  ensureAndroidAudioPermission,
+  getApiBaseUrl,
+  hasConfiguredApiBackend,
+  isNativeCapacitor,
+  openNativeAppSettings,
+  saveCustomApiBaseUrl,
+} from '../../lib/capacitor';
+import { subscribeDailyAllowanceSettings } from '../../services/budgetSettingsService';
+import type {
+  Category,
+  DailyAllowanceSettings,
+  Transaction,
+  TransactionType,
+} from '../../types/finance';
+import { calculateDailyAllowance } from '../../utils/budgetTools';
 import {
   formatDateID,
   formatIDR,
@@ -56,6 +65,7 @@ import {
   getTransactionTypeLabel,
   shiftISODate,
 } from '../../utils/formatters';
+import { isPermissionDeniedError } from '../../utils/nativeHelpers';
 import {
   CATEGORY_COLOR_PRESETS,
   CATEGORY_ICON_PRESETS,
@@ -67,7 +77,6 @@ import {
   compressImageForReceipt,
   evaluateKeypadExpression,
   formatKeypadExpressionDisplay,
-  formatRecordingTime,
   hasArithmeticOperator,
   parseTransactionTextLocal,
   sortCategoriesForPicker,
@@ -75,6 +84,8 @@ import {
 } from '../../utils/transactionEntry';
 import { useToast } from '../ToastProvider';
 import { Button, FH_INPUT_CLASS, FH_SELECT_CLASS } from '../ui/DesignSystem';
+import { QuickTxCalculatorPanel } from './QuickTxCalculatorPanel';
+import { QuickTxSmartPanel, type SmartToolTab } from './QuickTxSmartPanel';
 
 interface QuickTransactionModalProps {
   open: boolean;
@@ -93,8 +104,6 @@ type ActivePanel =
   | 'DATE'
   | 'MORE'
   | 'SMART';
-
-type SmartToolTab = 'TEXT' | 'VOICE' | 'RECEIPT';
 
 interface AIParsedPayload {
   type?: TransactionType;
@@ -127,29 +136,62 @@ const CATEGORY_SWATCHES = [
   '#64748B',
 ];
 
-function getCategoryGlyph(name: string) {
-  const n = name.toLowerCase();
+function CategoryGlyphIcon({
+  categoryName,
+  txType,
+}: {
+  categoryName?: string;
+  txType: TransactionType;
+}) {
+  if (!categoryName) {
+    return txType === 'TRANSFER' ? (
+      <ArrowLeftRight className="h-5 w-5" strokeWidth={1.9} />
+    ) : (
+      <Wallet className="h-5 w-5" strokeWidth={1.9} />
+    );
+  }
+  const n = categoryName.toLowerCase();
   if (n.includes('makan') || n.includes('minum') || n.includes('kopi') || n.includes('kuliner')) {
-    return Utensils;
+    return <Utensils className="h-5 w-5" strokeWidth={1.9} />;
   }
-  if (n.includes('harian') || n.includes('grocer') || n.includes('pasar')) return ShoppingCart;
-  if (n.includes('belanja') || n.includes('shop')) return ShoppingBag;
-  if (n.includes('transport') || n.includes('bensin') || n.includes('ojek')) return Car;
+  if (n.includes('harian') || n.includes('grocer') || n.includes('pasar')) {
+    return <ShoppingCart className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('belanja') || n.includes('shop')) {
+    return <ShoppingBag className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('transport') || n.includes('bensin') || n.includes('ojek')) {
+    return <Car className="h-5 w-5" strokeWidth={1.9} />;
+  }
   if (n.includes('listrik') || n.includes('air') || n.includes('tagihan') || n.includes('utilitas')) {
-    return Zap;
+    return <Zap className="h-5 w-5" strokeWidth={1.9} />;
   }
-  if (n.includes('hiburan') || n.includes('game') || n.includes('musik')) return Music;
-  if (n.includes('sehat') || n.includes('medis') || n.includes('obat')) return Heart;
+  if (n.includes('hiburan') || n.includes('game') || n.includes('musik')) {
+    return <Music className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('sehat') || n.includes('medis') || n.includes('obat')) {
+    return <Heart className="h-5 w-5" strokeWidth={1.9} />;
+  }
   if (n.includes('gaji') || n.includes('honor') || n.includes('bisnis') || n.includes('operasional')) {
-    return Briefcase;
+    return <Briefcase className="h-5 w-5" strokeWidth={1.9} />;
   }
-  if (n.includes('invest') || n.includes('saham') || n.includes('emas')) return TrendingUp;
-  if (n.includes('sewa') || n.includes('kos') || n.includes('rumah')) return Home;
-  if (n.includes('hadiah') || n.includes('bonus') || n.includes('sedekah')) return Gift;
-  if (n.includes('didik') || n.includes('kursus') || n.includes('buku')) return GraduationCap;
-  if (n.includes('keluarga') || n.includes('anak')) return Users;
-  if (n.includes('saldo')) return Wallet;
-  return Tag;
+  if (n.includes('invest') || n.includes('saham') || n.includes('emas')) {
+    return <TrendingUp className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('sewa') || n.includes('kos') || n.includes('rumah')) {
+    return <Home className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('hadiah') || n.includes('bonus') || n.includes('sedekah')) {
+    return <Gift className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('didik') || n.includes('kursus') || n.includes('buku')) {
+    return <GraduationCap className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('keluarga') || n.includes('anak')) {
+    return <Users className="h-5 w-5" strokeWidth={1.9} />;
+  }
+  if (n.includes('saldo')) return <Wallet className="h-5 w-5" strokeWidth={1.9} />;
+  return <Tag className="h-5 w-5" strokeWidth={1.9} />;
 }
 
 function getCurrentTimeLabel(): string {
@@ -197,8 +239,16 @@ export function QuickTransactionModal({
   initialType,
   initialAccountId,
 }: QuickTransactionModalProps) {
-  const { accounts, categories, transactions, addTransaction, editTransaction, addCategory } =
-    useWorkspace();
+  const { firebaseUser } = useAuth();
+  const {
+    activeWorkspaceId,
+    accounts,
+    categories,
+    transactions,
+    addTransaction,
+    editTransaction,
+    addCategory,
+  } = useWorkspace();
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
 
@@ -248,6 +298,13 @@ export function QuickTransactionModal({
   const [smartBanner, setSmartBanner] = useState<string | null>(null);
   const [smartNotice, setSmartNotice] = useState<string | null>(null);
   const [smartError, setSmartError] = useState<string | null>(null);
+  const [smartErrorCanOpenSettings, setSmartErrorCanOpenSettings] = useState(false);
+  const [showInlineAiSetup, setShowInlineAiSetup] = useState(false);
+  const [inlineAiServerUrl, setInlineAiServerUrl] = useState(() => getApiBaseUrl());
+  const [inlineAiServerError, setInlineAiServerError] = useState<string | null>(null);
+  const [dailySettings, setDailySettings] = useState<DailyAllowanceSettings | null>(null);
+  const [overspendConfirmed, setOverspendConfirmed] = useState(false);
+  const [showOverspendGuard, setShowOverspendGuard] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -300,6 +357,10 @@ export function QuickTransactionModal({
     setSmartBanner(null);
     setSmartNotice(null);
     setSmartError(null);
+    setSmartErrorCanOpenSettings(false);
+    setShowInlineAiSetup(false);
+    setInlineAiServerError(null);
+    setInlineAiServerUrl(getApiBaseUrl());
     setVoiceTranscript('');
     setReceiptPreview(null);
     setReceiptStatus('idle');
@@ -364,6 +425,47 @@ export function QuickTransactionModal({
 
   const evaluatedAmount = useMemo(() => evaluateKeypadExpression(amountExpr), [amountExpr]);
   const hasMathOp = useMemo(() => hasArithmeticOperator(amountExpr), [amountExpr]);
+
+  useEffect(() => {
+    if (!open || !firebaseUser?.uid) return;
+    return subscribeDailyAllowanceSettings(firebaseUser.uid, setDailySettings);
+  }, [open, firebaseUser?.uid]);
+
+  useEffect(() => {
+    setOverspendConfirmed(false);
+    setShowOverspendGuard(false);
+  }, [open, amountExpr, type, categoryId, transactionDate]);
+
+  const dailyOverspendWarning = useMemo(() => {
+    if (
+      editingTransaction ||
+      type !== 'EXPENSE' ||
+      !dailySettings?.isEnabled ||
+      evaluatedAmount <= 0 ||
+      transactionDate !== getTodayISO()
+    ) {
+      return null;
+    }
+    const excluded = new Set(dailySettings.excludedCategoryIds ?? []);
+    if (categoryId && excluded.has(categoryId)) return null;
+    const result = calculateDailyAllowance(dailySettings, transactions, transactionDate);
+    const projectedSpent = result.spentToday + evaluatedAmount;
+    if (projectedSpent <= result.effectiveDailyLimit) return null;
+    return {
+      effectiveDailyLimit: result.effectiveDailyLimit,
+      spentToday: result.spentToday,
+      projectedSpent,
+      overBy: projectedSpent - result.effectiveDailyLimit,
+    };
+  }, [
+    editingTransaction,
+    type,
+    dailySettings,
+    evaluatedAmount,
+    transactionDate,
+    categoryId,
+    transactions,
+  ]);
 
   const handleKeypadTap = useCallback((token: KeypadToken) => {
     setAmountExpr((prev) => appendKeypadToken(prev, token));
@@ -430,6 +532,55 @@ export function QuickTransactionModal({
         setType(parsed.type);
       }
 
+      if (parsed.description && parsed.description.trim()) {
+        setDescription(parsed.description.trim().slice(0, 200));
+      }
+
+      if (parsed.accountName && parsed.accountName.trim()) {
+        const needle = parsed.accountName.trim().toLowerCase();
+        const matchedAccount = activeAccounts.find(
+          (a) => a.name.toLowerCase() === needle || a.name.toLowerCase().includes(needle)
+        );
+        if (matchedAccount) {
+          setAccountId(matchedAccount.id);
+        }
+      }
+
+      if (nextType === 'TRANSFER' && parsed.toAccountName && parsed.toAccountName.trim()) {
+        const needleTo = parsed.toAccountName.trim().toLowerCase();
+        const matchedTo = activeAccounts.find(
+          (a) => a.name.toLowerCase() === needleTo || a.name.toLowerCase().includes(needleTo)
+        );
+        if (matchedTo) {
+          setToAccountId(matchedTo.id);
+        }
+      }
+
+      if (parsed.categoryName && parsed.categoryName.trim() && nextType !== 'TRANSFER') {
+        const catNeedle = parsed.categoryName.trim().toLowerCase();
+        const targetCatType =
+          nextType === 'INCOME' || nextType === 'REFUND' || nextType === 'RECEIVABLE_PAYMENT'
+            ? 'INCOME'
+            : 'EXPENSE';
+        const matchedCategory = categories.find(
+          (c) =>
+            c.isActive &&
+            c.type === targetCatType &&
+            (c.name.toLowerCase() === catNeedle || c.name.toLowerCase().includes(catNeedle))
+        );
+        if (matchedCategory) {
+          setCategoryId(matchedCategory.id);
+        }
+      }
+
+      if (parsed.paymentMethod && parsed.paymentMethod.trim()) {
+        setPaymentMethod(parsed.paymentMethod.trim().slice(0, 60));
+      }
+
+      if (parsed.transactionDate && /^\d{4}-\d{2}-\d{2}$/.test(parsed.transactionDate)) {
+        setTransactionDate(parsed.transactionDate);
+      }
+
       if (parsed.amount && Number.isFinite(parsed.amount) && parsed.amount > 0) {
         setAmountExpr(String(Math.round(parsed.amount)));
         setSmartNotice(null);
@@ -454,27 +605,24 @@ export function QuickTransactionModal({
     setSmartError(null);
     setSmartNotice(null);
 
-    if (isOnline && hasConfiguredApiBackend()) {
+    if (isOnline && hasConfiguredApiBackend() && activeWorkspaceId) {
       setParsingAI(true);
       try {
-        const res = await fetch(getApiUrl('/api/ai/parse-transaction'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        const data = await authenticatedApiPost<{ parsed?: AIParsedPayload }>(
+          '/api/ai/parse-transaction',
+          {
+            workspaceId: activeWorkspaceId,
             text: raw,
             accountNames: activeAccounts.map((a) => a.name),
             categoryNames: categories.filter((c) => c.isActive).map((c) => c.name),
             todayISO: getTodayISO(),
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { parsed?: AIParsedPayload };
-          if (data.parsed) {
-            applyParsedPayload(data.parsed, 'Tulis Pintar AI');
-            showToast('Kalimat transaksi berhasil dikenali otomatis.', 'info');
-            setParsingAI(false);
-            return;
           }
+        );
+        if (data.parsed) {
+          applyParsedPayload(data.parsed, 'Tulis Pintar AI');
+          showToast('Kalimat transaksi berhasil dikenali otomatis.', 'info');
+          setParsingAI(false);
+          return;
         }
       } catch {
         // Smooth fallback to local Indonesian parser
@@ -505,6 +653,7 @@ export function QuickTransactionModal({
   };
 
   const processVoiceBlob = async (audioBlob: Blob, rawMimeType: string) => {
+    setSmartErrorCanOpenSettings(false);
     if (!isOnline) {
       const msg = 'Voice Note memerlukan koneksi internet. Gunakan tab Tulis Manual saat offline.';
       setSmartError(msg);
@@ -513,8 +662,9 @@ export function QuickTransactionModal({
     }
     if (!hasConfiguredApiBackend()) {
       const msg =
-        'Server AI belum diatur untuk aplikasi Android. Buka Profil & Keamanan atau Finance AI untuk memasukkan URL Server AI.';
+        'URL Server AI HTTPS belum diatur untuk aplikasi Android. Masukkan URL server Anda di bawah agar Voice Note dapat diproses.';
       setSmartError(msg);
+      setShowInlineAiSetup(true);
       showToast(msg, 'error');
       return;
     }
@@ -542,36 +692,25 @@ export function QuickTransactionModal({
     setSmartError(null);
     setSmartNotice(null);
     try {
+      if (!activeWorkspaceId) {
+        throw new Error('Pilih ruang kerja aktif terlebih dahulu.');
+      }
       const audioBase64 = await blobToBase64(audioBlob);
-      const res = await fetch(getApiUrl('/api/ai/voice-transaction'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const data = await authenticatedApiPost<{
+        transcript?: string;
+        parsed?: AIParsedPayload;
+      }>(
+        '/api/ai/voice-transaction',
+        {
+          workspaceId: activeWorkspaceId,
           audioBase64,
           mimeType: normalizedMime,
           accountNames: activeAccounts.map((a) => a.name),
           categoryNames: categories.filter((c) => c.isActive).map((c) => c.name),
           todayISO: getTodayISO(),
-        }),
-      });
-      const rawText = await res.text();
-      let data: {
-        transcript?: string;
-        parsed?: AIParsedPayload;
-        error?: string;
-      } = {};
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error(
-          res.ok
-            ? 'Respons server suara tidak valid.'
-            : `Server AI mengembalikan galat HTTP ${res.status}.`
-        );
-      }
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal mentranskripsikan rekaman suara.');
-      }
+        },
+        { timeoutMs: 45_000 }
+      );
       if (data.transcript) {
         setVoiceTranscript(data.transcript);
         setNlInput(data.transcript);
@@ -605,6 +744,7 @@ export function QuickTransactionModal({
     setSmartBanner(null);
     setSmartNotice(null);
     setSmartError(null);
+    setSmartErrorCanOpenSettings(false);
     setVoiceTranscript('');
 
     if (!isOnline) {
@@ -616,10 +756,23 @@ export function QuickTransactionModal({
 
     if (!hasConfiguredApiBackend()) {
       const msg =
-        'URL Server AI belum diatur untuk APK Android. Atur terlebih dahulu di Profil & Keamanan → Koneksi Server AI.';
+        'URL Server AI HTTPS belum diatur untuk APK Android. Masukkan URL Server AI di bawah lalu coba rekam lagi.';
       setSmartError(msg);
+      setShowInlineAiSetup(true);
       showToast(msg, 'error');
       return;
+    }
+
+    if (isNativeCapacitor()) {
+      const audioPerm = await ensureAndroidAudioPermission();
+      if (audioPerm === 'denied') {
+        const msg =
+          'Izin mikrofon ditolak di perangkat Android. Aktifkan izin Mikrofon di Pengaturan Aplikasi atau unggah file audio.';
+        setSmartError(msg);
+        setSmartErrorCanOpenSettings(true);
+        showToast(msg, 'error');
+        return;
+      }
     }
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -688,12 +841,18 @@ export function QuickTransactionModal({
       }
       setIsRecordingVoice(false);
       const errName = err instanceof Error ? err.name : '';
-      const msg =
-        errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
-          ? 'Izin mikrofon ditolak oleh browser/perangkat. Izinkan mikrofon, atau gunakan tombol Unggah File Audio di bawah.'
-          : errName === 'NotFoundError'
-          ? 'Mikrofon tidak ditemukan di perangkat ini. Anda tetap bisa memakai tombol Unggah File Audio.'
-          : 'Mikrofon tidak dapat diakses pada tampilan ini. Gunakan Unggah File Audio atau Tulis Manual.';
+      const permDenied =
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        isPermissionDeniedError(err);
+      if (permDenied && isNativeCapacitor()) {
+        setSmartErrorCanOpenSettings(true);
+      }
+      const msg = permDenied
+        ? 'Izin mikrofon ditolak oleh perangkat. Aktifkan izin mikrofon atau gunakan tombol Unggah File Audio di bawah.'
+        : errName === 'NotFoundError'
+        ? 'Mikrofon tidak ditemukan di perangkat ini. Anda tetap bisa memakai tombol Unggah File Audio.'
+        : 'Mikrofon tidak dapat diakses pada tampilan ini. Gunakan Unggah File Audio atau Tulis Manual.';
       setSmartError(msg);
       showToast(msg, 'error');
     }
@@ -791,65 +950,41 @@ export function QuickTransactionModal({
     }
   };
 
-  // Receipt OCR Scanner
-  const handleReceiptFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    setSmartError(null);
-    setSmartNotice(null);
-
-    if (!isOnline) {
-      const msg = 'Fitur Baca Struk memerlukan koneksi internet untuk membaca gambar nota.';
-      setSmartError(msg);
-      showToast(msg, 'error');
-      return;
-    }
-
-    if (!hasConfiguredApiBackend()) {
-      const msg =
-        'URL Server AI belum diatur untuk APK Android. Atur terlebih dahulu di Profil & Keamanan → Koneksi Server AI.';
-      setSmartError(msg);
-      showToast(msg, 'error');
-      return;
-    }
-
+  // Receipt OCR Scanner (shared payload processor for Web File Input + Native Android Camera)
+  const submitReceiptPayload = async (payload: {
+    base64: string;
+    mimeType: string;
+    previewDataUrl: string;
+  }) => {
     setScanningReceipt(true);
     setSmartBanner(null);
+    setSmartError(null);
+    setSmartErrorCanOpenSettings(false);
+    setSmartNotice(null);
     setReceiptStatus('idle');
+    setReceiptPreview(payload.previewDataUrl);
     try {
-      const compressed = await compressImageForReceipt(file);
-      setReceiptPreview(compressed.previewDataUrl);
+      if (!activeWorkspaceId) {
+        throw new Error('Pilih ruang kerja aktif terlebih dahulu.');
+      }
 
-      const res = await fetch(getApiUrl('/api/ai/scan-receipt'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: compressed.base64,
-          mimeType: compressed.mimeType,
+      const data = await authenticatedApiPost<{
+        parsed?: AIParsedPayload;
+        unreadableReceipt?: boolean;
+      }>(
+        '/api/ai/scan-receipt',
+        {
+          workspaceId: activeWorkspaceId,
+          imageBase64: payload.base64,
+          mimeType: payload.mimeType,
           accountNames: activeAccounts.map((a) => a.name),
           categoryNames: categories.filter((c) => c.isActive).map((c) => c.name),
           todayISO: getTodayISO(),
-        }),
-      });
-      const rawText = await res.text();
-      let data: {
-        parsed?: AIParsedPayload;
-        unreadableReceipt?: boolean;
-        error?: string;
-      } = {};
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error(
-          res.ok
-            ? 'Respons pembacaan struk tidak valid.'
-            : `Server AI mengembalikan galat HTTP ${res.status}.`
-        );
-      }
-      if (!res.ok || !data.parsed) {
-        throw new Error(data.error || 'Gagal membaca data dari gambar struk.');
+        },
+        { timeoutMs: 45_000 }
+      );
+      if (!data.parsed) {
+        throw new Error('Gagal membaca data dari gambar struk.');
       }
 
       const detectedAmount = Number(data.parsed.amount ?? 0);
@@ -875,6 +1010,80 @@ export function QuickTransactionModal({
       showToast(msg, 'error');
     } finally {
       setScanningReceipt(false);
+    }
+  };
+
+  const handleReceiptFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setSmartError(null);
+    setSmartErrorCanOpenSettings(false);
+    setSmartNotice(null);
+
+    if (!isOnline) {
+      const msg = 'Fitur Baca Struk memerlukan koneksi internet untuk membaca gambar nota.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!hasConfiguredApiBackend()) {
+      const msg =
+        'URL Server AI HTTPS belum diatur untuk APK Android. Masukkan URL Server AI di bawah agar Baca Struk dapat digunakan.';
+      setSmartError(msg);
+      setShowInlineAiSetup(true);
+      showToast(msg, 'error');
+      return;
+    }
+
+    try {
+      const compressed = await compressImageForReceipt(file);
+      await submitReceiptPayload(compressed);
+    } catch (err) {
+      setReceiptStatus('error');
+      const msg = err instanceof Error ? err.message : 'Gagal menyiapkan foto struk belanja.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+    }
+  };
+
+  const handleNativeReceiptPick = async (mode: 'camera' | 'gallery') => {
+    setSmartError(null);
+    setSmartErrorCanOpenSettings(false);
+    setSmartNotice(null);
+
+    if (!isOnline) {
+      const msg = 'Fitur Baca Struk memerlukan koneksi internet untuk membaca gambar nota.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!hasConfiguredApiBackend()) {
+      const msg =
+        'URL Server AI HTTPS belum diatur untuk APK Android. Masukkan URL Server AI di bawah agar Baca Struk dapat digunakan.';
+      setSmartError(msg);
+      setShowInlineAiSetup(true);
+      showToast(msg, 'error');
+      return;
+    }
+
+    try {
+      const captured = await captureNativeReceiptPhoto(mode);
+      if (!captured) return;
+      await submitReceiptPayload(captured);
+    } catch (err) {
+      if (isPermissionDeniedError(err) && isNativeCapacitor()) {
+        setSmartErrorCanOpenSettings(true);
+      }
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengambil foto struk dari kamera/galeri Android.';
+      setSmartError(msg);
+      showToast(msg, 'error');
     }
   };
 
@@ -935,6 +1144,11 @@ export function QuickTransactionModal({
     if (type === 'TRANSFER' && (!toAccountId || toAccountId === selectedAccountId)) {
       showToast('Pilih akun tujuan pindah dana yang berbeda dari akun asal.', 'error');
       setActivePanel('TO_ACCOUNT');
+      return;
+    }
+
+    if (dailyOverspendWarning && !overspendConfirmed) {
+      setShowOverspendGuard(true);
       return;
     }
 
@@ -1042,12 +1256,6 @@ export function QuickTransactionModal({
   const heroColorStyle = selectedCategory?.color
     ? { backgroundColor: `${selectedCategory.color}22`, color: selectedCategory.color }
     : undefined;
-
-  const HeroGlyph = selectedCategory
-    ? getCategoryGlyph(selectedCategory.name)
-    : type === 'TRANSFER'
-    ? ArrowLeftRight
-    : Wallet;
 
   const helperStatusText =
     evaluatedAmount <= 0
@@ -1245,7 +1453,7 @@ export function QuickTransactionModal({
                           {resolveCategoryEmoji(selectedCategory)}
                         </span>
                       ) : (
-                        <HeroGlyph className="h-5 w-5" strokeWidth={1.9} />
+                        <CategoryGlyphIcon categoryName={selectedCategory?.name} txType={type} />
                       )}
                     </div>
 
@@ -1426,80 +1634,15 @@ export function QuickTransactionModal({
             <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-2.5">
               {/* PANEL 1: CALCULATOR KEYPAD */}
               {activePanel === 'KEYPAD' && (
-                <div className="space-y-2">
-                  {amountExpr && (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleKeypadTap('CLEAR')}
-                          className="px-2.5 py-1 rounded-[10px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[11px] font-semibold text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] cursor-pointer"
-                        >
-                          Reset Rp0
-                        </button>
-                        {!selectedCategory && type !== 'TRANSFER' && (
-                          <button
-                            type="button"
-                            onClick={() => setActivePanel('CATEGORY')}
-                            className="px-2.5 py-1 rounded-[10px] border border-blue-500/30 bg-[var(--fh-accent-soft)] text-[11px] font-semibold text-[var(--fh-accent)] cursor-pointer"
-                          >
-                            Pilih Kategori →
-                          </button>
-                        )}
-                      </div>
-                      {hasMathOp && (
-                        <button
-                          type="button"
-                          onClick={handleEvaluateExpression}
-                          className="px-3 py-1 rounded-[10px] bg-[var(--fh-accent)] text-white text-xs font-mono font-bold cursor-pointer"
-                        >
-                          = {formatIDR(evaluatedAmount)}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-4 gap-2">
-                    {(
-                      [
-                        { label: '1', token: '1', kind: 'num' },
-                        { label: '2', token: '2', kind: 'num' },
-                        { label: '3', token: '3', kind: 'num' },
-                        { label: 'DEL', token: 'BACKSPACE', kind: 'op' },
-                        { label: '4', token: '4', kind: 'num' },
-                        { label: '5', token: '5', kind: 'num' },
-                        { label: '6', token: '6', kind: 'num' },
-                        { label: '+', token: '+', kind: 'op' },
-                        { label: '7', token: '7', kind: 'num' },
-                        { label: '8', token: '8', kind: 'num' },
-                        { label: '9', token: '9', kind: 'num' },
-                        { label: '-', token: '-', kind: 'op' },
-                        { label: '000', token: '000', kind: 'num' },
-                        { label: '0', token: '0', kind: 'num' },
-                        { label: '×', token: '×', kind: 'op' },
-                        { label: '÷', token: '÷', kind: 'op' },
-                      ] as const
-                    ).map((btn) => (
-                      <button
-                        key={btn.label}
-                        type="button"
-                        onClick={() => handleKeypadTap(btn.token)}
-                        aria-label={btn.label === 'DEL' ? 'Hapus satu digit' : btn.label}
-                        className={`min-h-[48px] sm:min-h-[52px] rounded-[14px] border flex items-center justify-center font-display text-base sm:text-lg font-bold transition-all active:scale-[0.97] cursor-pointer ${
-                          btn.kind === 'op'
-                            ? 'bg-[var(--fh-surface-1)] border-[var(--fh-border-strong)] text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)]'
-                            : 'bg-[var(--fh-surface-3)]/70 border-[var(--fh-border)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
-                        }`}
-                      >
-                        {btn.label === 'DEL' ? (
-                          <Delete className="h-5 w-5" strokeWidth={1.85} />
-                        ) : (
-                          btn.label
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <QuickTxCalculatorPanel
+                  amountExpr={amountExpr}
+                  evaluatedAmount={evaluatedAmount}
+                  hasMathOp={hasMathOp}
+                  showPickCategoryShortcut={!selectedCategory && type !== 'TRANSFER'}
+                  onKeypadTap={handleKeypadTap}
+                  onEvaluateExpression={handleEvaluateExpression}
+                  onOpenCategoryPicker={() => setActivePanel('CATEGORY')}
+                />
               )}
 
               {/* PANEL 2: INLINE CATEGORY GRID (Screenshot 2) */}
@@ -1848,308 +1991,114 @@ export function QuickTransactionModal({
 
               {/* PANEL 6: ✨ TULIS SMART TOOLS (Tulis Manual / Voice Note / Baca Struk) */}
               {activePanel === 'SMART' && (
-                <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3">
-                  {/* 3-Tool Selector */}
-                  <div className="grid grid-cols-3 gap-1.5 rounded-[12px] bg-[var(--fh-surface)] p-1 border border-[var(--fh-border)]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSmartTab('TEXT');
-                        setSmartError(null);
-                      }}
-                      className={`min-h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        smartTab === 'TEXT'
-                          ? 'bg-[var(--fh-accent)] text-white'
-                          : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
-                      }`}
-                    >
-                      <PenLine className="h-3.5 w-3.5" />
-                      <span>Tulis Manual</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSmartTab('VOICE');
-                        setSmartError(null);
-                      }}
-                      className={`min-h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        smartTab === 'VOICE'
-                          ? 'bg-[var(--fh-accent)] text-white'
-                          : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
-                      }`}
-                    >
-                      <Mic className="h-3.5 w-3.5" />
-                      <span>Voice Note</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSmartTab('RECEIPT');
-                        setSmartError(null);
-                      }}
-                      className={`min-h-[36px] rounded-[9px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        smartTab === 'RECEIPT'
-                          ? 'bg-[var(--fh-accent)] text-white'
-                          : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
-                      }`}
-                    >
-                      <ReceiptText className="h-3.5 w-3.5" />
-                      <span>Baca Struk</span>
-                    </button>
-                  </div>
-
-                  {smartError && (
-                    <div className="flex items-start justify-between gap-2 rounded-[12px] border border-rose-500/35 bg-[var(--fh-coral-soft)] px-3 py-2 text-xs text-[var(--fh-coral)]">
-                      <div className="flex items-start gap-2 min-w-0">
-                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                        <span className="leading-relaxed">{smartError}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setSmartError(null)}
-                        aria-label="Tutup pesan galat"
-                        className="shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Tool 1: Tulis Manual (Kalimat Alami) */}
-                  {smartTab === 'TEXT' && (
-                    <div className="space-y-2.5">
-                      <textarea
-                        rows={3}
-                        maxLength={800}
-                        value={nlInput}
-                        onChange={(e) => setNlInput(e.target.value)}
-                        placeholder='Ketik bebas seperti: "Makan siang 45rb dan es teh 10rb pakai QRIS dari BCA"'
-                        className="w-full rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] p-3 text-xs sm:text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        {[
-                          'Kopi susu 28rb QRIS',
-                          'Belanja harian 150rb kemarin',
-                          'Gaji 5jt masuk BCA',
-                        ].map((sample) => (
-                          <button
-                            key={sample}
-                            type="button"
-                            onClick={() => setNlInput(sample)}
-                            className="px-2.5 py-1 rounded-full border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[10px] font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
-                          >
-                            {sample}
-                          </button>
-                        ))}
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="w-full"
-                        disabled={parsingAI || !nlInput.trim()}
-                        onClick={() => void handleParseNaturalLanguage()}
-                      >
-                        {parsingAI ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Sparkles className="h-4 w-4" />
-                        )}
-                        {parsingAI ? 'Menganalisis Kalimat...' : 'Kenali & Isi Form'}
-                      </Button>
-                    </div>
-                  )}
-
-                  {/* Tool 2: Voice Note */}
-                  {smartTab === 'VOICE' && (
-                    <div className="space-y-3 text-center py-1">
-                      <input
-                        ref={voiceFileInputRef}
-                        type="file"
-                        accept="audio/*"
-                        onChange={(e) => void handleVoiceFileSelected(e)}
-                        className="hidden"
-                      />
-
-                      <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                        Rekam langsung atau unggah rekaman suara, misalnya:
-                        <span className="block font-medium text-[var(--fh-text-secondary)] mt-0.5">
-                          “Beli bensin Pertamax seratus ribu dari BCA kemarin”
-                        </span>
-                      </p>
-
-                      {processingVoice ? (
-                        <div className="py-4 flex flex-col items-center gap-2 text-xs text-[var(--fh-accent)]">
-                          <Loader2 className="h-6 w-6 animate-spin" />
-                          <span>Mentranskripsi suara &amp; mengisi transaksi...</span>
-                        </div>
-                      ) : isRecordingVoice ? (
-                        <div className="space-y-2.5">
-                          <div className="inline-flex items-center gap-2 rounded-full bg-[var(--fh-coral-soft)] px-4 py-1.5 text-xs font-mono font-bold text-[var(--fh-coral)]">
-                            <span className="h-2.5 w-2.5 rounded-full bg-[var(--fh-coral)] animate-pulse" />
-                            <span>Merekam · {formatRecordingTime(recordingSeconds)}</span>
-                          </div>
-                          <div>
-                            <Button
-                              type="button"
-                              variant="danger"
-                              size="sm"
-                              onClick={stopVoiceRecording}
-                            >
-                              <Square className="h-3.5 w-3.5 fill-current" />
-                              Selesai &amp; Proses Suara
-                            </Button>
-                          </div>
-                        </div>
-                      ) : isLiveDictating ? (
-                        <div className="space-y-2">
-                          <div className="inline-flex items-center gap-2 rounded-full bg-[var(--fh-accent-soft)] px-4 py-1.5 text-xs font-semibold text-[var(--fh-accent)]">
-                            <Mic className="h-3.5 w-3.5 animate-pulse" />
-                            <span>Mendengarkan dikte suara...</span>
-                          </div>
-                          <div>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => speechRecRef.current?.stop()}
-                            >
-                              Berhenti Dikte
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center justify-center gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => void startVoiceRecording()}
-                            >
-                              <Mic className="h-4 w-4" />
-                              Mulai Rekam
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => voiceFileInputRef.current?.click()}
-                            >
-                              <FileAudio className="h-4 w-4" />
-                              Unggah Audio
-                            </Button>
-                            {hasSpeechRecognition && (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={startBrowserSpeechDictation}
-                              >
-                                Dikte Cepat
-                              </Button>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-[var(--fh-text-muted)]">
-                            Mendukung format MP3, WAV, M4A, OGG, dan WebM.
-                          </p>
-                        </div>
-                      )}
-
-                      {voiceTranscript && (
-                        <div className="rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-2.5 text-left text-xs">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)] block mb-0.5">
-                            Hasil Suara
-                          </span>
-                          <p className="text-[var(--fh-text)]">{voiceTranscript}</p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Tool 3: Baca Struk */}
-                  {smartTab === 'RECEIPT' && (
-                    <div className="space-y-3">
-                      <input
-                        ref={receiptCameraRef}
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={(e) => void handleReceiptFileSelected(e)}
-                        className="hidden"
-                      />
-                      <input
-                        ref={receiptGalleryRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => void handleReceiptFileSelected(e)}
-                        className="hidden"
-                      />
-
-                      {scanningReceipt ? (
-                        <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-5 text-center space-y-2">
-                          <Loader2 className="h-6 w-6 animate-spin text-[var(--fh-accent)] mx-auto" />
-                          <p className="text-xs font-semibold text-[var(--fh-text)]">
-                            Membaca total, toko, dan tanggal struk...
-                          </p>
-                          <p className="text-[11px] text-[var(--fh-text-muted)]">
-                            Hasil akan otomatis mengisi nominal &amp; kategori transaksi.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => receiptCameraRef.current?.click()}
-                            className="min-h-[84px] rounded-[14px] border border-blue-500/30 bg-[var(--fh-accent-soft)]/50 p-3 flex flex-col items-center justify-center gap-1.5 text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)] transition-colors cursor-pointer"
-                          >
-                            <Camera className="h-5 w-5" />
-                            <span>Foto Struk</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => receiptGalleryRef.current?.click()}
-                            className="min-h-[84px] rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3 flex flex-col items-center justify-center gap-1.5 text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] transition-colors cursor-pointer"
-                          >
-                            <ImagePlus className="h-5 w-5 text-[var(--fh-text-muted)]" />
-                            <span>Pilih Gambar</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {receiptPreview && (
-                        <div className="flex items-center gap-3 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-2">
-                          <img
-                            src={receiptPreview}
-                            alt="Pratinjau struk"
-                            className="h-14 w-14 rounded-[10px] object-cover border border-[var(--fh-border)] shrink-0"
-                          />
-                          <div className="min-w-0 flex-1 text-xs">
-                            <p className="font-semibold text-[var(--fh-text)]">
-                              {receiptStatus === 'warning'
-                                ? 'Struk perlu diperiksa manual'
-                                : receiptStatus === 'error'
-                                ? 'Pembacaan struk gagal'
-                                : 'Struk diunggah'}
-                            </p>
-                            <p className="text-[11px] text-[var(--fh-text-muted)]">
-                              {scanningReceipt
-                                ? 'Sedang diproses...'
-                                : receiptStatus === 'warning'
-                                ? 'Isi nominal transaksi secara manual atau unggah ulang foto.'
-                                : receiptStatus === 'error'
-                                ? 'Silakan coba gambar lain yang lebih jelas.'
-                                : 'Hasil pembacaan sudah diterapkan ke form.'}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <QuickTxSmartPanel
+                  smartTab={smartTab}
+                  onChangeSmartTab={(tab) => {
+                    setSmartTab(tab);
+                    setSmartError(null);
+                  }}
+                  smartError={smartError}
+                  onClearSmartError={() => {
+                    setSmartError(null);
+                    setSmartErrorCanOpenSettings(false);
+                  }}
+                  smartErrorCanOpenSettings={smartErrorCanOpenSettings}
+                  isNative={isNativeCapacitor()}
+                  onOpenNativeSettings={() => void openNativeAppSettings()}
+                  showInlineAiSetup={showInlineAiSetup}
+                  onCloseInlineAiSetup={() => setShowInlineAiSetup(false)}
+                  inlineAiServerUrl={inlineAiServerUrl}
+                  onChangeInlineAiServerUrl={(val) => {
+                    setInlineAiServerUrl(val);
+                    setInlineAiServerError(null);
+                  }}
+                  inlineAiServerError={inlineAiServerError}
+                  onSaveInlineAiServerUrl={() => {
+                    const saved = saveCustomApiBaseUrl(inlineAiServerUrl);
+                    if (!saved.ok || !saved.normalized) {
+                      setInlineAiServerError(
+                        saved.error || 'Masukkan URL HTTPS backend Finance Hub yang valid.'
+                      );
+                      return;
+                    }
+                    setInlineAiServerUrl(saved.normalized);
+                    setInlineAiServerError(null);
+                    setShowInlineAiSetup(false);
+                    setSmartError(null);
+                    showToast(
+                      'URL Server AI tersimpan. Silakan ulangi Voice Note atau Baca Struk.',
+                      'success'
+                    );
+                  }}
+                  nlInput={nlInput}
+                  onChangeNlInput={setNlInput}
+                  parsingAI={parsingAI}
+                  onParseNaturalLanguage={() => void handleParseNaturalLanguage()}
+                  voiceFileInputRef={voiceFileInputRef}
+                  onVoiceFileSelected={(e) => void handleVoiceFileSelected(e)}
+                  processingVoice={processingVoice}
+                  isRecordingVoice={isRecordingVoice}
+                  recordingSeconds={recordingSeconds}
+                  onStopVoiceRecording={stopVoiceRecording}
+                  isLiveDictating={isLiveDictating}
+                  onStopLiveDictation={() => speechRecRef.current?.stop()}
+                  onStartVoiceRecording={() => void startVoiceRecording()}
+                  hasSpeechRecognition={hasSpeechRecognition}
+                  onStartBrowserSpeechDictation={startBrowserSpeechDictation}
+                  voiceTranscript={voiceTranscript}
+                  receiptCameraRef={receiptCameraRef}
+                  receiptGalleryRef={receiptGalleryRef}
+                  onReceiptFileSelected={(e) => void handleReceiptFileSelected(e)}
+                  scanningReceipt={scanningReceipt}
+                  onNativeReceiptPick={(source) => void handleNativeReceiptPick(source)}
+                  receiptPreview={receiptPreview}
+                  receiptStatus={receiptStatus}
+                />
               )}
             </div>
 
             {/* Sticky Bottom Footer (+ Lagi & Catat) */}
             <div className="px-4 sm:px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:pb-4 border-t border-[var(--fh-border)] bg-[var(--fh-surface)]/85 space-y-2 shrink-0">
+              {showOverspendGuard && dailyOverspendWarning && (
+                <div className="rounded-[14px] border border-amber-500/40 bg-[var(--fh-amber-soft)] p-3 space-y-2">
+                  <div className="flex items-start gap-2 text-xs">
+                    <AlertTriangle className="h-4 w-4 text-[var(--fh-amber)] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[var(--fh-text)]">
+                        Melebihi Jatah Harian (+{formatIDR(dailyOverspendWarning.overBy)})
+                      </p>
+                      <p className="text-[11px] text-[var(--fh-text-secondary)]">
+                        Total belanja hari ini akan menjadi {formatIDR(dailyOverspendWarning.projectedSpent)} dari batas {formatIDR(dailyOverspendWarning.effectiveDailyLimit)}.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setShowOverspendGuard(false);
+                        setActivePanel('KEYPAD');
+                      }}
+                    >
+                      Ubah Nominal
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setOverspendConfirmed(true);
+                        setShowOverspendGuard(false);
+                        showToast('Konfirmasi melebihi jatah harian disetujui. Tekan Catat untuk menyimpan.', 'info');
+                      }}
+                    >
+                      Tetap Lanjutkan
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span
                   className={

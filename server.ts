@@ -1,89 +1,231 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type, type GoogleGenAI } from '@google/genai';
+import {
+  isAdminAuthReady,
+  verifyActiveWorkspaceMembership,
+  verifyFirebaseBearerToken,
+  type VerifiedCaller,
+} from './server/firebaseAdmin';
+import {
+  formatGeminiErrorMessage,
+  getGeminiClient,
+  getGeminiRuntimeConfig,
+  withGeminiTimeoutAndRetry,
+} from './server/geminiConfig';
+import {
+  consumeRateLimit,
+  getActiveRateLimiterMode,
+  type RateLimitBucket,
+} from './server/rateLimiter';
+import { attachCorrelationId, logSecurityEvent } from './server/securityLogger';
+import {
+  sanitizeTodayISO,
+  validateInsightPayload,
+  validateParseTextPayload,
+  validateReceiptPayload,
+  validateVoicePayload,
+  validateWorkspaceId,
+} from './server/validators';
+import type { RecurringTransaction } from './src/types/finance';
+import { buildRecurringExecutionPlan } from './src/utils/recurringUtils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
-function getGeminiClient(apiVersion?: 'v1' | 'v1beta'): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+interface AuthenticatedRequest extends Request {
+  authCaller?: VerifiedCaller;
+}
+
+const parsedTransactionSchema = {
+  type: Type.OBJECT,
+  properties: {
+    type: {
+      type: Type.STRING,
+      description:
+        'Salah satu dari: EXPENSE, INCOME, TRANSFER, REFUND, DEBT_PAYMENT, RECEIVABLE_PAYMENT',
+    },
+    amount: {
+      type: Type.NUMBER,
+      description: 'Total nominal transaksi dalam angka bulat IDR (> 0)',
+    },
+    description: {
+      type: Type.STRING,
+      description: 'Deskripsi singkat transaksi atau nama toko/merchant maksimal 180 karakter',
+    },
+    accountName: {
+      type: Type.STRING,
+      description: 'Nama akun sumber yang paling cocok dari daftar akun, atau string kosong',
+    },
+    toAccountName: {
+      type: Type.STRING,
+      description: 'Jika TRANSFER, nama akun tujuan yang paling cocok dari daftar akun, atau string kosong',
+    },
+    categoryName: {
+      type: Type.STRING,
+      description: 'Nama kategori yang paling cocok dari daftar kategori, atau string kosong',
+    },
+    paymentMethod: {
+      type: Type.STRING,
+      description:
+        'Salah satu dari: Transfer Bank, Transfer Internal, QRIS, Kartu Debit, Tunai, E-Wallet, atau string kosong',
+    },
+    transactionDate: {
+      type: Type.STRING,
+      description: 'Tanggal transaksi format YYYY-MM-DD',
+    },
+  },
+  required: ['type', 'amount', 'description', 'transactionDate'],
+};
+
+async function extractTransactionFromText(
+  ai: GoogleGenAI,
+  params: {
+    text: string;
+    accountNames: string[];
+    categoryNames: string[];
+    todayISO: string;
+  }
+) {
+  const { model } = getGeminiRuntimeConfig();
+  const prompt = [
+    `Tanggal hari ini (ISO): ${params.todayISO}`,
+    `Daftar akun tersedia: ${params.accountNames.length > 0 ? params.accountNames.join(', ') : '-'}`,
+    `Daftar kategori tersedia: ${params.categoryNames.length > 0 ? params.categoryNames.join(', ') : '-'}`,
+    `Kalimat pengguna: "${params.text}"`,
+  ].join('\n');
+
+  const response = await withGeminiTimeoutAndRetry(() =>
+    ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        systemInstruction:
+          'Ekstrak detail transaksi keuangan Indonesia dari kalimat pengguna. Kembalikan JSON terstruktur. Jika ada beberapa item pengeluaran dalam satu kalimat, jumlahkan totalnya ke field amount dan gabungkan ringkasannya di description. Jika nominal memakai kata "rb/ribu/k" kalikan 1000, "jt/juta" kalikan 1000000. Jika tidak disebut tanggal, gunakan tanggal hari ini.',
+        responseMimeType: 'application/json',
+        responseSchema: parsedTransactionSchema,
+      },
+    })
+  );
+
+  return JSON.parse((response.text ?? '{}').trim());
+}
+
+async function requireAiAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const authResult = await verifyFirebaseBearerToken(req.headers.authorization);
+  if (authResult.ok === false) {
+    logSecurityEvent({
+      eventType: authResult.status === 403 ? 'AUTHZ_DENIED' : 'AUTH_REJECTED',
+      endpoint: req.path,
+      status: authResult.status,
+      correlationId: req.correlationId,
+      reason: authResult.reason,
+    });
+    res.status(authResult.status).json({ error: authResult.error });
+    return;
+  }
+  req.authCaller = authResult.caller;
+  next();
+}
+
+async function guardWorkspaceAndRateLimit(params: {
+  req: AuthenticatedRequest;
+  res: Response;
+  workspaceId: string;
+  bucket: RateLimitBucket;
+}): Promise<VerifiedCaller | null> {
+  const { req, res, workspaceId, bucket } = params;
+  const caller = req.authCaller;
+  if (!caller) {
+    res.status(401).json({ error: 'Sesi autentikasi tidak valid.' });
     return null;
   }
-  return new GoogleGenAI({
-    apiKey,
-    ...(apiVersion ? { apiVersion } : {}),
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
+
+  const membership = await verifyActiveWorkspaceMembership({
+    workspaceId,
+    uid: caller.uid,
+    idToken: caller.rawToken,
   });
-}
 
-function formatGeminiErrorMessage(error: unknown, fallbackMessage: string): string {
-  const raw = error instanceof Error ? error.message : String(error ?? '');
-  const lower = raw.toLowerCase();
-  if (lower.includes('429') || lower.includes('resource_exhausted')) {
-    return 'Kuota permintaan AI sedang penuh sesaat. Tunggu beberapa detik lalu coba lagi.';
+  if (!membership.allowed) {
+    logSecurityEvent({
+      eventType: 'AUTHZ_DENIED',
+      endpoint: req.path,
+      status: 403,
+      correlationId: req.correlationId,
+      uid: caller.uid,
+      reason: membership.reason || 'workspace_membership_denied',
+    });
+    res.status(403).json({
+      error: 'Anda tidak memiliki akses aktif ke ruang kerja yang dipilih.',
+    });
+    return null;
   }
-  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand')) {
-    return 'Server Gemini AI sedang padat sementara. Silakan coba lagi dalam beberapa detik.';
-  }
-  if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
-    return 'Kunci API Gemini tidak valid atau belum diaktifkan pada server.';
-  }
-  if (lower.includes('not_found') || lower.includes('404')) {
-    return 'Model AI yang diminta tidak tersedia pada endpoint saat ini.';
-  }
-  if (lower.includes('invalid_argument') || lower.includes('unable to process input')) {
-    return 'Format media tidak dapat diproses oleh AI. Coba gunakan gambar JPG/PNG atau rekaman suara yang lebih jelas.';
-  }
-  if (raw.trim().startsWith('{')) {
-    try {
-      const parsed = JSON.parse(raw) as { error?: { message?: string } };
-      if (parsed.error?.message) return parsed.error.message;
-    } catch {
-      // ignore JSON parse failure
-    }
-  }
-  return raw.trim() || fallbackMessage;
-}
 
-async function withGeminiRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-      const isTransient =
-        msg.includes('503') ||
-        msg.includes('unavailable') ||
-        msg.includes('high demand') ||
-        msg.includes('429') ||
-        msg.includes('timeout') ||
-        msg.includes('econnreset');
-      if (!isTransient || attempt >= maxAttempts) {
-        throw err;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
-    }
+  const rate = await consumeRateLimit(caller.uid, bucket);
+  res.setHeader('X-RateLimit-Limit', String(rate.limit));
+  res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+  res.setHeader('X-RateLimit-Reset', String(rate.resetEpochSec));
+
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec));
+    logSecurityEvent({
+      eventType: 'RATE_LIMIT_EXCEEDED',
+      endpoint: req.path,
+      status: 429,
+      correlationId: req.correlationId,
+      uid: caller.uid,
+      meta: {
+        bucket,
+        retryAfterSec: rate.retryAfterSec,
+      },
+    });
+    res.status(429).json({
+      error: `Batas permintaan AI sementara tercapai. Silakan coba lagi dalam ${rate.retryAfterSec} detik.`,
+      retryAfterSec: rate.retryAfterSec,
+    });
+    return null;
   }
-  throw lastError;
+
+  return caller;
 }
 
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
-  app.use(express.json({ limit: '14mb' }));
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Validate Gemini runtime config at startup without leaking secrets
+  const startupGeminiCfg = getGeminiRuntimeConfig();
+  if (!startupGeminiCfg.apiKeyConfigured) {
+    logSecurityEvent({
+      eventType: 'CONFIG_WARNING',
+      endpoint: 'startup',
+      status: 200,
+      reason: 'gemini_api_key_not_configured',
+    });
+  }
+
+  // Baseline security headers (keep iframe-compatible for AI Studio preview)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=()');
+    next();
+  });
+
+  app.use(attachCorrelationId);
 
   const defaultAllowedOrigins = new Set<string>([
     'https://localhost',
@@ -108,7 +250,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Correlation-Id');
     }
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -117,335 +259,514 @@ async function startServer() {
     next();
   });
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, aiConfigured: Boolean(getGeminiClient()) });
+  app.get('/api/health', (req, res) => {
+    const geminiCfg = getGeminiRuntimeConfig();
+    const authVerifierReady = isAdminAuthReady();
+    const rateLimiterMode = getActiveRateLimiterMode();
+    logSecurityEvent({
+      eventType: 'HEALTH_CHECK',
+      endpoint: req.path,
+      status: 200,
+      correlationId: req.correlationId,
+    });
+    res.json({
+      ok: true,
+      status: 'ok',
+      service: 'finance-hub-api',
+      timestamp: new Date().toISOString(),
+      aiConfigured: geminiCfg.apiKeyConfigured,
+      dependencies: {
+        geminiConfigured: geminiCfg.apiKeyConfigured,
+        authVerifierReady,
+        rateLimiterMode,
+      },
+    });
   });
 
-  const parsedTransactionSchema = {
-    type: Type.OBJECT,
-    properties: {
-      type: {
-        type: Type.STRING,
-        description:
-          'Salah satu dari: EXPENSE, INCOME, TRANSFER, REFUND, DEBT_PAYMENT, RECEIVABLE_PAYMENT',
-      },
-      amount: {
-        type: Type.NUMBER,
-        description: 'Total nominal transaksi dalam angka bulat IDR (> 0)',
-      },
-      description: {
-        type: Type.STRING,
-        description: 'Deskripsi singkat transaksi atau nama toko/merchant maksimal 180 karakter',
-      },
-      accountName: {
-        type: Type.STRING,
-        description: 'Nama akun sumber yang paling cocok dari daftar akun, atau string kosong',
-      },
-      toAccountName: {
-        type: Type.STRING,
-        description: 'Jika TRANSFER, nama akun tujuan yang paling cocok dari daftar akun, atau string kosong',
-      },
-      categoryName: {
-        type: Type.STRING,
-        description: 'Nama kategori yang paling cocok dari daftar kategori, atau string kosong',
-      },
-      paymentMethod: {
-        type: Type.STRING,
-        description:
-          'Salah satu dari: Transfer Bank, Transfer Internal, QRIS, Kartu Debit, Tunai, E-Wallet, atau string kosong',
-      },
-      transactionDate: {
-        type: Type.STRING,
-        description: 'Tanggal transaksi format YYYY-MM-DD',
-      },
-    },
-    required: ['type', 'amount', 'description', 'transactionDate'],
-  };
-
-  async function extractTransactionFromText(
-    ai: GoogleGenAI,
-    params: {
-      text: string;
-      accountNames?: unknown;
-      categoryNames?: unknown;
-      todayISO?: unknown;
-    }
-  ) {
-    const safeToday =
-      typeof params.todayISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.todayISO)
-        ? params.todayISO
-        : new Date().toISOString().slice(0, 10);
-
-    const prompt = [
-      `Tanggal hari ini (ISO): ${safeToday}`,
-      `Daftar akun tersedia: ${Array.isArray(params.accountNames) ? params.accountNames.join(', ') : '-'}`,
-      `Daftar kategori tersedia: ${Array.isArray(params.categoryNames) ? params.categoryNames.join(', ') : '-'}`,
-      `Kalimat pengguna: "${params.text.trim()}"`,
-    ].join('\n');
-
-    const response = await withGeminiRetry(() =>
-      ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'Ekstrak detail transaksi keuangan Indonesia dari kalimat pengguna. Kembalikan JSON terstruktur. Jika ada beberapa item pengeluaran dalam satu kalimat, jumlahkan totalnya ke field amount dan gabungkan ringkasannya di description. Jika nominal memakai kata "rb/ribu/k" kalikan 1000, "jt/juta" kalikan 1000000. Jika tidak disebut tanggal, gunakan tanggal hari ini.',
-          responseMimeType: 'application/json',
-          responseSchema: parsedTransactionSchema,
-        },
-      })
-    );
-
-    return JSON.parse((response.text ?? '{}').trim());
-  }
-
-  app.post('/api/ai/insight', async (req, res) => {
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Layanan AI belum dikonfigurasi. Pastikan GEMINI_API_KEY tersedia pada server.',
-      });
-      return;
-    }
-
-    const { question, summary } = req.body ?? {};
-    if (typeof question !== 'string' || !question.trim() || question.length > 1000) {
-      res.status(400).json({ error: 'Pertanyaan analisis tidak valid.' });
-      return;
-    }
-    if (!summary || typeof summary !== 'object') {
-      res.status(400).json({ error: 'Ringkasan data ruang kerja tidak tersedia.' });
-      return;
-    }
-
-    try {
-      const prompt = [
-        'Berikut ringkasan data keuangan ruang kerja pengguna saat ini (mata uang IDR):',
-        JSON.stringify(summary),
-        '',
-        `Pertanyaan pengguna: ${question.trim()}`,
-      ].join('\n');
-
-      const response = await withGeminiRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: prompt,
-          config: {
-            systemInstruction:
-              'Anda adalah FINANCE AI, asisten analis keuangan profesional untuk platform FINANCE HUB di Indonesia. Jawab dalam bahasa Indonesia yang ringkas, jelas, akurat berdasarkan angka yang diberikan, tanpa mengarang angka di luar data. Gunakan format Rupiah (Rp) saat menyebut nominal. Jangan pernah mengeksekusi transaksi otomatis; hanya berikan analisis dan saran.',
-          },
-        })
-      );
-
-      res.json({
-        answer: response.text ?? 'Tidak ada respons dari asisten AI.',
-      });
-    } catch (error) {
-      res.status(502).json({
-        error: formatGeminiErrorMessage(error, 'Gagal menghubungi layanan Gemini AI.'),
-      });
-    }
-  });
-
-  app.post('/api/ai/parse-transaction', async (req, res) => {
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Layanan AI belum dikonfigurasi pada server.',
-      });
-      return;
-    }
-
-    const { text, accountNames, categoryNames, todayISO } = req.body ?? {};
-    if (typeof text !== 'string' || !text.trim() || text.length > 800) {
-      res.status(400).json({ error: 'Teks transaksi tidak valid.' });
-      return;
-    }
-
-    try {
-      const parsed = await extractTransactionFromText(ai, {
-        text,
-        accountNames,
-        categoryNames,
-        todayISO,
-      });
-      res.json({ parsed });
-    } catch (error) {
-      res.status(502).json({
-        error: formatGeminiErrorMessage(error, 'Gagal mengenali kalimat transaksi.'),
-      });
-    }
-  });
-
-  app.post('/api/ai/voice-transaction', async (req, res) => {
-    const ai = getGeminiClient();
-    const aiBeta = getGeminiClient('v1beta');
-    if (!ai || !aiBeta) {
-      res.status(503).json({
-        error: 'Layanan AI belum dikonfigurasi pada server.',
-      });
-      return;
-    }
-
-    const { audioBase64, mimeType, accountNames, categoryNames, todayISO } = req.body ?? {};
-    if (
-      typeof audioBase64 !== 'string' ||
-      !audioBase64.trim() ||
-      audioBase64.length > 10_000_000
-    ) {
-      res.status(400).json({ error: 'Data rekaman suara tidak valid atau terlalu besar.' });
-      return;
-    }
-
-    const rawMime = typeof mimeType === 'string' ? mimeType.split(';')[0].trim().toLowerCase() : '';
-    const safeMimeType =
-      rawMime.startsWith('audio/') || rawMime === 'video/webm'
-        ? rawMime === 'video/webm'
-          ? 'audio/webm'
-          : rawMime
-        : 'audio/webm';
-
-    try {
-      const audioPart = {
-        inlineData: {
-          mimeType: safeMimeType,
-          data: audioBase64.trim(),
-        },
-      };
-
-      let transcript = '';
-
-      // 1) Try dedicated transcription model on v1beta (required by @google/genai 3.x)
-      try {
-        const transcribeResponse = await withGeminiRetry(() =>
-          aiBeta.models.generateContent({
-            model: 'gemini-3.5-transcribe',
-            contents: {
-              parts: [
-                audioPart,
-                {
-                  text: 'Transkripsikan rekaman suara catatan transaksi keuangan berbahasa Indonesia ini secara persis dan jelas. Jika audio hening tanpa kata yang jelas, kembalikan string kosong.',
-                },
-              ],
-            },
-          })
-        );
-        transcript = (transcribeResponse.text ?? '').trim();
-      } catch {
-        // Fallback to multimodal audio understanding on gemini-4-hydrogen
-        transcript = '';
+  // Server-side recurring transaction schedule evaluation (authenticated + workspace member check)
+  app.post(
+    '/api/recurring/evaluate',
+    express.json({ limit: '128kb' }),
+    requireAiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const workspaceId = validateWorkspaceId(body.workspaceId);
+      if (!workspaceId || !Array.isArray(body.schedules) || body.schedules.length > 50) {
+        logSecurityEvent({
+          eventType: 'VALIDATION_FAILED',
+          endpoint: req.path,
+          status: 400,
+          correlationId: req.correlationId,
+          uid: req.authCaller?.uid,
+          reason: 'invalid_recurring_evaluate_payload',
+        });
+        res.status(400).json({ error: 'Payload evaluasi jadwal berulang tidak valid.' });
+        return;
       }
 
-      // 2) Multimodal fallback via gemini-4-hydrogen on v1beta if transcription returned empty or failed
-      if (!transcript) {
-        const fallbackResponse = await withGeminiRetry(() =>
-          aiBeta.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: {
-              parts: [
-                audioPart,
-                {
-                  text: 'Dengarkan rekaman audio ini dan transkripsikan kalimat bahasa Indonesia tentang transaksi keuangannya saja secara persis. Jika audio benar-benar hening atau tidak ada ucapan yang bisa dipahami, balas tepat: TIDAK_TERDETEKSI',
-                },
-              ],
-            },
-          })
-        );
-        const candidate = (fallbackResponse.text ?? '').trim();
-        if (candidate && !candidate.toUpperCase().includes('TIDAK_TERDETEKSI')) {
-          transcript = candidate;
+      const caller = await guardWorkspaceAndRateLimit({
+        req,
+        res,
+        workspaceId,
+        bucket: 'general',
+      });
+      if (!caller) return;
+
+      const todayISO = sanitizeTodayISO(body.todayISO);
+      const duePlans = [];
+      for (const raw of body.schedules) {
+        if (!raw || typeof raw !== 'object') continue;
+        const item = raw as RecurringTransaction;
+        if (
+          typeof item.id !== 'string' ||
+          item.workspaceId !== workspaceId ||
+          item.status !== 'ACTIVE' ||
+          typeof item.nextRunDate !== 'string' ||
+          item.nextRunDate > todayISO
+        ) {
+          continue;
+        }
+        const planResult = buildRecurringExecutionPlan(item, todayISO);
+        if (planResult.ok) {
+          duePlans.push({
+            recurringId: item.id,
+            ...planResult.plan,
+          });
         }
       }
 
-      if (!transcript) {
-        res.status(422).json({
-          error: 'Suara tidak terdengar jelas atau terlalu hening. Coba dekatkan mikrofon dan ucapkan lebih jelas.',
+      logSecurityEvent({
+        eventType: 'AI_REQUEST_OK',
+        endpoint: req.path,
+        status: 200,
+        correlationId: req.correlationId,
+        uid: caller.uid,
+        meta: { dueCount: duePlans.length },
+      });
+      res.json({ todayISO, duePlans });
+    }
+  );
+
+  // Protected AI endpoints with endpoint-specific body size caps
+  app.post(
+    '/api/ai/insight',
+    express.json({ limit: '128kb' }),
+    requireAiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const validation = validateInsightPayload(req.body);
+      if (validation.ok === false) {
+        logSecurityEvent({
+          eventType: 'VALIDATION_FAILED',
+          endpoint: req.path,
+          status: 400,
+          correlationId: req.correlationId,
+          uid: req.authCaller?.uid,
+          reason: 'invalid_insight_payload',
+        });
+        res.status(400).json({ error: validation.error });
+        return;
+      }
+
+      const caller = await guardWorkspaceAndRateLimit({
+        req,
+        res,
+        workspaceId: validation.data.workspaceId,
+        bucket: 'general',
+      });
+      if (!caller) return;
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Layanan AI belum dikonfigurasi pada server.',
         });
         return;
       }
 
-      const parsed = await extractTransactionFromText(ai, {
-        text: transcript,
-        accountNames,
-        categoryNames,
-        todayISO,
-      });
+      const { model } = getGeminiRuntimeConfig();
+      try {
+        const prompt = [
+          'Berikut ringkasan data keuangan ruang kerja pengguna saat ini (mata uang IDR):',
+          JSON.stringify(validation.data.summary),
+          '',
+          `Pertanyaan pengguna: ${validation.data.question}`,
+        ].join('\n');
 
-      res.json({ transcript, parsed });
-    } catch (error) {
-      res.status(502).json({
-        error: formatGeminiErrorMessage(error, 'Gagal memproses rekaman suara transaksi.'),
-      });
+        const response = await withGeminiTimeoutAndRetry(() =>
+          ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction:
+                'Anda adalah FINANCE AI, asisten analis keuangan profesional untuk platform FINANCE HUB di Indonesia. Jawab dalam bahasa Indonesia yang ringkas, jelas, akurat berdasarkan angka yang diberikan, tanpa mengarang angka di luar data. Gunakan format Rupiah (Rp) saat menyebut nominal. Jangan pernah mengeksekusi transaksi otomatis; hanya berikan analisis dan saran.',
+            },
+          })
+        );
+
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_OK',
+          endpoint: req.path,
+          status: 200,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          meta: { model },
+        });
+        res.json({
+          answer: response.text ?? 'Tidak ada respons dari asisten AI.',
+        });
+      } catch (error) {
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_ERROR',
+          endpoint: req.path,
+          status: 502,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          reason: 'gemini_insight_failed',
+        });
+        res.status(502).json({
+          error: formatGeminiErrorMessage(error, 'Gagal menghubungi layanan Gemini AI.'),
+        });
+      }
     }
-  });
+  );
 
-  app.post('/api/ai/scan-receipt', async (req, res) => {
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'Layanan AI belum dikonfigurasi pada server.',
+  app.post(
+    '/api/ai/parse-transaction',
+    express.json({ limit: '64kb' }),
+    requireAiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const validation = validateParseTextPayload(req.body);
+      if (validation.ok === false) {
+        logSecurityEvent({
+          eventType: 'VALIDATION_FAILED',
+          endpoint: req.path,
+          status: 400,
+          correlationId: req.correlationId,
+          uid: req.authCaller?.uid,
+          reason: 'invalid_parse_text_payload',
+        });
+        res.status(400).json({ error: validation.error });
+        return;
+      }
+
+      const caller = await guardWorkspaceAndRateLimit({
+        req,
+        res,
+        workspaceId: validation.data.workspaceId,
+        bucket: 'general',
       });
-      return;
+      if (!caller) return;
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Layanan AI belum dikonfigurasi pada server.',
+        });
+        return;
+      }
+
+      try {
+        const parsed = await extractTransactionFromText(ai, validation.data);
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_OK',
+          endpoint: req.path,
+          status: 200,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          meta: { model: getGeminiRuntimeConfig().model },
+        });
+        res.json({ parsed });
+      } catch (error) {
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_ERROR',
+          endpoint: req.path,
+          status: 502,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          reason: 'gemini_parse_failed',
+        });
+        res.status(502).json({
+          error: formatGeminiErrorMessage(error, 'Gagal mengenali kalimat transaksi.'),
+        });
+      }
     }
+  );
 
-    const { imageBase64, mimeType, accountNames, categoryNames, todayISO } = req.body ?? {};
-    if (
-      typeof imageBase64 !== 'string' ||
-      !imageBase64.trim() ||
-      imageBase64.length > 10_000_000
-    ) {
-      res.status(400).json({ error: 'Gambar struk tidak valid atau terlalu besar.' });
-      return;
-    }
+  app.post(
+    '/api/ai/voice-transaction',
+    express.json({ limit: '11mb' }),
+    requireAiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const validation = validateVoicePayload(req.body);
+      if (validation.ok === false) {
+        logSecurityEvent({
+          eventType: 'VALIDATION_FAILED',
+          endpoint: req.path,
+          status: 400,
+          correlationId: req.correlationId,
+          uid: req.authCaller?.uid,
+          reason: 'invalid_voice_payload',
+        });
+        res.status(400).json({ error: validation.error });
+        return;
+      }
 
-    const safeMimeType =
-      typeof mimeType === 'string' && mimeType.startsWith('image/')
-        ? mimeType.split(';')[0].trim()
-        : 'image/jpeg';
+      const caller = await guardWorkspaceAndRateLimit({
+        req,
+        res,
+        workspaceId: validation.data.workspaceId,
+        bucket: 'expensive',
+      });
+      if (!caller) return;
 
-    const safeToday =
-      typeof todayISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayISO)
-        ? todayISO
-        : new Date().toISOString().slice(0, 10);
+      const ai = getGeminiClient();
+      const aiBeta = getGeminiClient('v1beta');
+      if (!ai || !aiBeta) {
+        res.status(503).json({
+          error: 'Layanan AI belum dikonfigurasi pada server.',
+        });
+        return;
+      }
 
-    try {
-      const imagePart = {
-        inlineData: {
-          mimeType: safeMimeType,
-          data: imageBase64.trim(),
-        },
-      };
+      const { model, transcribeModel } = getGeminiRuntimeConfig();
 
-      const textPart = {
-        text: [
-          `Tanggal hari ini (ISO): ${safeToday}`,
-          `Daftar akun tersedia: ${Array.isArray(accountNames) ? accountNames.join(', ') : '-'}`,
-          `Daftar kategori tersedia: ${Array.isArray(categoryNames) ? categoryNames.join(', ') : '-'}`,
-          'Baca foto struk/nota/invoice ini dan ekstrak: total akhir pembayaran (amount dalam IDR; isi 0 jika gambar bukan struk atau nominal tidak terbaca), nama merchant + ringkasan item utama (description), tanggal transaksi di struk jika terbaca (format YYYY-MM-DD, fallback ke tanggal hari ini), metode pembayaran (paymentMethod), serta kategori dan akun yang paling relevan.',
-        ].join('\n'),
-      };
-
-      const response = await withGeminiRetry(() =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: { parts: [imagePart, textPart] },
-          config: {
-            systemInstruction:
-              'Anda adalah pembaca struk/nota belanja keuangan Indonesia. Fokus pada TOTAL AKHIR yang dibayarkan (bukan subtotal sebelum pajak/diskon jika ada total akhir, dan jangan keliru membaca kembalian atau nomor telepon sebagai nominal). Jika gambar bukan struk/nota atau angka total tidak terlihat jelas, isi amount dengan 0 dan jelaskan singkat di description. Kembalikan JSON sesuai skema.',
-            responseMimeType: 'application/json',
-            responseSchema: parsedTransactionSchema,
+      try {
+        const audioPart = {
+          inlineData: {
+            mimeType: validation.data.mimeType,
+            data: validation.data.audioBase64Clean,
           },
-        })
-      );
+        };
 
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as { amount?: number };
-      const unreadableReceipt = !parsed.amount || Number(parsed.amount) <= 0;
-      res.json({ parsed, unreadableReceipt });
-    } catch (error) {
-      res.status(502).json({
-        error: formatGeminiErrorMessage(error, 'Gagal membaca gambar struk transaksi.'),
-      });
+        let transcript = '';
+
+        try {
+          const transcribeResponse = await withGeminiTimeoutAndRetry(() =>
+            aiBeta.models.generateContent({
+              model: transcribeModel,
+              contents: {
+                parts: [
+                  audioPart,
+                  {
+                    text: 'Transkripsikan rekaman suara catatan transaksi keuangan berbahasa Indonesia ini secara persis dan jelas. Jika audio hening tanpa kata yang jelas, kembalikan string kosong.',
+                  },
+                ],
+              },
+            })
+          );
+          transcript = (transcribeResponse.text ?? '').trim();
+        } catch {
+          transcript = '';
+        }
+
+        if (!transcript) {
+          const fallbackResponse = await withGeminiTimeoutAndRetry(() =>
+            aiBeta.models.generateContent({
+              model,
+              contents: {
+                parts: [
+                  audioPart,
+                  {
+                    text: 'Dengarkan rekaman audio ini dan transkripsikan kalimat bahasa Indonesia tentang transaksi keuangannya saja secara persis. Jika audio benar-benar hening atau tidak ada ucapan yang bisa dipahami, balas tepat: TIDAK_TERDETEKSI',
+                  },
+                ],
+              },
+            })
+          );
+          const candidate = (fallbackResponse.text ?? '').trim();
+          if (candidate && !candidate.toUpperCase().includes('TIDAK_TERDETEKSI')) {
+            transcript = candidate;
+          }
+        }
+
+        if (!transcript) {
+          res.status(422).json({
+            error:
+              'Suara tidak terdengar jelas atau terlalu hening. Coba dekatkan mikrofon dan ucapkan lebih jelas.',
+          });
+          return;
+        }
+
+        const parsed = await extractTransactionFromText(ai, {
+          text: transcript.slice(0, 800),
+          accountNames: validation.data.accountNames,
+          categoryNames: validation.data.categoryNames,
+          todayISO: validation.data.todayISO,
+        });
+
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_OK',
+          endpoint: req.path,
+          status: 200,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          meta: {
+            model,
+            detectedMime: validation.data.mimeType,
+            audioBytes: validation.data.audioBytes.length,
+          },
+        });
+        res.json({ transcript, parsed });
+      } catch (error) {
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_ERROR',
+          endpoint: req.path,
+          status: 502,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          reason: 'gemini_voice_failed',
+        });
+        res.status(502).json({
+          error: formatGeminiErrorMessage(error, 'Gagal memproses rekaman suara transaksi.'),
+        });
+      }
     }
+  );
+
+  app.post(
+    '/api/ai/scan-receipt',
+    express.json({ limit: '9mb' }),
+    requireAiAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const validation = validateReceiptPayload(req.body);
+      if (validation.ok === false) {
+        logSecurityEvent({
+          eventType: 'VALIDATION_FAILED',
+          endpoint: req.path,
+          status: 400,
+          correlationId: req.correlationId,
+          uid: req.authCaller?.uid,
+          reason: 'invalid_receipt_payload',
+        });
+        res.status(400).json({ error: validation.error });
+        return;
+      }
+
+      const caller = await guardWorkspaceAndRateLimit({
+        req,
+        res,
+        workspaceId: validation.data.workspaceId,
+        bucket: 'expensive',
+      });
+      if (!caller) return;
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Layanan AI belum dikonfigurasi pada server.',
+        });
+        return;
+      }
+
+      const { model } = getGeminiRuntimeConfig();
+
+      try {
+        const imagePart = {
+          inlineData: {
+            mimeType: validation.data.mimeType,
+            data: validation.data.imageBase64Clean,
+          },
+        };
+
+        const textPart = {
+          text: [
+            `Tanggal hari ini (ISO): ${validation.data.todayISO}`,
+            `Daftar akun tersedia: ${
+              validation.data.accountNames.length > 0
+                ? validation.data.accountNames.join(', ')
+                : '-'
+            }`,
+            `Daftar kategori tersedia: ${
+              validation.data.categoryNames.length > 0
+                ? validation.data.categoryNames.join(', ')
+                : '-'
+            }`,
+            'Baca foto struk/nota/invoice ini dan ekstrak: total akhir pembayaran (amount dalam IDR; isi 0 jika gambar bukan struk atau nominal tidak terbaca), nama merchant + ringkasan item utama (description), tanggal transaksi di struk jika terbaca (format YYYY-MM-DD, fallback ke tanggal hari ini), metode pembayaran (paymentMethod), serta kategori dan akun yang paling relevan.',
+          ].join('\n'),
+        };
+
+        const response = await withGeminiTimeoutAndRetry(() =>
+          ai.models.generateContent({
+            model,
+            contents: { parts: [imagePart, textPart] },
+            config: {
+              systemInstruction:
+                'Anda adalah pembaca struk/nota belanja keuangan Indonesia. Fokus pada TOTAL AKHIR yang dibayarkan (bukan subtotal sebelum pajak/diskon jika ada total akhir, dan jangan keliru membaca kembalian atau nomor telepon sebagai nominal). Jika gambar bukan struk/nota atau angka total tidak terlihat jelas, isi amount dengan 0 dan jelaskan singkat di description. Kembalikan JSON sesuai skema.',
+              responseMimeType: 'application/json',
+              responseSchema: parsedTransactionSchema,
+            },
+          })
+        );
+
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as { amount?: number };
+        const unreadableReceipt = !parsed.amount || Number(parsed.amount) <= 0;
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_OK',
+          endpoint: req.path,
+          status: 200,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          meta: {
+            model,
+            detectedMime: validation.data.mimeType,
+            imageBytes: validation.data.imageBytes.length,
+          },
+        });
+        res.json({ parsed, unreadableReceipt });
+      } catch (error) {
+        logSecurityEvent({
+          eventType: 'AI_REQUEST_ERROR',
+          endpoint: req.path,
+          status: 502,
+          correlationId: req.correlationId,
+          uid: caller.uid,
+          reason: 'gemini_receipt_failed',
+        });
+        res.status(502).json({
+          error: formatGeminiErrorMessage(error, 'Gagal membaca gambar struk transaksi.'),
+        });
+      }
+    }
+  );
+
+  // Safe JSON/body error handler (never leaks stack traces)
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (!err) {
+      next();
+      return;
+    }
+    const status = (err as { status?: number; type?: string })?.status;
+    const errType = (err as { type?: string })?.type;
+    if (errType === 'entity.too.large' || status === 413) {
+      logSecurityEvent({
+        eventType: 'VALIDATION_FAILED',
+        endpoint: req.path,
+        status: 413,
+        correlationId: req.correlationId,
+        reason: 'payload_too_large',
+      });
+      res.status(413).json({ error: 'Ukuran data yang dikirim melebihi batas maksimal server.' });
+      return;
+    }
+    if (err instanceof SyntaxError || status === 400) {
+      logSecurityEvent({
+        eventType: 'VALIDATION_FAILED',
+        endpoint: req.path,
+        status: 400,
+        correlationId: req.correlationId,
+        reason: 'malformed_json',
+      });
+      res.status(400).json({ error: 'Format JSON permintaan tidak valid.' });
+      return;
+    }
+    logSecurityEvent({
+      eventType: 'AI_REQUEST_ERROR',
+      endpoint: req.path,
+      status: 500,
+      correlationId: req.correlationId,
+      reason: 'unhandled_api_error',
+    });
+    res.status(500).json({ error: 'Terjadi gangguan internal sementara pada server.' });
   });
 
   if (process.env.NODE_ENV !== 'production') {

@@ -7,8 +7,8 @@ import {
   Download,
   ListFilter,
   Loader2,
-  Pencil,
   Plus,
+  Repeat,
   RotateCcw,
   Search,
   Trash2,
@@ -34,20 +34,25 @@ import {
   getApprovalStatusLabel,
   getTransactionTypeLabel,
 } from '../../utils/formatters';
+import { countRecurringDue } from '../../utils/recurringUtils';
 import { useToast } from '../ToastProvider';
 import {
   Button,
-  Chip,
   ConfirmDialog,
   EmptyState,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
-  ModalShell,
   PageHeader,
+  SegmentedControl,
   StatTile,
   SurfaceCard,
 } from '../ui/DesignSystem';
+import { TransactionsListSkeleton } from '../ui/LoadingStates';
+import { ClearAllTransactionsModal } from './ClearAllTransactionsModal';
 import { QuickTransactionModal } from './QuickTransactionModal';
+import { RecurringTransactionsPanel } from './RecurringTransactionsPanel';
+import { TransactionDetailModal } from './TransactionDetailModal';
+import { VirtualizedTransactionList } from './VirtualizedTransactionList';
 
 interface TransactionsViewProps {
   onOpenQuickAdd: () => void;
@@ -67,6 +72,7 @@ export function TransactionsView({
     transactions,
     accounts,
     categories,
+    recurringTransactions,
     activeWorkspace,
     activeWorkspaceId,
     canManageFinance,
@@ -82,6 +88,12 @@ export function TransactionsView({
     clearAllTransactions,
   } = useWorkspace();
   const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<'LEDGER' | 'RECURRING'>('LEDGER');
+  const dueRecurringCount = useMemo(
+    () => countRecurringDue(recurringTransactions),
+    [recurringTransactions]
+  );
 
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<TransactionType | 'ALL'>('ALL');
@@ -272,17 +284,20 @@ export function TransactionsView({
     return map;
   }, [categories]);
 
-  const formatTxCategoryLabel = (tx: Transaction): string => {
-    if (!tx.categoryName && !tx.categoryId) return '';
-    const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
-    const emoji = cat
-      ? resolveCategoryEmoji(cat)
-      : tx.categoryName
-      ? resolveCategoryEmoji({ name: tx.categoryName })
-      : '';
-    const label = tx.categoryName || cat?.name || '';
-    return label ? `${emoji ? `${emoji} ` : ''}${label}` : '';
-  };
+  const formatTxCategoryLabel = useCallback(
+    (tx: Transaction): string => {
+      if (!tx.categoryName && !tx.categoryId) return '';
+      const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
+      const emoji = cat
+        ? resolveCategoryEmoji(cat)
+        : tx.categoryName
+        ? resolveCategoryEmoji({ name: tx.categoryName })
+        : '';
+      const label = tx.categoryName || cat?.name || '';
+      return label ? `${emoji ? `${emoji} ` : ''}${label}` : '';
+    },
+    [categoryMap]
+  );
 
   const hasActiveFilters =
     searchTerm.trim() !== '' ||
@@ -333,17 +348,23 @@ export function TransactionsView({
 
   const filteredSummary = useMemo(() => computePeriodSummary(filtered), [filtered]);
 
-  const canEditTx = (tx: Transaction) => {
-    if (tx.approvalStatus === 'REJECTED' || tx.type === 'ADJUSTMENT') return false;
-    if (tx.approvalStatus === 'APPROVED') return canManageFinance;
-    return tx.createdBy === firebaseUser?.uid || canManageFinance;
-  };
+  const canEditTx = useCallback(
+    (tx: Transaction) => {
+      if (tx.approvalStatus === 'REJECTED' || tx.type === 'ADJUSTMENT') return false;
+      if (tx.approvalStatus === 'APPROVED') return canManageFinance;
+      return tx.createdBy === firebaseUser?.uid || canManageFinance;
+    },
+    [canManageFinance, firebaseUser?.uid]
+  );
 
-  const canDeleteTx = (tx: Transaction) => {
-    if (tx.approvalStatus === 'REJECTED') return false;
-    if (tx.approvalStatus === 'APPROVED') return canManageFinance;
-    return tx.createdBy === firebaseUser?.uid || isWorkspaceAdmin;
-  };
+  const canDeleteTx = useCallback(
+    (tx: Transaction) => {
+      if (tx.approvalStatus === 'REJECTED') return false;
+      if (tx.approvalStatus === 'APPROVED') return canManageFinance;
+      return tx.createdBy === firebaseUser?.uid || isWorkspaceAdmin;
+    },
+    [canManageFinance, isWorkspaceAdmin, firebaseUser?.uid]
+  );
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -467,7 +488,7 @@ export function TransactionsView({
     }
   };
 
-  const getAmountDisplayMeta = (tx: Transaction) => {
+  const getAmountDisplayMeta = useCallback((tx: Transaction) => {
     const isPos =
       tx.type === 'INCOME' ||
       tx.type === 'RECEIVABLE_PAYMENT' ||
@@ -475,7 +496,7 @@ export function TransactionsView({
       (tx.type === 'ADJUSTMENT' && tx.adjustmentDirection !== 'DECREASE');
     const isTrf = tx.type === 'TRANSFER';
     return { isPos, isTrf };
-  };
+  }, []);
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -524,6 +545,38 @@ export function TransactionsView({
         }
       />
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          ariaLabel="Mode tampilan transaksi"
+          options={[
+            { value: 'LEDGER', label: 'Buku Mutasi' },
+            {
+              value: 'RECURRING',
+              label:
+                dueRecurringCount > 0
+                  ? `Transaksi Berulang (${dueRecurringCount} Jatuh Tempo)`
+                  : 'Transaksi Berulang',
+            },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
+        {activeTab === 'LEDGER' && dueRecurringCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('RECURRING')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fh-amber)] hover:underline cursor-pointer"
+          >
+            <Repeat className="h-3.5 w-3.5" />
+            {dueRecurringCount} jadwal rutin siap dicatat
+          </button>
+        )}
+      </div>
+
+      {activeTab === 'RECURRING' ? (
+        <RecurringTransactionsPanel />
+      ) : (
+        <>
       {/* Filtered Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatTile
@@ -677,10 +730,7 @@ export function TransactionsView({
       {/* Transactions List */}
       <SurfaceCard padding="none" className="overflow-hidden">
         {rangeLoadingInitial && filtered.length === 0 ? (
-          <div className="p-8 flex items-center justify-center gap-2.5 text-xs text-[var(--fh-text-muted)]">
-            <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
-            <span>Memuat transaksi pada rentang tanggal terpilih...</span>
-          </div>
+          <TransactionsListSkeleton rows={6} />
         ) : filtered.length === 0 ? (
           <div className="p-5">
             <EmptyState
@@ -721,200 +771,17 @@ export function TransactionsView({
           </div>
         ) : (
           <>
-            {/* Mobile Card List (Zero Horizontal Overflow on Android) */}
-            <div className="md:hidden divide-y divide-[var(--fh-border)]">
-              {filtered.map((tx) => {
-                const { isPos, isTrf } = getAmountDisplayMeta(tx);
-                const editable = canEditTx(tx);
-                const deletable = canDeleteTx(tx);
-                const fromAcc = accountNameMap.get(tx.accountId) ?? tx.accountId;
-                const toAcc = tx.toAccountId
-                  ? accountNameMap.get(tx.toAccountId) ?? tx.toAccountId
-                  : null;
-
-                return (
-                  <div key={tx.id} className="p-4 space-y-2.5 hover:bg-[var(--fh-surface-3)]/35 transition-colors">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTx(tx)}
-                      className="w-full text-left flex items-start justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-[var(--fh-text)] break-words">
-                          {tx.description}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[var(--fh-text-muted)] truncate">
-                          {formatDateID(tx.transactionDate)} ·{' '}
-                          {toAcc ? `${fromAcc} → ${toAcc}` : fromAcc}
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--fh-text-muted)]">
-                          <span>{formatTxCategoryLabel(tx) || getTransactionTypeLabel(tx.type)}</span>
-                          <Chip
-                            size="sm"
-                            tone={
-                              tx.approvalStatus === 'APPROVED'
-                                ? 'mint'
-                                : tx.approvalStatus === 'PENDING'
-                                ? 'amber'
-                                : 'coral'
-                            }
-                          >
-                            {getApprovalStatusLabel(tx.approvalStatus)}
-                          </Chip>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-sm font-mono tabular-nums-strict font-bold whitespace-nowrap shrink-0 ${
-                          isTrf
-                            ? 'text-[var(--fh-text-secondary)]'
-                            : isPos
-                            ? 'text-[var(--fh-mint)]'
-                            : 'text-[var(--fh-coral)]'
-                        }`}
-                      >
-                        {isTrf ? '' : isPos ? '+' : '-'}
-                        {formatIDR(tx.amount)}
-                      </span>
-                    </button>
-
-                    {(editable || deletable) && (
-                      <div className="flex items-center justify-end gap-2 pt-1">
-                        {editable && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingTx(tx)}
-                            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-[11px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Edit
-                          </button>
-                        )}
-                        {deletable && (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(tx)}
-                            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-[11px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3 text-xs font-semibold text-[var(--fh-coral)] hover:opacity-90 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Hapus
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--fh-border)] text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)] bg-[var(--fh-surface-1)]/75">
-                    <th className="py-3 px-4">Tanggal</th>
-                    <th className="py-3 px-4">Deskripsi</th>
-                    <th className="py-3 px-4">Akun</th>
-                    <th className="py-3 px-4">Kategori</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Nominal</th>
-                    <th className="py-3 px-4 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--fh-border)] text-sm">
-                  {filtered.map((tx) => {
-                    const { isPos, isTrf } = getAmountDisplayMeta(tx);
-                    const editable = canEditTx(tx);
-                    const deletable = canDeleteTx(tx);
-                    return (
-                      <tr
-                        key={tx.id}
-                        onClick={() => setSelectedTx(tx)}
-                        className="hover:bg-[var(--fh-surface-3)]/45 transition-colors cursor-pointer"
-                      >
-                        <td className="py-3.5 px-4 text-xs text-[var(--fh-text-muted)] whitespace-nowrap font-mono tabular-nums-strict">
-                          {formatDateID(tx.transactionDate)}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <p className="font-semibold text-[var(--fh-text)]">
-                            {tx.description}
-                          </p>
-                          <p className="text-xs text-[var(--fh-text-muted)]">
-                            {getTransactionTypeLabel(tx.type)} · {tx.createdByName}
-                            {tx.referenceNumber ? ` · Ref: ${tx.referenceNumber}` : ''}
-                          </p>
-                        </td>
-                        <td className="py-3.5 px-4 text-xs text-[var(--fh-text-secondary)] whitespace-nowrap">
-                          {accountNameMap.get(tx.accountId) ?? tx.accountId}
-                          {tx.toAccountId &&
-                            ` → ${accountNameMap.get(tx.toAccountId) ?? tx.toAccountId}`}
-                        </td>
-                        <td className="py-3.5 px-4 text-xs text-[var(--fh-text-muted)] whitespace-nowrap">
-                          {formatTxCategoryLabel(tx) || '-'}
-                        </td>
-                        <td className="py-3.5 px-4 text-xs whitespace-nowrap">
-                          <Chip
-                            size="sm"
-                            tone={
-                              tx.approvalStatus === 'APPROVED'
-                                ? 'mint'
-                                : tx.approvalStatus === 'PENDING'
-                                ? 'amber'
-                                : 'coral'
-                            }
-                          >
-                            {getApprovalStatusLabel(tx.approvalStatus)}
-                          </Chip>
-                        </td>
-                        <td
-                          className={`py-3.5 px-4 text-right font-mono tabular-nums-strict font-semibold whitespace-nowrap ${
-                            isTrf
-                              ? 'text-[var(--fh-text-secondary)]'
-                              : isPos
-                              ? 'text-[var(--fh-mint)]'
-                              : 'text-[var(--fh-coral)]'
-                          }`}
-                        >
-                          {isTrf ? '' : isPos ? '+' : '-'}
-                          {formatIDR(tx.amount)}
-                        </td>
-                        <td
-                          className="py-3.5 px-4 text-right whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="inline-flex items-center justify-end gap-1">
-                            {editable && (
-                              <button
-                                type="button"
-                                onClick={() => setEditingTx(tx)}
-                                aria-label={`Edit ${tx.description}`}
-                                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {deletable && (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(tx)}
-                                aria-label={`Hapus ${tx.description}`}
-                                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {!editable && !deletable && (
-                              <span className="text-[11px] text-[var(--fh-text-muted)] px-1">
-                                Terkunci
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <VirtualizedTransactionList
+              items={filtered}
+              accountNameMap={accountNameMap}
+              formatTxCategoryLabel={formatTxCategoryLabel}
+              getAmountDisplayMeta={getAmountDisplayMeta}
+              canEditTx={canEditTx}
+              canDeleteTx={canDeleteTx}
+              onSelectTx={setSelectedTx}
+              onEditTx={setEditingTx}
+              onDeleteTx={setDeleteTarget}
+            />
 
             {/* Pagination / Infinite Scroll Sentinel Footer */}
             <div
@@ -978,183 +845,21 @@ export function TransactionsView({
           </>
         )}
       </SurfaceCard>
+        </>
+      )}
 
       {/* Transaction Detail Modal */}
-      <ModalShell
-        open={Boolean(selectedTx)}
+      <TransactionDetailModal
+        transaction={selectedTx}
+        accountNameMap={accountNameMap}
+        formatTxCategoryLabel={formatTxCategoryLabel}
+        getAmountDisplayMeta={getAmountDisplayMeta}
+        canEditTx={canEditTx}
+        canDeleteTx={canDeleteTx}
         onClose={() => setSelectedTx(null)}
-        title="Detail Transaksi"
-        subtitle={
-          selectedTx
-            ? `${getTransactionTypeLabel(selectedTx.type)} · ${formatDateID(
-                selectedTx.transactionDate
-              )}`
-            : undefined
-        }
-        maxWidth="md"
-      >
-        {selectedTx && (
-          <div className="space-y-4">
-            <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/85 p-4 text-center">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
-                Nominal
-              </p>
-              <p
-                className={`mt-1 font-display text-2xl font-bold font-mono tabular-nums-strict ${
-                  selectedTx.type === 'TRANSFER'
-                    ? 'text-[var(--fh-text)]'
-                    : getAmountDisplayMeta(selectedTx).isPos
-                    ? 'text-[var(--fh-mint)]'
-                    : 'text-[var(--fh-coral)]'
-                }`}
-              >
-                {selectedTx.type === 'TRANSFER'
-                  ? ''
-                  : getAmountDisplayMeta(selectedTx).isPos
-                  ? '+'
-                  : '-'}
-                {formatIDR(selectedTx.amount)}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-[var(--fh-text-secondary)] break-words">
-                {selectedTx.description}
-              </p>
-            </div>
-
-            <div className="divide-y divide-[var(--fh-border)] text-xs">
-              <div className="py-2.5 flex items-center justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">Status</span>
-                <Chip
-                  size="sm"
-                  tone={
-                    selectedTx.approvalStatus === 'APPROVED'
-                      ? 'mint'
-                      : selectedTx.approvalStatus === 'PENDING'
-                      ? 'amber'
-                      : 'coral'
-                  }
-                >
-                  {getApprovalStatusLabel(selectedTx.approvalStatus)}
-                </Chip>
-              </div>
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">
-                  {selectedTx.toAccountId ? 'Alur Akun' : 'Akun'}
-                </span>
-                <span className="font-semibold text-[var(--fh-text)] text-right">
-                  {accountNameMap.get(selectedTx.accountId) ?? selectedTx.accountId}
-                  {selectedTx.toAccountId &&
-                    ` → ${accountNameMap.get(selectedTx.toAccountId) ?? selectedTx.toAccountId}`}
-                </span>
-              </div>
-              {selectedTx.type === 'ADJUSTMENT' &&
-                selectedTx.beforeBalance !== undefined &&
-                selectedTx.afterBalance !== undefined && (
-                  <>
-                    <div className="py-2.5 flex justify-between gap-4">
-                      <span className="text-[var(--fh-text-muted)]">
-                        Saldo Sebelum Rekonsiliasi
-                      </span>
-                      <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
-                        {formatIDR(selectedTx.beforeBalance)}
-                      </span>
-                    </div>
-                    <div className="py-2.5 flex justify-between gap-4">
-                      <span className="text-[var(--fh-text-muted)]">
-                        Saldo Sesudah Rekonsiliasi
-                      </span>
-                      <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)]">
-                        {formatIDR(selectedTx.afterBalance)}
-                      </span>
-                    </div>
-                  </>
-                )}
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">Tanggal Transaksi</span>
-                <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
-                  {formatDateID(selectedTx.transactionDate)}
-                </span>
-              </div>
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">Waktu Pencatatan</span>
-                <span className="font-mono tabular-nums-strict font-medium text-[var(--fh-text-secondary)] text-right">
-                  {formatTimestampID(selectedTx.createdAt)}
-                </span>
-              </div>
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">Kategori</span>
-                <span className="font-semibold text-[var(--fh-text)]">
-                  {formatTxCategoryLabel(selectedTx) || '-'}
-                </span>
-              </div>
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">Metode Pembayaran</span>
-                <span className="font-semibold text-[var(--fh-text)]">
-                  {selectedTx.paymentMethod || '-'}
-                </span>
-              </div>
-              {selectedTx.referenceNumber && (
-                <div className="py-2.5 flex justify-between gap-4">
-                  <span className="text-[var(--fh-text-muted)]">Nomor Referensi</span>
-                  <span className="font-mono font-semibold text-[var(--fh-text)]">
-                    {selectedTx.referenceNumber}
-                  </span>
-                </div>
-              )}
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-[var(--fh-text-muted)]">Dicatat Oleh</span>
-                <span className="font-semibold text-[var(--fh-text)]">
-                  {selectedTx.createdByName}
-                </span>
-              </div>
-              {selectedTx.rejectionReason && (
-                <div className="py-2.5 flex justify-between gap-4">
-                  <span className="text-[var(--fh-text-muted)]">Alasan Ditolak</span>
-                  <span className="font-semibold text-[var(--fh-coral)] text-right">
-                    {selectedTx.rejectionReason}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="pt-2 flex flex-wrap justify-end gap-2">
-              {canEditTx(selectedTx) && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    const target = selectedTx;
-                    setSelectedTx(null);
-                    setEditingTx(target);
-                  }}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit Transaksi
-                </Button>
-              )}
-              {canDeleteTx(selectedTx) && (
-                <Button
-                  type="button"
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setDeleteTarget(selectedTx)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Hapus
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setSelectedTx(null)}
-              >
-                Tutup
-              </Button>
-            </div>
-          </div>
-        )}
-      </ModalShell>
+        onEdit={setEditingTx}
+        onDelete={setDeleteTarget}
+      />
 
       {/* Edit Modal */}
       <QuickTransactionModal
@@ -1196,202 +901,22 @@ export function TransactionsView({
       />
 
       {/* Clear All Transaction History Confirmation Modal */}
-      <ModalShell
+      <ClearAllTransactionsModal
         open={clearAllOpen}
-        onClose={() => {
-          if (!clearingAll) setClearAllOpen(false);
-        }}
-        title="Hapus Riwayat Transaksi Keseluruhan"
-        subtitle={`Ruang kerja: ${activeWorkspace?.name || 'Keuangan Aktif'}`}
-        maxWidth="md"
-      >
-        <div className="space-y-4">
-          <div className="rounded-[16px] border border-rose-500/25 bg-[var(--fh-coral-soft)] p-3.5 flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-[var(--fh-coral)] shrink-0 mt-0.5" />
-            <div className="text-xs leading-relaxed text-[var(--fh-text)] space-y-1">
-              <p className="font-semibold text-[var(--fh-coral)]">
-                Tindakan ini permanen dan tidak dapat dibatalkan.
-              </p>
-              <p className="text-[var(--fh-text-secondary)]">
-                Seluruh catatan mutasi pemasukan, pengeluaran, refund, transfer, dan penyesuaian di
-                ruang kerja ini akan dihapus dari buku transaksi.
-              </p>
-            </div>
-          </div>
-
-          {clearAllLoadingInfo ? (
-            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/75 p-4 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-muted)]">
-              <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
-              <span>Menghitung seluruh riwayat transaksi ruang kerja...</span>
-            </div>
-          ) : clearAllInfo ? (
-            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-              <div>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">Total Mutasi</p>
-                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-text)]">
-                  {clearAllInfo.totalCount}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">Disetujui</p>
-                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-mint)]">
-                  {clearAllInfo.approvedCount}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">Menunggu</p>
-                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-amber)]">
-                  {clearAllInfo.pendingCount}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">Ditolak</p>
-                <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-coral)]">
-                  {clearAllInfo.rejectedCount}
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          {clearAllError && (
-            <div className="rounded-[14px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 py-2.5 text-xs text-[var(--fh-coral)]">
-              {clearAllError}
-            </div>
-          )}
-
-          {clearAllInfo && clearAllInfo.totalCount > 0 && (
-            <>
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[var(--fh-text)]">
-                  Pengaturan Saldo Akun Setelah Dihapus
-                </p>
-                <div className="space-y-2">
-                  <label
-                    className={`flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
-                      revertBalancesOnClear
-                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
-                        : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 hover:bg-[var(--fh-surface-3)]/40'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="clearAllBalanceMode"
-                      checked={revertBalancesOnClear}
-                      onChange={() => setRevertBalancesOnClear(true)}
-                      disabled={clearingAll}
-                      className="mt-0.5 accent-[var(--fh-accent)]"
-                    />
-                    <div className="text-xs space-y-0.5">
-                      <p className="font-semibold text-[var(--fh-text)]">
-                        Kembalikan Saldo Akun (Disarankan)
-                      </p>
-                      <p className="text-[var(--fh-text-muted)]">
-                        Membatalkan dampak semua transaksi disetujui sehingga saldo akun kembali ke
-                        posisi awal sebelum transaksi dicatat.
-                      </p>
-                    </div>
-                  </label>
-
-                  <label
-                    className={`flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
-                      !revertBalancesOnClear
-                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
-                        : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 hover:bg-[var(--fh-surface-3)]/40'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="clearAllBalanceMode"
-                      checked={!revertBalancesOnClear}
-                      onChange={() => setRevertBalancesOnClear(false)}
-                      disabled={clearingAll}
-                      className="mt-0.5 accent-[var(--fh-accent)]"
-                    />
-                    <div className="text-xs space-y-0.5">
-                      <p className="font-semibold text-[var(--fh-text)]">
-                        Pertahankan Saldo Saat Ini
-                      </p>
-                      <p className="text-[var(--fh-text-muted)]">
-                        Menghapus catatan riwayat transaksi saja tanpa mengubah angka saldo akun
-                        yang tampil saat ini.
-                      </p>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              {filtered.length > 0 && (
-                <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-3.5 py-2.5">
-                  <span className="text-xs text-[var(--fh-text-secondary)]">
-                    Ingin simpan salinan laporan dulu?
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={clearingAll}
-                    onClick={() => void handleExportCSV()}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Unduh CSV
-                  </Button>
-                </div>
-              )}
-
-              <label className="flex items-start gap-2.5 rounded-[14px] border border-[var(--fh-border)] px-3.5 py-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={confirmClearAllChecked}
-                  onChange={(e) => setConfirmClearAllChecked(e.target.checked)}
-                  disabled={clearingAll}
-                  className="mt-0.5 h-4 w-4 rounded accent-[var(--fh-coral)]"
-                />
-                <span className="text-xs font-medium text-[var(--fh-text)]">
-                  Saya paham seluruh {clearAllInfo.totalCount} riwayat transaksi akan dihapus
-                  permanen.
-                </span>
-              </label>
-            </>
-          )}
-
-          <div className="pt-1 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={clearingAll}
-              onClick={() => setClearAllOpen(false)}
-            >
-              Batal
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              disabled={
-                clearingAll ||
-                clearAllLoadingInfo ||
-                !clearAllInfo ||
-                clearAllInfo.totalCount === 0 ||
-                !confirmClearAllChecked
-              }
-              onClick={() => void handleConfirmClearAll()}
-            >
-              {clearingAll ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Menghapus...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="h-4 w-4" />
-                  Ya, Hapus Semua Riwayat
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      </ModalShell>
+        workspaceName={activeWorkspace?.name}
+        loadingInfo={clearAllLoadingInfo}
+        clearing={clearingAll}
+        info={clearAllInfo}
+        error={clearAllError}
+        revertBalances={revertBalancesOnClear}
+        onChangeRevertBalances={setRevertBalancesOnClear}
+        confirmChecked={confirmClearAllChecked}
+        onChangeConfirmChecked={setConfirmClearAllChecked}
+        canExportBackup={filtered.length > 0}
+        onExportCsv={() => void handleExportCSV()}
+        onClose={() => setClearAllOpen(false)}
+        onConfirmClearAll={() => void handleConfirmClearAll()}
+      />
     </div>
   );
 }

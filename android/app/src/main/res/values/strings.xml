@@ -4,4 +4,8 @@
     <string name="title_activity_main">FINANCE HUB</string>
     <string name="package_name">id.financehub.app</string>
     <string name="custom_url_scheme">id.financehub.app</string>
+    <string name="fh_firebase_project_id">striking-run-54cnq</string>
+    <string name="fh_firebase_app_id">1:619655352883:web:a9a012a34834f9fcb14946</string>
+    <string name="fh_firebase_api_key">AIzaSyDvnoHmzez5z45IsrhM8P-l0JA9VmMJYao</string>
+    <string name="fh_firebase_storage_bucket">striking-run-54cnq.firebasestorage.app</string>
 </resources>

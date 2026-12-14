@@ -1,0 +1,238 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCheck,
+  ChevronRight,
+  Info,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
+import { subscribeDailyAllowanceSettings } from '../../services/budgetSettingsService';
+import type { AppPage, DailyAllowanceSettings } from '../../types/finance';
+import {
+  generateWorkspaceNotifications,
+  loadNotificationState,
+  saveNotificationState,
+  type NotificationReadState,
+} from '../../utils/notificationEngine';
+import { Button, EmptyState, PageHeader, SurfaceCard } from '../ui/DesignSystem';
+
+interface NotificationsViewProps {
+  onNavigate: (page: AppPage) => void;
+  onNotificationStateChanged?: () => void;
+}
+
+export function NotificationsView({
+  onNavigate,
+  onNotificationStateChanged,
+}: NotificationsViewProps) {
+  const { firebaseUser } = useAuth();
+  const {
+    activeWorkspaceId,
+    activeWorkspace,
+    pendingTransactions,
+    transactions,
+    budgets,
+    goals,
+    recurringTransactions,
+    canApprove,
+  } = useWorkspace();
+
+  const uid = firebaseUser?.uid ?? '';
+  const wsId = activeWorkspaceId ?? '';
+
+  const [dailySettings, setDailySettings] = useState<DailyAllowanceSettings | null>(null);
+  const [readState, setReadState] = useState<NotificationReadState>(() =>
+    loadNotificationState(uid, wsId)
+  );
+
+  useEffect(() => {
+    setReadState(loadNotificationState(uid, wsId));
+  }, [uid, wsId]);
+
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeDailyAllowanceSettings(uid, setDailySettings);
+  }, [uid]);
+
+  const notifications = useMemo(
+    () =>
+      generateWorkspaceNotifications({
+        pendingTransactions,
+        transactions,
+        budgets,
+        goals,
+        recurringTransactions,
+        dailyAllowanceSettings: dailySettings,
+        canApprove,
+      }),
+    [
+      pendingTransactions,
+      transactions,
+      budgets,
+      goals,
+      recurringTransactions,
+      dailySettings,
+      canApprove,
+    ]
+  );
+
+  const visibleNotifications = useMemo(
+    () => notifications.filter((n) => !readState.dismissedIds.includes(n.id)),
+    [notifications, readState.dismissedIds]
+  );
+
+  const unreadCount = useMemo(
+    () => visibleNotifications.filter((n) => !readState.readIds.includes(n.id)).length,
+    [visibleNotifications, readState.readIds]
+  );
+
+  const updateState = (next: NotificationReadState) => {
+    setReadState(next);
+    saveNotificationState(uid, wsId, next);
+    onNotificationStateChanged?.();
+  };
+
+  const markAsRead = (id: string) => {
+    if (readState.readIds.includes(id)) return;
+    updateState({
+      ...readState,
+      readIds: [...readState.readIds, id],
+    });
+  };
+
+  const dismissOne = (id: string) => {
+    updateState({
+      readIds: readState.readIds.includes(id) ? readState.readIds : [...readState.readIds, id],
+      dismissedIds: readState.dismissedIds.includes(id)
+        ? readState.dismissedIds
+        : [...readState.dismissedIds, id],
+    });
+  };
+
+  const markAllRead = () => {
+    const allIds = Array.from(new Set([...readState.readIds, ...visibleNotifications.map((n) => n.id)]));
+    updateState({
+      ...readState,
+      readIds: allIds,
+    });
+  };
+
+  const resetDismissed = () => {
+    updateState({
+      readIds: readState.readIds,
+      dismissedIds: [],
+    });
+  };
+
+  return (
+    <div className="space-y-5 sm:space-y-6 max-w-4xl">
+      <PageHeader
+        title="Pusat Notifikasi"
+        subtitle={`Peringatan langsung ruang kerja ${activeWorkspace?.name ?? ''} dari anggaran, jatah harian, persetujuan, dan jadwal berulang`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {unreadCount > 0 && (
+              <Button type="button" variant="secondary" size="sm" onClick={markAllRead}>
+                <CheckCheck className="h-4 w-4" />
+                Tandai Semua Dibaca
+              </Button>
+            )}
+            {readState.dismissedIds.length > 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={resetDismissed}>
+                Tampilkan Tersembunyi
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      {visibleNotifications.length === 0 ? (
+        <SurfaceCard padding="lg">
+          <EmptyState
+            icon={<Bell className="h-6 w-6 text-[var(--fh-mint)]" />}
+            title="Semua Kondisi Keuangan Terpantau Aman"
+            description="Tidak ada tagihan jatuh tempo, anggaran kritis, atau transaksi tertunda saat ini."
+          />
+        </SurfaceCard>
+      ) : (
+        <div className="space-y-3">
+          {visibleNotifications.map((notif) => {
+            const isRead = readState.readIds.includes(notif.id);
+            const SeverityIcon =
+              notif.severity === 'critical'
+                ? ShieldAlert
+                : notif.severity === 'warning'
+                ? AlertTriangle
+                : Info;
+            const iconBoxClass =
+              notif.severity === 'critical'
+                ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                : notif.severity === 'warning'
+                ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
+                : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
+
+            return (
+              <SurfaceCard
+                key={notif.id}
+                padding="md"
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-opacity ${
+                  isRead ? 'opacity-75' : ''
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div
+                    className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${iconBoxClass}`}
+                  >
+                    <SeverityIcon className="h-5 w-5" strokeWidth={1.75} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display text-sm font-bold text-[var(--fh-text)]">
+                        {notif.title}
+                      </h3>
+                      {!isRead && (
+                        <span className="text-[11px] font-semibold text-[var(--fh-accent)]">
+                          · Baru
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[var(--fh-text-muted)] mt-0.5 leading-relaxed">
+                      {notif.message}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 justify-end">
+                  <Button
+                    type="button"
+                    variant={isRead ? 'secondary' : 'primary'}
+                    size="sm"
+                    onClick={() => {
+                      markAsRead(notif.id);
+                      onNavigate(notif.targetPage);
+                    }}
+                  >
+                    {notif.actionLabel}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => dismissOne(notif.id)}
+                    aria-label="Sembunyikan notifikasi"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </SurfaceCard>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

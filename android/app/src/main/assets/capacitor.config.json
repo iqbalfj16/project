@@ -6,10 +6,27 @@
 		"androidScheme": "https"
 	},
 	"plugins": {
+		"FirebaseAuthentication": {
+			"skipNativeAuth": true,
+			"providers": [
+				"google.com"
+			]
+		},
 		"StatusBar": {
 			"overlaysWebView": false,
-			"backgroundColor": "#FFFFFF",
-			"style": "LIGHT"
+			"backgroundColor": "#060B17",
+			"style": "DARK"
+		},
+		"SplashScreen": {
+			"launchShowDuration": 1800,
+			"launchAutoHide": true,
+			"launchFadeOutDuration": 220,
+			"backgroundColor": "#060B17",
+			"showSpinner": false
+		},
+		"Keyboard": {
+			"resize": "native",
+			"resizeOnFullScreen": true
 		}
 	}
 }

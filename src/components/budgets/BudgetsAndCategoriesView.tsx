@@ -60,16 +60,16 @@ import {
 import { mergeAndDeduplicateTransactions } from '../../utils/financialCalculations';
 import { formatCompactIDR, formatIDR, getTodayISO } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
+import { BudgetAndCategoryModals } from './BudgetAndCategoryModals';
+import { BudgetJarEditorModal } from './BudgetJarEditorModal';
 import { SmartBudgetModal } from './SmartBudgetModal';
 import {
   Button,
   Card,
   Chip,
-  ConfirmDialog,
   EmptyState,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
-  ModalShell,
   PageHeader,
   ProgressBar,
   ProgressRing,
@@ -1941,518 +1941,72 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
       </SurfaceCard>
 
       {/* Edit Smart Budget Jar Contents Modal ("Edit Isi Toples") */}
-      <ModalShell
+      <BudgetJarEditorModal
         open={jarEditorOpen}
         onClose={() => setJarEditorOpen(false)}
-        title="Atur Isi & Alokasi Toples"
-        subtitle="Kelompokkan kategori ke dalam 3 toples serta sesuaikan gaji & rasio pembagian"
-        maxWidth="lg"
-      >
-        <form onSubmit={handleSaveJarEditor} className="space-y-4">
-          {/* Jar Tabs */}
-          <div className="grid grid-cols-3 gap-2">
-            {JAR_TABS.map((tab) => {
-              const isSelected = jarEditorTab === tab.id;
-              const count = expenseCategories.filter(
-                (c) => (jarDraftMap[c.id] ?? suggestCategoryJar(c.name)) === tab.id
-              ).length;
-              const poolAmt =
-                tab.id === 'NEEDS'
-                  ? jarDraftPlanPreview.needsAmount
-                  : tab.id === 'WANTS'
-                  ? jarDraftPlanPreview.wantsAmount
-                  : jarDraftPlanPreview.savingsAmount;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setJarEditorTab(tab.id)}
-                  className={`rounded-[14px] border px-3 py-2.5 text-left transition-all cursor-pointer min-w-0 ${
-                    isSelected
-                      ? tab.activeBorder
-                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 hover:border-[var(--fh-border-strong)]'
-                  }`}
-                >
-                  <p className={`text-xs font-bold truncate ${isSelected ? tab.accentText : 'text-[var(--fh-text)]'}`}>
-                    {tab.label}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[11px] font-semibold text-[var(--fh-text-secondary)] truncate">
-                    {formatCompactIDR(poolAmt)}
-                  </p>
-                  <p className="text-[10px] text-[var(--fh-text-muted)] truncate">
-                    {count} kategori
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Quick Salary & Ratio Controls */}
-          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 p-3.5 space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="col-span-2 sm:col-span-1">
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)] mb-1">
-                  Gaji / Bulan (Rp)
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={jarDraftSalary}
-                  onChange={(e) => setJarDraftSalary(e.target.value)}
-                  className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#3B82F6] mb-1">
-                  % Kebutuhan
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={100}
-                  value={jarDraftNeedsPct}
-                  onChange={(e) => handleJarRatioChange('NEEDS', e.target.value)}
-                  className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">
-                  % Keinginan
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={100}
-                  value={jarDraftWantsPct}
-                  onChange={(e) => handleJarRatioChange('WANTS', e.target.value)}
-                  className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-mint)] mb-1">
-                  % Tabungan
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={100}
-                  value={jarDraftSavingsPct}
-                  onChange={(e) => handleJarRatioChange('SAVINGS', e.target.value)}
-                  className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
-                />
-              </div>
-            </div>
-
-            {jarEditorTab === 'NON_SPENDING' && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--fh-border)] text-xs">
-                <div className="min-w-0">
-                  <span className="text-[var(--fh-text-muted)]">Target Tabungan Smart Budget: </span>
-                  <strong className="text-[var(--fh-text)]">
-                    {smartBudgetSettings?.targetName || 'Dana Darurat'}
-                  </strong>
-                  {smartBudgetSettings && smartBudgetSettings.targetGoalAmount > 0 && (
-                    <span className="font-mono text-[var(--fh-mint)]">
-                      {' '}({formatCompactIDR(smartBudgetSettings.targetGoalAmount)})
-                    </span>
-                  )}
-                </div>
-                {onNavigate && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setJarEditorOpen(false);
-                      onNavigate('goals');
-                    }}
-                    className="text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
-                  >
-                    Kelola Target Tabungan →
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Categories inside selected jar + quick move */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[var(--fh-text)]">
-                Kategori dalam Toples{' '}
-                {JAR_TABS.find((t) => t.id === jarEditorTab)?.label} &amp; Pindah Kategori
-              </span>
-              <span className="text-[11px] text-[var(--fh-text-muted)]">
-                Ketuk tombol toples untuk memindah
-              </span>
-            </div>
-
-            {expenseCategories.length === 0 ? (
-              <p className="text-xs text-[var(--fh-text-muted)] py-4 text-center">
-                Belum ada kategori pengeluaran aktif. Tambahkan kategori terlebih dahulu.
-              </p>
-            ) : (
-              <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
-                {[...expenseCategories]
-                  .sort((a, b) => {
-                    const aInTab = (jarDraftMap[a.id] ?? suggestCategoryJar(a.name)) === jarEditorTab ? 0 : 1;
-                    const bInTab = (jarDraftMap[b.id] ?? suggestCategoryJar(b.name)) === jarEditorTab ? 0 : 1;
-                    return aInTab - bInTab || a.name.localeCompare(b.name);
-                  })
-                  .map((cat) => {
-                    const currentJar = jarDraftMap[cat.id] ?? suggestCategoryJar(cat.name);
-                    const inActiveTab = currentJar === jarEditorTab;
-                    const estimatedLimit =
-                      jarDraftPlanPreview.allEnabledLimits.find((l) => l.categoryId === cat.id)
-                        ?.allocatedAmount ?? 0;
-
-                    return (
-                      <div
-                        key={cat.id}
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-[14px] border px-3 py-2.5 ${
-                          inActiveTab
-                            ? 'border-blue-500/35 bg-[var(--fh-accent-soft)]/35'
-                            : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/50 opacity-85'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            style={{
-                              backgroundColor: `${cat.color || '#3B82F6'}20`,
-                              borderColor: `${cat.color || '#3B82F6'}45`,
-                            }}
-                            className="h-9 w-9 rounded-[11px] border flex items-center justify-center text-base shrink-0"
-                          >
-                            {resolveCategoryEmoji(cat)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
-                              {cat.name}
-                            </p>
-                            <p className="text-[10px] font-mono text-[var(--fh-text-muted)] truncate">
-                              {currentJar === 'NON_SPENDING'
-                                ? 'Pos Non-Belanja / Tabungan'
-                                : `Saran batas: ${formatCompactIDR(estimatedLimit)}/bln`}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1 shrink-0">
-                          {(
-                            [
-                              { id: 'NEEDS', label: 'Kebutuhan' },
-                              { id: 'WANTS', label: 'Keinginan' },
-                              { id: 'NON_SPENDING', label: 'Tabungan' },
-                            ] as const
-                          ).map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() =>
-                                setJarDraftMap((prev) => ({ ...prev, [cat.id]: opt.id }))
-                              }
-                              className={`min-h-[32px] px-2.5 rounded-[9px] text-[10px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                                currentJar === opt.id
-                                  ? opt.id === 'NEEDS'
-                                    ? 'bg-[#3B82F6] text-white border-transparent'
-                                    : opt.id === 'WANTS'
-                                    ? 'bg-indigo-500 text-white border-transparent'
-                                    : 'bg-emerald-600 text-white border-transparent'
-                                  : 'bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </div>
-
-          {canManageFinance && (
-            <label className="flex items-start gap-2.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-3 py-2.5 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={jarSyncMonthlyBudgets}
-                onChange={(e) => setJarSyncMonthlyBudgets(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded accent-[var(--fh-accent)]"
-              />
-              <span className="text-[var(--fh-text-secondary)] leading-relaxed">
-                Sekaligus perbarui batas <strong className="text-[var(--fh-text)]">Kantong Anggaran Bulanan</strong> sesuai pembagian toples terbaru.
-              </span>
-            </label>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--fh-border)]">
-            <button
-              type="button"
-              onClick={() => {
-                setJarEditorOpen(false);
-                setSmartBudgetOpen(true);
-              }}
-              className="text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
-            >
-              Buka Panduan 5 Langkah →
-            </button>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setJarEditorOpen(false)}
-              >
-                Batal
-              </Button>
-              <Button type="submit" size="sm" disabled={savingJarEditor}>
-                {savingJarEditor ? 'Menyimpan...' : 'Simpan Isi Toples'}
-              </Button>
-            </div>
-          </div>
-        </form>
-      </ModalShell>
-
-      {/* Edit Budget Modal */}
-      <ModalShell
-        open={Boolean(editingBudget)}
-        onClose={() => setEditingBudget(null)}
-        title={editingBudget ? `Edit Kantong · ${editingBudget.categoryName}` : 'Edit Anggaran'}
-        maxWidth="sm"
-      >
-        <form onSubmit={handleSaveBudgetEdit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
-              Periode
-            </label>
-            <select
-              value={editBudgetPeriod}
-              onChange={(e) => setEditBudgetPeriod(e.target.value as BudgetPeriod)}
-              className={FH_SELECT_CLASS}
-            >
-              <option value="MONTHLY">Bulanan</option>
-              <option value="ANNUAL">Tahunan</option>
-            </select>
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
-                Alokasi Anggaran (IDR)
-              </label>
-              {Number(editBudgetAmount) >= 0 && (
-                <span className="text-[11px] font-mono text-[var(--fh-mint)]">
-                  {formatIDR(Number(editBudgetAmount) || 0)}
-                </span>
-              )}
-            </div>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              required
-              value={editBudgetAmount}
-              onChange={(e) => setEditBudgetAmount(e.target.value)}
-              className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
-            />
-          </div>
-          <div className="flex justify-end gap-2.5 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setEditingBudget(null)}
-            >
-              Batal
-            </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </Button>
-          </div>
-        </form>
-      </ModalShell>
-
-      {/* Archive Budget Confirm Dialog */}
-      <ConfirmDialog
-        open={Boolean(archiveBudgetTarget)}
-        title="Arsipkan Pos Anggaran?"
-        description={
-          archiveBudgetTarget
-            ? `Anggaran untuk kategori "${archiveBudgetTarget.categoryName}" akan dipindahkan ke arsip. Anda dapat mengaktifkannya kembali atau menghapusnya kapan saja.`
-            : ''
+        jarTabs={JAR_TABS}
+        jarEditorTab={jarEditorTab}
+        onChangeTab={setJarEditorTab}
+        expenseCategories={expenseCategories}
+        jarDraftMap={jarDraftMap}
+        onChangeCategoryJar={(catId, jar) =>
+          setJarDraftMap((prev) => ({ ...prev, [catId]: jar }))
         }
-        confirmLabel="Ya, Arsipkan"
-        cancelLabel="Batal"
-        variant="primary"
-        loading={submitting}
-        onCancel={() => setArchiveBudgetTarget(null)}
-        onConfirm={handleConfirmArchiveBudget}
+        jarDraftPlanPreview={jarDraftPlanPreview}
+        jarDraftSalary={jarDraftSalary}
+        onChangeSalary={setJarDraftSalary}
+        jarDraftNeedsPct={jarDraftNeedsPct}
+        jarDraftWantsPct={jarDraftWantsPct}
+        jarDraftSavingsPct={jarDraftSavingsPct}
+        onChangeRatio={handleJarRatioChange}
+        smartBudgetSettings={smartBudgetSettings}
+        onNavigate={onNavigate}
+        canManageFinance={canManageFinance}
+        jarSyncMonthlyBudgets={jarSyncMonthlyBudgets}
+        onChangeSyncMonthlyBudgets={setJarSyncMonthlyBudgets}
+        saving={savingJarEditor}
+        onSubmit={handleSaveJarEditor}
+        onOpenWizard={() => {
+          setJarEditorOpen(false);
+          setSmartBudgetOpen(true);
+        }}
       />
 
-      {/* Delete Budget Confirm Dialog */}
-      <ConfirmDialog
-        open={Boolean(deleteBudgetTarget)}
-        title="Hapus Pos Anggaran Permanen?"
-        description={
-          deleteBudgetTarget
-            ? `Pos anggaran "${deleteBudgetTarget.categoryName}" (${formatIDR(
-                deleteBudgetTarget.allocatedAmount
-              )}) akan dihapus permanen. Catatan transaksi Anda tetap tersimpan utuh.`
-            : ''
-        }
-        confirmLabel="Ya, Hapus Anggaran"
-        cancelLabel="Batal"
-        variant="danger"
-        loading={submitting}
-        onCancel={() => setDeleteBudgetTarget(null)}
-        onConfirm={handleConfirmDeleteBudget}
-      />
-
-      {/* Edit Category Modal (Name, Type, Emoji/Icon Picker, Color) */}
-      <ModalShell
-        open={Boolean(editingCat)}
-        onClose={() => setEditingCat(null)}
-        title="Edit Kategori"
-        subtitle="Sesuaikan nama, ikon/emot, dan warna kantong kategori"
-        maxWidth="sm"
-      >
-        <form onSubmit={handleSaveCategoryEdit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
-              Ikon &amp; Nama Kategori
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={8}
-                value={editCatIcon}
-                onChange={(e) => setEditCatIcon(e.target.value)}
-                aria-label="Ikon emoji kategori"
-                className="h-11 w-14 text-center text-lg rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] shrink-0"
-              />
-              <input
-                type="text"
-                required
-                maxLength={60}
-                value={editCatName}
-                onChange={(e) => setEditCatName(e.target.value)}
-                className={FH_INPUT_CLASS}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
-              Pilih Ikon / Emot Cepat
-            </label>
-            <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
-              {CATEGORY_ICON_PRESETS.map((preset) => (
-                <button
-                  key={preset.emoji}
-                  type="button"
-                  onClick={() => setEditCatIcon(preset.emoji)}
-                  title={preset.label}
-                  className={`h-9 rounded-[10px] border text-base flex items-center justify-center cursor-pointer transition-all ${
-                    editCatIcon === preset.emoji
-                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] scale-105'
-                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
-                  }`}
-                >
-                  {preset.emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
-                Jenis
-              </label>
-              <select
-                value={editCatType}
-                onChange={(e) => setEditCatType(e.target.value as CategoryType)}
-                className={FH_SELECT_CLASS}
-              >
-                <option value="EXPENSE">Pengeluaran</option>
-                <option value="INCOME">Pemasukan</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
-                Warna Kantong
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={editCatColor}
-                  onChange={(e) => setEditCatColor(e.target.value)}
-                  className="w-12 h-[44px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-1 cursor-pointer shrink-0"
-                />
-                <div className="flex flex-wrap gap-1.5">
-                  {CATEGORY_COLOR_PRESETS.slice(0, 6).map((hex) => (
-                    <button
-                      key={hex}
-                      type="button"
-                      onClick={() => setEditCatColor(hex)}
-                      style={{ backgroundColor: hex }}
-                      aria-label={`Warna ${hex}`}
-                      className={`h-6 w-6 rounded-full cursor-pointer ${
-                        editCatColor.toLowerCase() === hex.toLowerCase()
-                          ? 'ring-2 ring-offset-1 ring-[var(--fh-accent)]'
-                          : ''
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2.5 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setEditingCat(null)}
-            >
-              Batal
-            </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </Button>
-          </div>
-        </form>
-      </ModalShell>
-
-      {/* Delete Category Permanent Confirm Dialog */}
-      <ConfirmDialog
-        open={Boolean(deleteCatTarget)}
-        title="Hapus Kategori Permanen?"
-        description={
-          deleteCatTarget
-            ? inspectingCatDelete
-              ? `Memeriksa riwayat yang terhubung dengan kategori "${deleteCatTarget.name}"...`
-              : `Kategori "${deleteCatTarget.name}" akan dihapus permanen.${
-                  deleteCatImpact && deleteCatImpact.linkedBudgetCount > 0
-                    ? ` Sebanyak ${deleteCatImpact.linkedBudgetCount} pos anggaran terkait juga akan ikut dihapus.`
-                    : ''
-                }${
-                  deleteCatImpact && deleteCatImpact.linkedTransactionCount > 0
-                    ? ` Terdapat ${deleteCatImpact.linkedTransactionCount} transaksi lama dengan kategori ini — seluruh riwayat transaksi & saldo akun Anda tetap aman.`
-                    : ' Seluruh riwayat transaksi lama tetap aman.'
-                }`
-            : ''
-        }
-        confirmLabel="Ya, Hapus Permanen"
-        cancelLabel="Batal"
-        variant="danger"
-        loading={submitting || inspectingCatDelete}
-        onCancel={() => {
+      {/* Budget & Category Edit/Archive/Delete Modals */}
+      <BudgetAndCategoryModals
+        editingBudget={editingBudget}
+        onCloseEditingBudget={() => setEditingBudget(null)}
+        editBudgetPeriod={editBudgetPeriod}
+        onChangeEditBudgetPeriod={setEditBudgetPeriod}
+        editBudgetAmount={editBudgetAmount}
+        onChangeEditBudgetAmount={setEditBudgetAmount}
+        onSubmitBudgetEdit={handleSaveBudgetEdit}
+        archiveBudgetTarget={archiveBudgetTarget}
+        onCancelArchiveBudget={() => setArchiveBudgetTarget(null)}
+        onConfirmArchiveBudget={handleConfirmArchiveBudget}
+        deleteBudgetTarget={deleteBudgetTarget}
+        onCancelDeleteBudget={() => setDeleteBudgetTarget(null)}
+        onConfirmDeleteBudget={handleConfirmDeleteBudget}
+        editingCat={editingCat}
+        onCloseEditingCat={() => setEditingCat(null)}
+        editCatIcon={editCatIcon}
+        onChangeEditCatIcon={setEditCatIcon}
+        editCatName={editCatName}
+        onChangeEditCatName={setEditCatName}
+        editCatType={editCatType}
+        onChangeEditCatType={setEditCatType}
+        editCatColor={editCatColor}
+        onChangeEditCatColor={setEditCatColor}
+        onSubmitCategoryEdit={handleSaveCategoryEdit}
+        deleteCatTarget={deleteCatTarget}
+        inspectingCatDelete={inspectingCatDelete}
+        deleteCatImpact={deleteCatImpact}
+        onCancelDeleteCat={() => {
           setDeleteCatTarget(null);
           setDeleteCatImpact(null);
         }}
-        onConfirm={handleConfirmDeleteCategory}
+        onConfirmDeleteCat={handleConfirmDeleteCategory}
+        submitting={submitting}
       />
 
       <SmartBudgetModal

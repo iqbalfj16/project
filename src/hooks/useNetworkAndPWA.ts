@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { registerNetworkStatusListener } from '../lib/capacitor';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -16,10 +17,14 @@ export function useOnlineStatus(): boolean {
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    const unsubNative = registerNetworkStatusListener((connected) => {
+      setIsOnline(connected);
+    });
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      unsubNative();
     };
   }, []);
 

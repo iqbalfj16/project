@@ -311,6 +311,32 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidRecurringTransaction(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'title', 'type', 'amount', 'accountId', 'frequency', 'startDate', 'nextRunDate', 'status', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'title', 'type', 'amount', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'paymentMethod', 'frequency', 'startDate', 'nextRunDate', 'lastExecutedDate', 'status', 'autoPost', 'note', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.type in ['EXPENSE', 'INCOME', 'TRANSFER'] &&
+        data.amount is number && data.amount > 0 &&
+        isValidId(data.accountId) &&
+        (!('toAccountId' in data) || isValidOptionalId(data.toAccountId)) &&
+        (!('categoryId' in data) || isValidOptionalId(data.categoryId)) &&
+        (!('categoryName' in data) || (data.categoryName is string && data.categoryName.size() <= 60)) &&
+        (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 40)) &&
+        data.frequency in ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] &&
+        data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.nextRunDate is string && data.nextRunDate.size() == 10 && data.nextRunDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('lastExecutedDate' in data) || (data.lastExecutedDate is string && (data.lastExecutedDate.size() == 0 || (data.lastExecutedDate.size() == 10 && data.lastExecutedDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))))) &&
+        data.status in ['ACTIVE', 'PAUSED'] &&
+        (!('autoPost' in data) || data.autoPost is bool) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================
     // COLLECTION RULES
     // =========================================================
@@ -337,7 +363,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'defaultWorkspaceId', 'theme', 'updatedAt']);
-      allow delete: if false;
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
 
       match /private/{docId} {
         allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
@@ -359,7 +385,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']);
-        allow delete: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && docId == 'info' && isOwner(userId);
       }
 
       match /workspaceRefs/{workspaceId} {
@@ -774,6 +800,53 @@ service cloud.firestore {
             isValidId(depositId) &&
             (isAdmin() || canManageFinance(workspaceId));
         }
+      }
+
+      match /recurringTransactions/{recurringId} {
+        allow get: if isValidId(workspaceId) && isValidId(recurringId) && (isActiveMember(workspaceId) || isAdmin());
+        allow list: if isActiveMember(workspaceId) || isAdmin();
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recurringId) &&
+          isValidRecurringTransaction(incoming()) &&
+          canManageFinance(workspaceId) &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().accountId)) &&
+          (
+            incoming().type != 'TRANSFER' ||
+            (
+              'toAccountId' in incoming() &&
+              isValidId(incoming().toAccountId) &&
+              incoming().toAccountId != incoming().accountId &&
+              exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().toAccountId))
+            )
+          ) &&
+          incoming().id == recurringId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recurringId) &&
+          isValidRecurringTransaction(incoming()) &&
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().accountId)) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdByName == existing().createdByName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              canManageFinance(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'type', 'amount', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'paymentMethod', 'frequency', 'startDate', 'nextRunDate', 'lastExecutedDate', 'status', 'autoPost', 'note', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(recurringId) &&
+          (isAdmin() || canManageFinance(workspaceId));
       }
     }
   }

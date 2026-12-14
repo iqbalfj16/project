@@ -36,11 +36,23 @@ jobs:
             npm install --legacy-peer-deps --no-audit --no-fund
           fi
 
+      - name: Run TypeScript type check
+        run: npm run lint
+
+      - name: Lint Firestore Security Rules
+        run: npx eslint firestore.rules
+
+      - name: Run Unit Test Suite
+        run: npx tsx --test tests/budgetAndGoalsUpgrade.test.ts tests/dailyAllowanceAndSmartBudget.test.ts tests/financeHardening.test.ts tests/transactionEntry.test.ts tests/phase1Security.test.ts tests/phase2Android.test.ts
+
       - name: Setup Java 21
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Verify Firestore Security Rules on Firebase Emulator
+        run: npx --yes firebase-tools emulators:exec --only firestore --project striking-run-54cnq "npx tsx --test tests/firestoreRules.emulator.test.ts"
 
       - name: Configure Android SDK and install API 36
         run: |
@@ -62,7 +74,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build web assets and sync Capacitor Android
+      - name: Build web assets, scan for secret leaks, and sync Capacitor Android
         env:
           CAPACITOR_BUILD: 'true'
           VITE_API_BASE_URL: ${{ github.event.inputs.vite_api_base_url || vars.VITE_API_BASE_URL || '' }}
@@ -72,6 +84,10 @@ jobs:
         run: |
           export VITE_APP_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           npm run build
+          if grep -rnIE 'GEMINI_API_KEY|MY_GEMINI_API_KEY|firebase-admin|GOOGLE_APPLICATION_CREDENTIALS|@google/genai' dist/assets; then
+            echo "::error::Sensitif server secret terdeteksi di dalam client bundle dist/assets!"
+            exit 1
+          fi
           if [ ! -d android ]; then
             npx cap add android
           fi

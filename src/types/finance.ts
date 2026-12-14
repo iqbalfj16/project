@@ -85,6 +85,8 @@ export const SCHEMA_LIMITS = {
   targetNameMaxLength: 80,
   goalNameMaxLength: 80,
   goalNoteMaxLength: 240,
+  recurringTitleMaxLength: 80,
+  recurringNoteMaxLength: 240,
   maxExcludedCategories: 50,
   maxSmartBudgetCategories: 50,
   maxSmartBudgetJarEntries: 100,
@@ -324,4 +326,31 @@ export interface GoalDeposit {
   createdBy: string;
   createdByName: string;
   createdAt?: Timestamp;
+}
+
+export type RecurringFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+export type RecurringStatus = 'ACTIVE' | 'PAUSED';
+
+export interface RecurringTransaction {
+  id: string;
+  workspaceId: string;
+  title: string;
+  type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+  amount: number;
+  accountId: string;
+  toAccountId?: string;
+  categoryId?: string;
+  categoryName?: string;
+  paymentMethod?: string;
+  frequency: RecurringFrequency;
+  startDate: string; // YYYY-MM-DD
+  nextRunDate: string; // YYYY-MM-DD
+  lastExecutedDate?: string; // YYYY-MM-DD
+  status: RecurringStatus;
+  autoPost?: boolean;
+  note?: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }

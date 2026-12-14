@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Send, Settings2, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { useOnlineStatus } from '../../hooks/useNetworkAndPWA';
+import { ApiRequestError, authenticatedApiPost } from '../../lib/apiClient';
 import {
   getApiBaseUrl,
-  getApiUrl,
   hasConfiguredApiBackend,
-  setCustomApiBaseUrl,
+  isNativeCapacitor,
+  saveCustomApiBaseUrl,
 } from '../../lib/capacitor';
 import type { FinancialAccount, Transaction } from '../../types/finance';
 import {
@@ -320,6 +321,7 @@ export function FinanceAIView() {
   const [loading, setLoading] = useState(false);
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl());
+  const [serverUrlError, setServerUrlError] = useState<string | null>(null);
   const [backendVersion, setBackendVersion] = useState(0);
 
   useEffect(() => {
@@ -409,7 +411,7 @@ export function FinanceAIView() {
     setMessages((prev) => [...prev, userMsg]);
     setQuestion('');
 
-    if (!isOnline || !backendReady) {
+    if (!isOnline || !backendReady || !activeWorkspaceId) {
       const localAnswer = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
       setMessages((prev) => [
         ...prev,
@@ -424,16 +426,12 @@ export function FinanceAIView() {
 
     setLoading(true);
     try {
-      const res = await fetch(getApiUrl('/api/ai/insight'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: clean,
-          summary: workspaceSummary,
-        }),
+      const data = await authenticatedApiPost<{ answer?: string }>('/api/ai/insight', {
+        workspaceId: activeWorkspaceId,
+        question: clean,
+        summary: workspaceSummary,
       });
-      const data = (await res.json()) as { answer?: string; error?: string };
-      if (!res.ok || !data.answer) {
+      if (!data.answer) {
         const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
         setMessages((prev) => [
           ...prev,
@@ -453,16 +451,28 @@ export function FinanceAIView() {
           },
         ]);
       }
-    } catch {
-      const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a_${Date.now() + 1}`,
-          role: 'assistant',
-          text: fallback,
-        },
-      ]);
+    } catch (err) {
+      if (err instanceof ApiRequestError && (err.status === 429 || err.status === 401 || err.status === 403)) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a_${Date.now() + 1}`,
+            role: 'assistant',
+            text: err.message,
+            isError: true,
+          },
+        ]);
+      } else {
+        const fallback = answerFinanceQuestionLocally(clean, workspaceSummary, activeSourceTxs);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a_${Date.now() + 1}`,
+            role: 'assistant',
+            text: fallback,
+          },
+        ]);
+      }
     } finally {
       setLoading(false);
     }
@@ -475,7 +485,13 @@ export function FinanceAIView() {
 
   const handleSaveServerUrl = (e: FormEvent) => {
     e.preventDefault();
-    setCustomApiBaseUrl(serverUrlInput);
+    const res = saveCustomApiBaseUrl(serverUrlInput);
+    if (!res.ok) {
+      setServerUrlError(res.error || 'URL server tidak valid.');
+      return;
+    }
+    setServerUrlError(null);
+    setServerUrlInput(res.normalized);
     setBackendVersion((v) => v + 1);
     setShowServerConfig(false);
   };
@@ -520,17 +536,20 @@ export function FinanceAIView() {
           <form onSubmit={handleSaveServerUrl} className="space-y-3">
             <div>
               <p className="text-xs font-semibold text-[var(--fh-text)]">
-                URL Server Gemini AI (Opsional)
+                URL Server Gemini AI ({isNativeCapacitor() ? 'Wajib HTTPS di Android' : 'Opsional'})
               </p>
               <p className="text-[11px] text-[var(--fh-text-muted)] mt-0.5">
-                Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend Express Anda agar terhubung ke Gemini AI.
+                Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend HTTPS Express Anda agar terhubung ke Gemini AI.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="url"
                 value={serverUrlInput}
-                onChange={(e) => setServerUrlInput(e.target.value)}
+                onChange={(e) => {
+                  setServerUrlInput(e.target.value);
+                  setServerUrlError(null);
+                }}
                 placeholder="https://server-anda.run.app"
                 className={`${FH_INPUT_CLASS} flex-1 min-w-0 text-xs`}
               />
@@ -538,6 +557,9 @@ export function FinanceAIView() {
                 Simpan
               </Button>
             </div>
+            {serverUrlError && (
+              <p className="text-[11px] text-[var(--fh-coral)]">{serverUrlError}</p>
+            )}
           </form>
         </SurfaceCard>
       )}

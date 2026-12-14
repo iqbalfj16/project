@@ -1,13 +1,44 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
-import { WorkspaceProvider } from './contexts/WorkspaceContext';
+import { WorkspaceProvider, useWorkspace } from './contexts/WorkspaceContext';
+import {
+  hideNativeSplashScreen,
+  registerAppResumeListener,
+  registerNativeKeyboardListeners,
+  setNativePrivacyScreen,
+} from './lib/capacitor';
+import { subscribeDailyAllowanceSettings } from './services/budgetSettingsService';
+import type { AppPage, DailyAllowanceSettings, TransactionType } from './types/finance';
+import {
+  loadAppLockConfig,
+  shouldTriggerAutoLock,
+  type AppLockConfig,
+} from './utils/appLock';
+import {
+  generateWorkspaceNotifications,
+  loadNotificationState,
+} from './utils/notificationEngine';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ToastProvider';
-import { AuthScreen } from './components/auth/AuthScreen';
 import { AppShell } from './components/layout/AppShell';
-import { QuickTransactionModal } from './components/transactions/QuickTransactionModal';
-import type { AppPage, TransactionType } from './types/finance';
+import { hasCompletedOnboarding } from './utils/onboardingState';
+import { RouteLoadingSkeleton } from './components/ui/LoadingStates';
+
+const AuthScreen = lazy(() =>
+  import('./components/auth/AuthScreen').then((m) => ({ default: m.AuthScreen }))
+);
+const AppLockGate = lazy(() =>
+  import('./components/auth/AppLockGate').then((m) => ({ default: m.AppLockGate }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const QuickTransactionModal = lazy(() =>
+  import('./components/transactions/QuickTransactionModal').then((m) => ({
+    default: m.QuickTransactionModal,
+  }))
+);
 
 const DashboardView = lazy(() =>
   import('./components/dashboard/DashboardView').then((m) => ({ default: m.DashboardView }))
@@ -31,6 +62,14 @@ const SavingsGoalsView = lazy(() =>
 const ApprovalsView = lazy(() =>
   import('./components/approvals/ApprovalsView').then((m) => ({ default: m.ApprovalsView }))
 );
+const ReportsView = lazy(() =>
+  import('./components/reports/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const NotificationsView = lazy(() =>
+  import('./components/notifications/NotificationsView').then((m) => ({
+    default: m.NotificationsView,
+  }))
+);
 const WorkspacesView = lazy(() =>
   import('./components/workspaces/WorkspacesView').then((m) => ({ default: m.WorkspacesView }))
 );
@@ -43,21 +82,116 @@ const FinanceAIView = lazy(() =>
   import('./components/ai/FinanceAIView').then((m) => ({ default: m.FinanceAIView }))
 );
 
-function RouteLoadingFallback() {
-  return (
-    <div className="space-y-4 animate-pulse">
-      <div className="h-8 w-48 rounded-[14px] bg-[var(--fh-surface-3)]" />
-      <div className="h-56 rounded-[22px] fh-surface-card" />
-    </div>
-  );
-}
+function AuthenticatedWorkspaceApp() {
+  const { firebaseUser, userProfile, logout } = useAuth();
+  const {
+    activeWorkspaceId,
+    pendingTransactions,
+    transactions,
+    budgets,
+    goals,
+    recurringTransactions,
+    canApprove,
+  } = useWorkspace();
 
-function MainRouter() {
-  const { authReady, firebaseUser, profileLoading } = useAuth();
+  const uid = firebaseUser?.uid ?? '';
+  const wsId = activeWorkspaceId ?? '';
+
   const [activePage, setActivePage] = useState<AppPage>('dashboard');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddType, setQuickAddType] = useState<TransactionType>('EXPENSE');
   const [quickAddAccountId, setQuickAddAccountId] = useState<string | undefined>(undefined);
+
+  const [dailySettings, setDailySettings] = useState<DailyAllowanceSettings | null>(null);
+  const [notifVersion, setNotifVersion] = useState(0);
+
+  const [appLockConfig, setAppLockConfig] = useState<AppLockConfig>(() =>
+    loadAppLockConfig(uid)
+  );
+  const [isAppLocked, setIsAppLocked] = useState<boolean>(() => loadAppLockConfig(uid).enabled);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
+    () => Boolean(uid) && !hasCompletedOnboarding(uid)
+  );
+  const backgroundedAtRef = useRef<number | null>(null);
+
+  const refreshAppLockConfig = useCallback(() => {
+    if (!uid) return;
+    setAppLockConfig(loadAppLockConfig(uid));
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const cfg = loadAppLockConfig(uid);
+    setAppLockConfig(cfg);
+    setIsAppLocked(cfg.enabled);
+    setOnboardingOpen(!hasCompletedOnboarding(uid));
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    void setNativePrivacyScreen(appLockConfig.privacyScreenEnabled);
+  }, [uid, appLockConfig.privacyScreenEnabled]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        backgroundedAtRef.current = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        const cfg = loadAppLockConfig(uid);
+        if (shouldTriggerAutoLock(cfg, backgroundedAtRef.current, Date.now())) {
+          setIsAppLocked(true);
+        }
+        backgroundedAtRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const unregisterResume = registerAppResumeListener(() => {
+      const cfg = loadAppLockConfig(uid);
+      if (shouldTriggerAutoLock(cfg, backgroundedAtRef.current, Date.now())) {
+        setIsAppLocked(true);
+      }
+      backgroundedAtRef.current = null;
+    });
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      unregisterResume();
+    };
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeDailyAllowanceSettings(uid, setDailySettings);
+  }, [uid]);
+
+  const unreadNotificationsCount = useMemo(() => {
+    void notifVersion;
+    if (!uid || !wsId) return 0;
+    const allNotifs = generateWorkspaceNotifications({
+      pendingTransactions,
+      transactions,
+      budgets,
+      goals,
+      recurringTransactions,
+      dailyAllowanceSettings: dailySettings,
+      canApprove,
+    });
+    const state = loadNotificationState(uid, wsId);
+    return allNotifs.filter(
+      (n) => !state.dismissedIds.includes(n.id) && !state.readIds.includes(n.id)
+    ).length;
+  }, [
+    uid,
+    wsId,
+    notifVersion,
+    pendingTransactions,
+    transactions,
+    budgets,
+    goals,
+    recurringTransactions,
+    dailySettings,
+    canApprove,
+  ]);
 
   const openQuickAddModal = useCallback(
     (initialType: TransactionType = 'EXPENSE', initialAccountId?: string) => {
@@ -67,23 +201,6 @@ function MainRouter() {
     },
     []
   );
-
-  if (!authReady || profileLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--fh-bg)] p-6">
-        <div className="h-12 w-12 rounded-[14px] bg-gradient-to-br from-blue-500 to-blue-700 text-white font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse shadow-lg">
-          FH
-        </div>
-        <p className="text-sm font-medium text-[var(--fh-text-muted)]">
-          Menyiapkan ruang kerja FINANCE HUB...
-        </p>
-      </div>
-    );
-  }
-
-  if (!firebaseUser || !firebaseUser.emailVerified) {
-    return <AuthScreen />;
-  }
 
   const renderPage = () => {
     switch (activePage) {
@@ -117,6 +234,15 @@ function MainRouter() {
         return <SavingsGoalsView onNavigateAccounts={() => setActivePage('accounts')} />;
       case 'approvals':
         return <ApprovalsView />;
+      case 'reports':
+        return <ReportsView />;
+      case 'notifications':
+        return (
+          <NotificationsView
+            onNavigate={setActivePage}
+            onNotificationStateChanged={() => setNotifVersion((v) => v + 1)}
+          />
+        );
       case 'finance-ai':
         return <FinanceAIView />;
       case 'workspaces':
@@ -124,7 +250,12 @@ function MainRouter() {
       case 'users':
         return <WorkspacesView />;
       case 'profile':
-        return <ProfileSettingsView />;
+        return (
+          <ProfileSettingsView
+            onAppLockConfigChanged={refreshAppLockConfig}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+          />
+        );
       default:
         return (
           <DashboardView
@@ -137,23 +268,102 @@ function MainRouter() {
   };
 
   return (
-    <WorkspaceProvider>
+    <>
       <AppShell
         activePage={activePage}
         onNavigate={setActivePage}
         onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
-        hasOverlayOpen={quickAddOpen}
-        onDismissOverlay={() => setQuickAddOpen(false)}
+        unreadNotificationsCount={unreadNotificationsCount}
+        hasOverlayOpen={quickAddOpen || onboardingOpen}
+        onDismissOverlay={() => {
+          if (onboardingOpen) setOnboardingOpen(false);
+          else setQuickAddOpen(false);
+        }}
       >
-        <Suspense fallback={<RouteLoadingFallback />}>{renderPage()}</Suspense>
+        <ErrorBoundary
+          variant="page"
+          pageName={activePage}
+          key={activePage}
+          onNavigateHome={() => setActivePage('dashboard')}
+        >
+          <Suspense fallback={<RouteLoadingSkeleton />}>{renderPage()}</Suspense>
+        </ErrorBoundary>
       </AppShell>
-      <QuickTransactionModal
-        open={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
-        onNeedAccount={() => setActivePage('accounts')}
-        initialType={quickAddType}
-        initialAccountId={quickAddAccountId}
-      />
+
+      {quickAddOpen && (
+        <Suspense fallback={null}>
+          <QuickTransactionModal
+            open={quickAddOpen}
+            onClose={() => setQuickAddOpen(false)}
+            onNeedAccount={() => setActivePage('accounts')}
+            initialType={quickAddType}
+            initialAccountId={quickAddAccountId}
+          />
+        </Suspense>
+      )}
+
+      {onboardingOpen && !isAppLocked && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            open={onboardingOpen && !isAppLocked}
+            uid={uid}
+            onClose={() => setOnboardingOpen(false)}
+            onNavigate={setActivePage}
+          />
+        </Suspense>
+      )}
+
+      {isAppLocked && appLockConfig.enabled && (
+        <Suspense fallback={null}>
+          <AppLockGate
+            uid={uid}
+            userDisplayName={userProfile?.displayName || firebaseUser?.displayName || 'Pengguna'}
+            onUnlocked={() => setIsAppLocked(false)}
+            onSignOut={logout}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
+function MainRouter() {
+  const { authReady, firebaseUser, profileLoading } = useAuth();
+
+  useEffect(() => {
+    return registerNativeKeyboardListeners();
+  }, []);
+
+  useEffect(() => {
+    if (authReady && !profileLoading) {
+      void hideNativeSplashScreen();
+    }
+  }, [authReady, profileLoading]);
+
+  if (!authReady || profileLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--fh-bg)] p-6">
+        <div className="h-12 w-12 rounded-[14px] bg-gradient-to-br from-blue-500 to-blue-700 text-white font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse shadow-lg">
+          FH
+        </div>
+        <p className="text-sm font-medium text-[var(--fh-text-muted)]">
+          Menyiapkan ruang kerja FINANCE HUB...
+        </p>
+      </div>
+    );
+  }
+
+  if (!firebaseUser || !firebaseUser.emailVerified) {
+    return (
+      <Suspense fallback={<RouteLoadingSkeleton />}>
+        <AuthScreen />
+      </Suspense>
+    );
+  }
+
+  return (
+    <WorkspaceProvider>
+      <AuthenticatedWorkspaceApp />
     </WorkspaceProvider>
   );
 }

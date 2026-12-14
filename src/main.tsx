@@ -3,6 +3,9 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 import { isNativeCapacitor } from './lib/capacitor';
+import { installGlobalErrorHandlers } from './services/errorReporting';
+
+installGlobalErrorHandlers();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isNativeCapacitor()) {
   registerSW({ immediate: true });

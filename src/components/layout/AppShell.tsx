@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  Bell,
   Building2,
   CheckSquare,
   ChevronDown,
+  FileBarChart2,
   Home,
   LayoutDashboard,
   LogOut,
@@ -23,7 +25,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { registerAndroidBackButton } from '../../lib/capacitor';
-import type { AppPage, WorkspaceType } from '../../types/finance';
+import type { AppPage } from '../../types/finance';
 import { getRoleLabel, getWorkspaceTypeLabel } from '../../utils/formatters';
 import { AppUpdateBanner, OfflineBanner, PWAInstallButton } from '../pwa/PWAInstallButton';
 import { ConfirmDialog } from '../ui/DesignSystem';
@@ -33,6 +35,7 @@ interface AppShellProps {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
   onOpenQuickAdd: () => void;
+  unreadNotificationsCount?: number;
   hasOverlayOpen?: boolean;
   onDismissOverlay?: () => void;
   children: ReactNode;
@@ -54,6 +57,7 @@ export function AppShell({
   activePage,
   onNavigate,
   onOpenQuickAdd,
+  unreadNotificationsCount = 0,
   hasOverlayOpen = false,
   onDismissOverlay,
   children,
@@ -152,6 +156,7 @@ export function AppShell({
       title: 'Ringkasan & Analitik',
       items: [
         { id: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard },
+        { id: 'reports', label: 'Laporan Keuangan', icon: FileBarChart2 },
         { id: 'finance-ai', label: 'Finance AI', icon: Sparkles },
       ],
     },
@@ -173,6 +178,12 @@ export function AppShell({
     {
       title: 'Ruang Kerja & Akun',
       items: [
+        {
+          id: 'notifications',
+          label: 'Notifikasi',
+          icon: Bell,
+          badgeCount: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+        },
         { id: 'workspaces', label: 'Ruang Kerja', icon: Building2 },
         { id: 'profile', label: 'Profil & Keamanan', icon: UserIcon },
       ],
@@ -184,19 +195,12 @@ export function AppShell({
   const currentNavLabel =
     allNavItems.find((n) => n.id === activePage)?.label ?? 'Ringkasan';
 
-  const getWsIcon = (type?: WorkspaceType) => {
-    if (type === 'FAMILY') return Home;
-    if (type === 'BUSINESS') return Building2;
-    return UserIcon;
-  };
-
-  const ActiveWsIcon = getWsIcon(activeWorkspace?.type);
   const displayName = userProfile?.displayName || firebaseUser?.displayName || 'Pengguna';
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[var(--fh-bg)] text-[var(--fh-text)] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 lg:w-68 flex-col border-r border-[var(--fh-border)] bg-[var(--fh-surface-1)] shrink-0 sticky top-0 h-screen">
+      <aside className="fh-no-print hidden md:flex md:w-64 lg:w-68 flex-col border-r border-[var(--fh-border)] bg-[var(--fh-surface-1)] shrink-0 sticky top-0 h-screen">
         {/* Brand */}
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[var(--fh-border)] shrink-0">
           <div className="h-9 w-9 rounded-[12px] bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-display text-xs font-bold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] shrink-0">
@@ -221,7 +225,13 @@ export function AppShell({
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="h-8 w-8 rounded-[10px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
-                <ActiveWsIcon className="h-4 w-4" strokeWidth={1.75} />
+                {activeWorkspace?.type === 'FAMILY' ? (
+                  <Home className="h-4 w-4" strokeWidth={1.75} />
+                ) : activeWorkspace?.type === 'BUSINESS' ? (
+                  <Building2 className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <UserIcon className="h-4 w-4" strokeWidth={1.75} />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
@@ -245,7 +255,6 @@ export function AppShell({
             <div className="absolute left-4 right-4 top-[calc(100%-4px)] z-40 rounded-[16px] fh-surface-card shadow-2xl p-1.5">
               <div className="max-h-56 overflow-y-auto space-y-0.5">
                 {workspaceRefs.map((ws) => {
-                  const WsIcon = getWsIcon(ws.type);
                   const isActive = ws.workspaceId === activeWorkspaceId;
                   return (
                     <button
@@ -261,7 +270,13 @@ export function AppShell({
                           : 'text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
                       }`}
                     >
-                      <WsIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      {ws.type === 'FAMILY' ? (
+                        <Home className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      ) : ws.type === 'BUSINESS' ? (
+                        <Building2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      ) : (
+                        <UserIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold truncate">{ws.name}</p>
                         <p
@@ -393,7 +408,7 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar (Clean 3-zone header with Android edge-to-edge safe-area support) */}
-        <header className="sticky top-0 z-30 pt-safe fh-glass-panel border-b border-[var(--fh-border)]">
+        <header className="fh-no-print sticky top-0 z-30 pt-safe fh-glass-panel border-b border-[var(--fh-border)]">
           <div className="h-14 md:h-16 px-4 md:px-8 flex items-center justify-between gap-3">
             {/* Zone 1: Brand / Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
@@ -443,6 +458,23 @@ export function AppShell({
               </button>
               <button
                 type="button"
+                onClick={() => onNavigate('notifications')}
+                aria-label="Pusat Notifikasi"
+                className={`relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border transition-colors cursor-pointer ${
+                  activePage === 'notifications'
+                    ? 'border-blue-500/35 bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                    : 'border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)]'
+                }`}
+              >
+                <Bell className="h-4 w-4" strokeWidth={1.75} />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--fh-amber)] text-slate-950 text-[10px] font-mono font-bold flex items-center justify-center">
+                    {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
                 className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
@@ -477,7 +509,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Navigasi seluler"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 fh-glass-panel border-t border-[var(--fh-border)] pb-safe"
+        className="fh-no-print md:hidden fixed bottom-0 left-0 right-0 z-40 fh-glass-panel border-t border-[var(--fh-border)] pb-safe"
       >
         <div className="grid grid-cols-5 h-16 items-center">
           <button
@@ -548,6 +580,8 @@ export function AppShell({
                 'categories',
                 'goals',
                 'approvals',
+                'reports',
+                'notifications',
                 'finance-ai',
                 'workspaces',
                 'audit-trail',
@@ -560,9 +594,11 @@ export function AppShell({
           >
             <span className="relative">
               <Menu className="h-5 w-5" strokeWidth={1.75} />
-              {pendingCount > 0 && (
+              {pendingCount + unreadNotificationsCount > 0 && (
                 <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[var(--fh-amber)] text-slate-950 text-[9px] font-mono font-bold flex items-center justify-center">
-                  {pendingCount > 9 ? '9+' : pendingCount}
+                  {pendingCount + unreadNotificationsCount > 9
+                    ? '9+'
+                    : pendingCount + unreadNotificationsCount}
                 </span>
               )}
             </span>

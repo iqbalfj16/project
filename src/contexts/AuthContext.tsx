@@ -24,7 +24,12 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { isNativeCapacitor } from '../lib/capacitor';
+import {
+  isNativeCapacitor,
+  nativeGoogleSignIn,
+  nativeGoogleSignOut,
+  registerAppResumeListener,
+} from '../lib/capacitor';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   ensureUserProfileAndWorkspace,
@@ -54,7 +59,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function mapFirebaseAuthError(error: unknown): string {
+export function mapFirebaseAuthError(error: unknown): string {
   const code = (error as { code?: string })?.code ?? '';
   switch (code) {
     case 'auth/invalid-credential':
@@ -71,10 +76,10 @@ function mapFirebaseAuthError(error: unknown): string {
       return 'Jendela masuk Google ditutup sebelum proses selesai.';
     case 'auth/popup-blocked':
       return isNativeCapacitor()
-        ? 'Login popup Google tidak didukung di WebView Android. Silakan masuk menggunakan Email & Kata Sandi, atau lengkapi plugin Google Sign-In native pada build APK.'
+        ? 'Login popup tidak didukung di WebView Android. Gunakan tombol Masuk dengan Google native atau Email & Kata Sandi.'
         : 'Popup masuk diblokir oleh peramban. Izinkan popup untuk melanjutkan.';
     case 'auth/operation-not-supported-in-this-environment':
-      return 'Metode login popup tidak didukung pada lingkungan WebView ini. Gunakan Email & Kata Sandi atau Google Sign-In native.';
+      return 'Metode login popup tidak didukung pada lingkungan WebView ini. Gunakan Masuk dengan Google native atau Email & Kata Sandi.';
     case 'auth/operation-not-allowed':
       return 'Metode login Email/Password belum diaktifkan di Firebase Console. Gunakan Masuk dengan Google atau aktifkan Email/Password di Firebase Console > Authentication > Sign-in method.';
     case 'auth/too-many-requests':
@@ -169,6 +174,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, firebaseUser]);
 
+  // Refresh auth user on Android app resume if user just verified email outside app
+  useEffect(() => {
+    return registerAppResumeListener(() => {
+      if (auth.currentUser && !auth.currentUser.emailVerified) {
+        void auth.currentUser.reload().then(() => {
+          if (auth.currentUser) {
+            setFirebaseUser({ ...auth.currentUser } as User);
+          }
+        }).catch(() => {});
+      }
+    });
+  }, []);
+
   const clearAuthError = () => setAuthError(null);
 
   const loginWithGoogle = async () => {
@@ -178,36 +196,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (isNativeCapacitor()) {
       try {
-        await signInWithPopup(auth, provider);
+        const idToken = await nativeGoogleSignIn();
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
         return;
-      } catch (popupError) {
-        const code = (popupError as { code?: string })?.code ?? '';
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-          try {
-            await signInWithRedirect(auth, provider);
-            return;
-          } catch (redirectError) {
-            const msg = mapFirebaseAuthError(redirectError);
-            setAuthError(msg);
-            throw new Error(msg);
-          }
-        }
-        const msg = mapFirebaseAuthError(popupError);
+      } catch (nativeErr) {
+        const msg = mapFirebaseAuthError(nativeErr);
         setAuthError(msg);
-        throw new Error(msg);
+        throw new Error(msg, { cause: nativeErr });
       }
     }
 
     try {
       await signInWithPopup(auth, provider);
     } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (redirectError) {
+          const msg = mapFirebaseAuthError(redirectError);
+          setAuthError(msg);
+          throw new Error(msg, { cause: redirectError });
+        }
+      }
       const msg = mapFirebaseAuthError(error);
       setAuthError(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: error });
     }
   };
 
-  // Expose helper on window for optional native bridge integration (e.g. Capacitor Firebase Auth plugin)
+  // Expose helper on window for optional native bridge integration
   useEffect(() => {
     if (!isNativeCapacitor()) return;
     const bridge = window as unknown as {
@@ -229,7 +249,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const msg = mapFirebaseAuthError(error);
       setAuthError(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: error });
     }
   };
 
@@ -242,7 +262,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const msg = mapFirebaseAuthError(error);
       setAuthError(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: error });
     }
   };
 
@@ -253,7 +273,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const msg = mapFirebaseAuthError(error);
       setAuthError(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: error });
     }
   };
 
@@ -265,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const msg = mapFirebaseAuthError(error);
       setAuthError(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: error });
     }
   };
 
@@ -289,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await updatePassword(auth.currentUser, newPassword);
     } catch (error) {
       const msg = mapFirebaseAuthError(error);
-      throw new Error(msg);
+      throw new Error(msg, { cause: error });
     }
   };
 
@@ -307,6 +327,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     setAuthError(null);
+    await nativeGoogleSignOut();
     await signOut(auth);
   };
 

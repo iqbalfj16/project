@@ -136,6 +136,15 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+.fh-keyboard-open main {
+  padding-bottom: calc(var(--fh-keyboard-height, 0px) + 1.5rem);
+}
+
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -158,3 +167,34 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  .fh-no-print {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+  }
+
+  .fh-surface-card,
+  .fh-surface-hero,
+  .fh-surface-gold {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}
+

@@ -24,7 +24,7 @@ import {
 } from '../../utils/budgetTools';
 import { formatCompactIDR, formatIDR, getTodayISO, roundIDR } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
-import { Button, Chip, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
+import { Button, Chip, ConfirmDialog, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
 
 interface DailyAllowanceSetupModalProps {
   open: boolean;
@@ -79,6 +79,7 @@ export function DailyAllowanceSetupModal({
   const [isEnabled, setIsEnabled] = useState(true);
   const [excludedCategoryIds, setExcludedCategoryIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -174,21 +175,8 @@ export function DailyAllowanceSetupModal({
     );
   };
 
-  const handleSave = async () => {
+  const executeSave = async () => {
     if (!firebaseUser || saving) return;
-    if (
-      isEnabled &&
-      draftSettings.dailyLimitOverride === 0 &&
-      previewResult.monthlyDiscretionaryPool <= 0
-    ) {
-      showToast(
-        'Dana leluasa bulanan Rp 0. Naikkan pemasukan, kurangi pos tetap/tabungan, atau isi batas harian manual.',
-        'error'
-      );
-      setStep(1);
-      return;
-    }
-
     setSaving(true);
     try {
       await saveDailyAllowanceSettings(
@@ -223,7 +211,31 @@ export function DailyAllowanceSetupModal({
     }
   };
 
+  const handleSave = async () => {
+    if (!firebaseUser || saving) return;
+    if (
+      isEnabled &&
+      draftSettings.dailyLimitOverride === 0 &&
+      previewResult.monthlyDiscretionaryPool <= 0
+    ) {
+      showToast(
+        'Dana leluasa bulanan Rp 0. Naikkan pemasukan, kurangi pos tetap/tabungan, atau isi batas harian manual.',
+        'error'
+      );
+      setStep(1);
+      return;
+    }
+
+    if (!isEnabled && initialSettings?.isEnabled) {
+      setConfirmDisableOpen(true);
+      return;
+    }
+
+    await executeSave();
+  };
+
   return (
+    <>
     <ModalShell
       open={open}
       onClose={onClose}
@@ -622,5 +634,21 @@ export function DailyAllowanceSetupModal({
         </div>
       </div>
     </ModalShell>
+
+    <ConfirmDialog
+      open={confirmDisableOpen}
+      title="Nonaktifkan Jatah Harian?"
+      description="Pemantauan batas belanja harian akan disembunyikan dari Beranda dan peringatan harian tidak lagi aktif. Konfigurasi Anda tetap tersimpan."
+      confirmLabel="Ya, Nonaktifkan"
+      cancelLabel="Batal"
+      variant="danger"
+      loading={saving}
+      onCancel={() => setConfirmDisableOpen(false)}
+      onConfirm={async () => {
+        setConfirmDisableOpen(false);
+        await executeSave();
+      }}
+    />
+    </>
   );
 }
