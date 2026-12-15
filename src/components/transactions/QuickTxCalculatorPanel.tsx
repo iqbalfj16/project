@@ -50,7 +50,7 @@ export function QuickTxCalculatorPanel({
               onClick={() => onKeypadTap('CLEAR')}
               className="px-2.5 py-1 rounded-[10px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[11px] font-semibold text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] cursor-pointer"
             >
-              Reset Rp0
+              Reset Rp 0
             </button>
             {showPickCategoryShortcut && (
               <button
@@ -87,11 +87,7 @@ export function QuickTxCalculatorPanel({
                 : 'bg-[var(--fh-surface-3)]/70 border-[var(--fh-border)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
             }`}
           >
-            {btn.label === 'DEL' ? (
-              <Delete className="h-5 w-5" strokeWidth={1.85} />
-            ) : (
-              btn.label
-            )}
+            {btn.label === 'DEL' ? <Delete className="h-5 w-5" strokeWidth={1.85} /> : btn.label}
           </button>
         ))}
       </div>

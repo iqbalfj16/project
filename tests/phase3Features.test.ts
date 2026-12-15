@@ -211,14 +211,20 @@ test('Phase 3.4: AES-256-GCM Encrypted Backup encrypts, verifies SHA-256 integri
   assert.equal(decrypted.transactions[0].amount, 150_000);
 
   // Wrong passphrase fails
-  await assert.rejects(() => decryptBackupPayload(rawJson, 'SalahPassphrase'), /Kata sandi backup salah|rusak/i);
+  await assert.rejects(
+    () => decryptBackupPayload(rawJson, 'SalahPassphrase'),
+    /Kata sandi backup salah|rusak/i
+  );
 
   // Tampered integrity digest fails
   const tamperedDigest = JSON.stringify({
     ...envelope,
     digestSha256: '0'.repeat(64),
   });
-  await assert.rejects(() => decryptBackupPayload(tamperedDigest, 'PassphraseRahasia#2026'), /Integritas checksum/i);
+  await assert.rejects(
+    () => decryptBackupPayload(tamperedDigest, 'PassphraseRahasia#2026'),
+    /Integritas checksum/i
+  );
 });
 
 test('Phase 3.5: Notification engine prioritizes critical, warning, and info alerts deterministically', () => {
@@ -329,7 +335,10 @@ test('Phase 3.6: Security rules, Android privacy screen, and Phase 3 views are w
   const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
   assert.match(rules, /match \/recurringTransactions\/\{recurringId\}/);
   assert.match(rules, /function isValidRecurringTransaction\(data\)/);
-  assert.match(rules, /allow delete:\s*if isSignedIn\(\) && isValidId\(userId\) && isOwner\(userId\)/);
+  assert.match(
+    rules,
+    /allow delete:\s*if isSignedIn\(\) && isValidId\(userId\) && isOwner\(userId\)/
+  );
 
   const pluginJava = fs.readFileSync(
     path.join(root, 'android/app/src/main/java/id/financehub/app/FinanceHubDevicePlugin.java'),

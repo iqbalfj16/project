@@ -116,11 +116,7 @@ function formatDurationID(months: number): string {
   return `${m} bln lagi`;
 }
 
-export function SmartBudgetModal({
-  open,
-  onClose,
-  initialSettings,
-}: SmartBudgetModalProps) {
+export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudgetModalProps) {
   const { firebaseUser, userProfile } = useAuth();
   const {
     activeWorkspaceId,
@@ -139,9 +135,7 @@ export function SmartBudgetModal({
   const currentMonthPrefix = todayISO.slice(0, 7);
 
   const detectedMonthlyIncome = useMemo(() => {
-    const monthTxs = transactions.filter((t) =>
-      t.transactionDate.startsWith(currentMonthPrefix)
-    );
+    const monthTxs = transactions.filter((t) => t.transactionDate.startsWith(currentMonthPrefix));
     return computePeriodSummary(monthTxs).income;
   }, [transactions, currentMonthPrefix]);
 
@@ -183,25 +177,18 @@ export function SmartBudgetModal({
 
     const nextJars: Record<string, SmartBudgetJar> = {};
     for (const cat of activeExpenseCategories) {
-      nextJars[cat.id] =
-        base.categoryJars?.[cat.id] ?? suggestCategoryJar(cat.name);
+      nextJars[cat.id] = base.categoryJars?.[cat.id] ?? suggestCategoryJar(cat.name);
     }
     setCategoryJars(nextJars);
     setReviewedIds(
       initialSettings
-        ? activeExpenseCategories
-            .filter((c) => Boolean(base.categoryJars?.[c.id]))
-            .map((c) => c.id)
+        ? activeExpenseCategories.filter((c) => Boolean(base.categoryJars?.[c.id])).map((c) => c.id)
         : []
     );
     setJarSearch('');
     setEditingCatId(null);
 
-    const ratios = normalizeSmartBudgetRatios(
-      base.needsPct,
-      base.wantsPct,
-      base.savingsPct
-    );
+    const ratios = normalizeSmartBudgetRatios(base.needsPct, base.wantsPct, base.savingsPct);
     setNeedsPct(ratios.needsPct);
     setWantsPct(ratios.wantsPct);
     setSavingsPct(ratios.savingsPct);
@@ -327,9 +314,7 @@ export function SmartBudgetModal({
     if (!currentSortCategory) return;
     setCategoryJars((prev) => ({ ...prev, [currentSortCategory.id]: jar }));
     setReviewedIds((prev) =>
-      prev.includes(currentSortCategory.id)
-        ? prev
-        : [...prev, currentSortCategory.id]
+      prev.includes(currentSortCategory.id) ? prev : [...prev, currentSortCategory.id]
     );
   };
 
@@ -390,9 +375,7 @@ export function SmartBudgetModal({
 
   const handleToggleCategoryLimit = (categoryId: string) => {
     setDisabledCategoryIds((prev) =>
-      prev.includes(categoryId)
-        ? prev.filter((id) => id !== categoryId)
-        : [...prev, categoryId]
+      prev.includes(categoryId) ? prev.filter((id) => id !== categoryId) : [...prev, categoryId]
     );
   };
 
@@ -408,10 +391,7 @@ export function SmartBudgetModal({
       await seedDefaultCategories();
       showToast('Kategori standar Indonesia berhasil ditambahkan.', 'success');
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Gagal mengisi kategori standar.',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : 'Gagal mengisi kategori standar.', 'error');
     } finally {
       setSaving(false);
     }
@@ -440,8 +420,7 @@ export function SmartBudgetModal({
           targetType,
           targetName: targetType === 'NONE' ? 'Tabungan Umum' : targetName || 'Dana Darurat',
           targetMonths: targetType === 'NONE' ? 0 : projection.monthsNeeded,
-          targetGoalAmount:
-            targetType === 'NONE' ? 0 : projection.effectiveGoalAmount,
+          targetGoalAmount: targetType === 'NONE' ? 0 : projection.effectiveGoalAmount,
           categoryLimits: effectiveLimits,
           applyCategoryLimits,
           ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
@@ -512,10 +491,7 @@ export function SmartBudgetModal({
       }
       onClose();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Gagal menyimpan Smart Budget.',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan Smart Budget.', 'error');
     } finally {
       setSaving(false);
     }
@@ -546,8 +522,8 @@ export function SmartBudgetModal({
                     isActive
                       ? 'bg-[var(--fh-accent)] text-white shadow-sm'
                       : isDone
-                      ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                      : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
+                        ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                        : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
                   }`}
                 >
                   <span className="h-4 w-4 rounded-full flex items-center justify-center text-[10px] font-bold bg-black/15">
@@ -596,7 +572,7 @@ export function SmartBudgetModal({
                   min={0}
                   value={salaryInput}
                   onChange={(e) => setSalaryInput(e.target.value)}
-                  className={`${FH_INPUT_CLASS} pl-10 text-center text-lg sm:text-xl font-display font-bold tabular-nums-strict`}
+                  className={`${FH_INPUT_CLASS} pl-11 text-center text-lg sm:text-xl font-display font-bold tabular-nums-strict`}
                   aria-label="Gaji bersih sebulan"
                 />
               </div>
@@ -642,7 +618,8 @@ export function SmartBudgetModal({
               </div>
             ) : (
               <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-3)]/40 px-4 py-3 text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                Belum ada sumber pemasukan atau transaksi masuk di bulan ini. Isi kira-kira dulu, nanti bisa diubah kapan saja dari kartu Smart Budget.
+                Belum ada sumber pemasukan atau transaksi masuk di bulan ini. Isi kira-kira dulu,
+                nanti bisa diubah kapan saja dari kartu Smart Budget.
               </div>
             )}
           </div>
@@ -670,7 +647,8 @@ export function SmartBudgetModal({
                   Belum ada kategori pengeluaran aktif
                 </p>
                 <p className="text-xs text-[var(--fh-text-muted)]">
-                  Tambahkan kategori terlebih dahulu agar Smart Budget bisa membagi batas pengeluaran per kategori.
+                  Tambahkan kategori terlebih dahulu agar Smart Budget bisa membagi batas
+                  pengeluaran per kategori.
                 </p>
                 {canManageFinance && (
                   <Button
@@ -754,12 +732,8 @@ export function SmartBudgetModal({
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-[11px] text-[var(--fh-text-muted)] px-1">
-                    <span className="font-bold uppercase tracking-[0.06em]">
-                      Isi Tiap Toples
-                    </span>
-                    <span>
-                      {activeExpenseCategories.length} kategori · ketuk untuk memindahkan
-                    </span>
+                    <span className="font-bold uppercase tracking-[0.06em]">Isi Tiap Toples</span>
+                    <span>{activeExpenseCategories.length} kategori · ketuk untuk memindahkan</span>
                   </div>
 
                   {JAR_OPTIONS.map((jar) => {
@@ -804,9 +778,7 @@ export function SmartBudgetModal({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        setEditingCatId((prev) =>
-                                          prev === cat.id ? null : cat.id
-                                        )
+                                        setEditingCatId((prev) => (prev === cat.id ? null : cat.id))
                                       }
                                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
                                         isEditingThis
@@ -823,9 +795,7 @@ export function SmartBudgetModal({
                                           <button
                                             key={dest.id}
                                             type="button"
-                                            onClick={() =>
-                                              handleReassignCategory(cat.id, dest.id)
-                                            }
+                                            onClick={() => handleReassignCategory(cat.id, dest.id)}
                                             className={`px-2 py-1 rounded-lg text-[10px] font-semibold cursor-pointer ${
                                               (categoryJars[cat.id] ??
                                                 suggestCategoryJar(cat.name)) === dest.id
@@ -1008,22 +978,11 @@ export function SmartBudgetModal({
                       }`}
                     >
                       <div className="h-1.5 w-full rounded-full overflow-hidden flex mb-2">
-                        <span
-                          style={{ width: `${recipe.needsPct}%` }}
-                          className="bg-[#2563EB]"
-                        />
-                        <span
-                          style={{ width: `${recipe.wantsPct}%` }}
-                          className="bg-[#6366F1]"
-                        />
-                        <span
-                          style={{ width: `${recipe.savingsPct}%` }}
-                          className="bg-[#10B981]"
-                        />
+                        <span style={{ width: `${recipe.needsPct}%` }} className="bg-[#2563EB]" />
+                        <span style={{ width: `${recipe.wantsPct}%` }} className="bg-[#6366F1]" />
+                        <span style={{ width: `${recipe.savingsPct}%` }} className="bg-[#10B981]" />
                       </div>
-                      <p className="text-xs font-bold text-[var(--fh-text)]">
-                        {recipe.name}
-                      </p>
+                      <p className="text-xs font-bold text-[var(--fh-text)]">{recipe.name}</p>
                       <p className="text-[11px] font-mono font-semibold text-[var(--fh-accent)]">
                         {recipe.needsPct}/{recipe.wantsPct}/{recipe.savingsPct}
                       </p>
@@ -1063,9 +1022,7 @@ export function SmartBudgetModal({
                 }`}
               >
                 <p className="text-xs font-bold text-[var(--fh-text)]">+ Target baru</p>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">
-                  Dibuat otomatis
-                </p>
+                <p className="text-[11px] text-[var(--fh-text-muted)]">Dibuat otomatis</p>
               </button>
               <button
                 type="button"
@@ -1077,9 +1034,7 @@ export function SmartBudgetModal({
                 }`}
               >
                 <p className="text-xs font-bold text-[var(--fh-text)]">Belum ada</p>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">
-                  Tabungan umum
-                </p>
+                <p className="text-[11px] text-[var(--fh-text-muted)]">Tabungan umum</p>
               </button>
             </div>
 
@@ -1198,9 +1153,7 @@ export function SmartBudgetModal({
               </div>
             ) : (
               <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-5 text-center space-y-1.5">
-                <p className="text-sm font-bold text-[var(--fh-text)]">
-                  Tabungan Umum Fleksibel
-                </p>
+                <p className="text-sm font-bold text-[var(--fh-text)]">Tabungan Umum Fleksibel</p>
                 <p className="text-xs text-[var(--fh-text-muted)]">
                   Porsi tabungan sebesar{' '}
                   <strong className="font-mono text-[var(--fh-mint)]">
@@ -1224,9 +1177,7 @@ export function SmartBudgetModal({
 
             <div className="rounded-[18px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
               <div className="flex items-center justify-between text-xs pb-3 border-b border-[var(--fh-border)]">
-                <span className="font-semibold text-[var(--fh-text-secondary)]">
-                  Gaji masuk
-                </span>
+                <span className="font-semibold text-[var(--fh-text-secondary)]">Gaji masuk</span>
                 <span className="font-mono font-bold text-sm text-[var(--fh-text)] tabular-nums-strict">
                   {formatIDR(monthlyNetSalary)}
                 </span>
@@ -1238,9 +1189,7 @@ export function SmartBudgetModal({
                   <span className="uppercase tracking-[0.06em] text-[#3B82F6]">
                     Kebutuhan · {needsPct}%
                   </span>
-                  <span className="font-mono text-[#3B82F6]">
-                    {formatIDR(plan.needsAmount)}
-                  </span>
+                  <span className="font-mono text-[#3B82F6]">{formatIDR(plan.needsAmount)}</span>
                 </div>
                 {plan.needsAllocations.length === 0 ? (
                   <p className="text-xs text-[var(--fh-text-muted)] italic">
@@ -1303,9 +1252,7 @@ export function SmartBudgetModal({
                   <span className="uppercase tracking-[0.06em] text-indigo-400">
                     Keinginan · {wantsPct}%
                   </span>
-                  <span className="font-mono text-indigo-400">
-                    {formatIDR(plan.wantsAmount)}
-                  </span>
+                  <span className="font-mono text-indigo-400">{formatIDR(plan.wantsAmount)}</span>
                 </div>
                 {plan.wantsAllocations.length === 0 ? (
                   <p className="text-xs text-[var(--fh-text-muted)] italic">
@@ -1395,7 +1342,8 @@ export function SmartBudgetModal({
 
             {!canManageFinance && (
               <p className="text-[11px] text-[var(--fh-amber)] text-center">
-                Peran Anda di workspace ini hanya dapat menyimpan rasio Smart Budget pribadi tanpa mengubah batas anggaran tim.
+                Peran Anda di workspace ini hanya dapat menyimpan rasio Smart Budget pribadi tanpa
+                mengubah batas anggaran tim.
               </p>
             )}
           </div>
@@ -1451,8 +1399,8 @@ export function SmartBudgetModal({
                   {saving
                     ? 'Menyimpan...'
                     : canManageFinance && plan.allEnabledLimits.length > 0
-                    ? `Pasang rencana · ${plan.allEnabledLimits.length} batas`
-                    : 'Simpan rencana Smart Budget'}
+                      ? `Pasang rencana · ${plan.allEnabledLimits.length} batas`
+                      : 'Simpan rencana Smart Budget'}
                 </Button>
               </div>
               <button

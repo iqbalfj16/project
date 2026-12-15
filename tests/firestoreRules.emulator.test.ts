@@ -17,10 +17,12 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  increment,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 
 const PROJECT_ID = 'striking-run-54cnq';
@@ -389,14 +391,19 @@ test('5. budgetSettings (daily/smart) enforce ownership and strict validation', 
   );
 });
 
-test('6. auditLogs are strictly append-only (update and delete denied for everyone)', async () => {
+test('6. auditLogs updates are denied for everyone and deletes require workspace admin role', async () => {
   const ownerA = authedDb(UID_OWNER_A);
+  const memberA = authedDb(UID_MEMBER_A);
+  const financeA = authedDb(UID_FINANCE_A);
+
   await assertFails(
     updateDoc(doc(ownerA, 'workspaces', WORKSPACE_A, 'auditLogs', 'log_1'), {
       summary: 'Tampered log',
     })
   );
-  await assertFails(deleteDoc(doc(ownerA, 'workspaces', WORKSPACE_A, 'auditLogs', 'log_1')));
+  await assertFails(deleteDoc(doc(memberA, 'workspaces', WORKSPACE_A, 'auditLogs', 'log_1')));
+  await assertFails(deleteDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'auditLogs', 'log_1')));
+  await assertSucceeds(deleteDoc(doc(ownerA, 'workspaces', WORKSPACE_A, 'auditLogs', 'log_1')));
 
   await assertSucceeds(
     setDoc(doc(ownerA, 'workspaces', WORKSPACE_A, 'auditLogs', 'log_2'), {
@@ -543,3 +550,94 @@ test('12. Verified owner can delete own user profile & private doc while other u
   await assertSucceeds(deleteDoc(doc(memberA, 'users', UID_MEMBER_A)));
 });
 
+test('13. Workspace invite creation, atomic join, role-escalation rejection, and self-leave', async () => {
+  const ownerA = authedDb(UID_OWNER_A);
+  const memberA = authedDb(UID_MEMBER_A);
+  const ownerB = authedDb(UID_OWNER_B);
+
+  // Regular member cannot create invites for Workspace A
+  await assertFails(
+    setDoc(doc(memberA, 'workspaceInvites', 'FH8K3P9W2M'), {
+      code: 'FH8K3P9W2M',
+      workspaceId: WORKSPACE_A,
+      workspaceName: 'Keluarga Alpha',
+      workspaceType: 'FAMILY',
+      role: 'FINANCE',
+      status: 'ACTIVE',
+      maxUses: 3,
+      usedCount: 0,
+      createdBy: UID_MEMBER_A,
+      createdByName: 'Member A',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Owner A creates an invite for Workspace A
+  await assertSucceeds(
+    setDoc(doc(ownerA, 'workspaceInvites', 'FH8K3P9W2M'), {
+      code: 'FH8K3P9W2M',
+      workspaceId: WORKSPACE_A,
+      workspaceName: 'Keluarga Alpha',
+      workspaceType: 'FAMILY',
+      role: 'FINANCE',
+      status: 'ACTIVE',
+      maxUses: 3,
+      usedCount: 0,
+      createdBy: UID_OWNER_A,
+      createdByName: 'Owner A',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Owner B cannot join with a higher role ('OWNER') than specified by invite ('FINANCE')
+  const escalatedBatch = writeBatch(ownerB);
+  escalatedBatch.set(doc(ownerB, 'workspaces', WORKSPACE_A, 'members', UID_OWNER_B), {
+    userId: UID_OWNER_B,
+    workspaceId: WORKSPACE_A,
+    displayName: 'Owner B',
+    role: 'OWNER',
+    status: 'ACTIVE',
+    inviteCode: 'FH8K3P9W2M',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  escalatedBatch.update(doc(ownerB, 'workspaceInvites', 'FH8K3P9W2M'), {
+    usedCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
+  await assertFails(escalatedBatch.commit());
+
+  // Owner B joins atomically with matching FINANCE role and workspaceRef
+  const validBatch = writeBatch(ownerB);
+  validBatch.set(doc(ownerB, 'workspaces', WORKSPACE_A, 'members', UID_OWNER_B), {
+    userId: UID_OWNER_B,
+    workspaceId: WORKSPACE_A,
+    displayName: 'Owner B',
+    role: 'FINANCE',
+    status: 'ACTIVE',
+    inviteCode: 'FH8K3P9W2M',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  validBatch.set(doc(ownerB, 'users', UID_OWNER_B, 'workspaceRefs', WORKSPACE_A), {
+    workspaceId: WORKSPACE_A,
+    userId: UID_OWNER_B,
+    name: 'Keluarga Alpha',
+    type: 'FAMILY',
+    role: 'FINANCE',
+    status: 'ACTIVE',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  validBatch.update(doc(ownerB, 'workspaceInvites', 'FH8K3P9W2M'), {
+    usedCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(validBatch.commit());
+
+  // Joined member can read Workspace A data and leave cleanly
+  await assertSucceeds(getDoc(doc(ownerB, 'workspaces', WORKSPACE_A)));
+  await assertSucceeds(deleteDoc(doc(ownerB, 'workspaces', WORKSPACE_A, 'members', UID_OWNER_B)));
+});

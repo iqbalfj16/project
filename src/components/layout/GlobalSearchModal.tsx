@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeftRight,
-  PieChart,
-  Search,
-  Tag,
-  Wallet,
-  X,
-} from 'lucide-react';
+import { ArrowLeftRight, PieChart, Search, Tag, Wallet, X } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import type { AppPage } from '../../types/finance';
 import {
@@ -22,11 +15,7 @@ interface GlobalSearchModalProps {
   onNavigate: (page: AppPage) => void;
 }
 
-export function GlobalSearchModal({
-  open,
-  onClose,
-  onNavigate,
-}: GlobalSearchModalProps) {
+export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchModalProps) {
   const { transactions, accounts, categories, budgets } = useWorkspace();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -115,7 +104,7 @@ export function GlobalSearchModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl rounded-[22px] fh-surface-card shadow-2xl overflow-hidden">
+      <div className="w-full max-w-xl rounded-[22px] fh-surface-card fh-surface-modal overflow-hidden">
         {/* Search Input Header */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--fh-border)]">
           <Search className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0" strokeWidth={1.75} />
@@ -203,8 +192,7 @@ export function GlobalSearchModal({
                   </p>
                   <div className="space-y-1">
                     {results.transactions.map((tx) => {
-                      const isPositive =
-                        tx.type === 'INCOME' || tx.type === 'RECEIVABLE_PAYMENT';
+                      const isPositive = tx.type === 'INCOME' || tx.type === 'RECEIVABLE_PAYMENT';
                       const isTransfer = tx.type === 'TRANSFER';
                       return (
                         <button
@@ -234,8 +222,8 @@ export function GlobalSearchModal({
                               isTransfer
                                 ? 'text-[var(--fh-text-secondary)]'
                                 : isPositive
-                                ? 'text-[var(--fh-mint)]'
-                                : 'text-[var(--fh-coral)]'
+                                  ? 'text-[var(--fh-mint)]'
+                                  : 'text-[var(--fh-coral)]'
                             }`}
                           >
                             {isTransfer ? '' : isPositive ? '+' : '-'}

@@ -35,10 +35,7 @@ export type DailyAllowanceSettingsInput = Omit<
   'uid' | 'createdAt' | 'updatedAt'
 >;
 
-export type SmartBudgetSettingsInput = Omit<
-  SmartBudgetSettings,
-  'uid' | 'createdAt' | 'updatedAt'
->;
+export type SmartBudgetSettingsInput = Omit<SmartBudgetSettings, 'uid' | 'createdAt' | 'updatedAt'>;
 
 function sanitizeDailyPayload(payload: DailyAllowanceSettingsInput): Record<string, unknown> {
   const excludedCategoryIds = Array.from(
@@ -68,19 +65,9 @@ function sanitizeDailyPayload(payload: DailyAllowanceSettingsInput): Record<stri
 }
 
 function sanitizeSmartPayload(payload: SmartBudgetSettingsInput): Record<string, unknown> {
-  const ratios = normalizeSmartBudgetRatios(
-    payload.needsPct,
-    payload.wantsPct,
-    payload.savingsPct
-  );
+  const ratios = normalizeSmartBudgetRatios(payload.needsPct, payload.wantsPct, payload.savingsPct);
 
-  const validRecipes: SmartBudgetRecipeId[] = [
-    'balanced',
-    'saver',
-    'urban',
-    'debt_free',
-    'custom',
-  ];
+  const validRecipes: SmartBudgetRecipeId[] = ['balanced', 'saver', 'urban', 'debt_free', 'custom'];
   const recipeId: SmartBudgetRecipeId = validRecipes.includes(payload.recipeId)
     ? payload.recipeId
     : 'custom';
@@ -145,11 +132,7 @@ function sanitizeSmartPayload(payload: SmartBudgetSettingsInput): Record<string,
 function isOfflineFirestoreError(error: unknown): boolean {
   const code = (error as { code?: string })?.code ?? '';
   const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return (
-    code === 'unavailable' ||
-    msg.includes('client is offline') ||
-    msg.includes('offline')
-  );
+  return code === 'unavailable' || msg.includes('client is offline') || msg.includes('offline');
 }
 
 async function resolveDocExistsWithFallback(
@@ -265,9 +248,7 @@ export async function saveDailyAllowanceSettings(
   }
 }
 
-export async function fetchSmartBudgetSettings(
-  uid: string
-): Promise<SmartBudgetSettings | null> {
+export async function fetchSmartBudgetSettings(uid: string): Promise<SmartBudgetSettings | null> {
   const ref = doc(db, 'users', uid, 'budgetSettings', 'smart');
   const path = `users/${uid}/budgetSettings/smart`;
   try {
@@ -365,7 +346,8 @@ export async function applySmartBudgetLimitsToWorkspace(
   existingBudgets: Budget[]
 ): Promise<{ createdCount: number; updatedCount: number }> {
   const enabledLimits = limits.filter(
-    (item) => item.enabled && item.allocatedAmount > 0 && SCHEMA_LIMITS.idRegex.test(item.categoryId)
+    (item) =>
+      item.enabled && item.allocatedAmount > 0 && SCHEMA_LIMITS.idRegex.test(item.categoryId)
   );
   if (enabledLimits.length === 0) {
     return { createdCount: 0, updatedCount: 0 };

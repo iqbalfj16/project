@@ -167,7 +167,7 @@ export function VirtualizedTransactionList({
           const deletable = canDeleteTx(tx);
           const fromAcc = accountNameMap.get(tx.accountId) ?? tx.accountId;
           const toAcc = tx.toAccountId
-            ? accountNameMap.get(tx.toAccountId) ?? tx.toAccountId
+            ? (accountNameMap.get(tx.toAccountId) ?? tx.toAccountId)
             : null;
 
           return (
@@ -185,8 +185,7 @@ export function VirtualizedTransactionList({
                     {tx.description}
                   </p>
                   <p className="mt-0.5 text-xs text-[var(--fh-text-muted)] truncate">
-                    {formatDateID(tx.transactionDate)} ·{' '}
-                    {toAcc ? `${fromAcc} → ${toAcc}` : fromAcc}
+                    {formatDateID(tx.transactionDate)} · {toAcc ? `${fromAcc} → ${toAcc}` : fromAcc}
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--fh-text-muted)]">
                     <span>{formatTxCategoryLabel(tx) || getTransactionTypeLabel(tx.type)}</span>
@@ -196,8 +195,8 @@ export function VirtualizedTransactionList({
                         tx.approvalStatus === 'APPROVED'
                           ? 'mint'
                           : tx.approvalStatus === 'PENDING'
-                          ? 'amber'
-                          : 'coral'
+                            ? 'amber'
+                            : 'coral'
                       }
                     >
                       {getApprovalStatusLabel(tx.approvalStatus)}
@@ -209,8 +208,8 @@ export function VirtualizedTransactionList({
                     isTrf
                       ? 'text-[var(--fh-text-secondary)]'
                       : isPos
-                      ? 'text-[var(--fh-mint)]'
-                      : 'text-[var(--fh-coral)]'
+                        ? 'text-[var(--fh-mint)]'
+                        : 'text-[var(--fh-coral)]'
                   }`}
                 >
                   {isTrf ? '' : isPos ? '+' : '-'}
@@ -292,8 +291,7 @@ export function VirtualizedTransactionList({
                   </td>
                   <td className="py-3.5 px-4 text-xs text-[var(--fh-text-secondary)] whitespace-nowrap">
                     {accountNameMap.get(tx.accountId) ?? tx.accountId}
-                    {tx.toAccountId &&
-                      ` → ${accountNameMap.get(tx.toAccountId) ?? tx.toAccountId}`}
+                    {tx.toAccountId && ` → ${accountNameMap.get(tx.toAccountId) ?? tx.toAccountId}`}
                   </td>
                   <td className="py-3.5 px-4 text-xs text-[var(--fh-text-muted)] whitespace-nowrap">
                     {formatTxCategoryLabel(tx) || '-'}
@@ -305,8 +303,8 @@ export function VirtualizedTransactionList({
                         tx.approvalStatus === 'APPROVED'
                           ? 'mint'
                           : tx.approvalStatus === 'PENDING'
-                          ? 'amber'
-                          : 'coral'
+                            ? 'amber'
+                            : 'coral'
                       }
                     >
                       {getApprovalStatusLabel(tx.approvalStatus)}
@@ -317,8 +315,8 @@ export function VirtualizedTransactionList({
                       isTrf
                         ? 'text-[var(--fh-text-secondary)]'
                         : isPos
-                        ? 'text-[var(--fh-mint)]'
-                        : 'text-[var(--fh-coral)]'
+                          ? 'text-[var(--fh-mint)]'
+                          : 'text-[var(--fh-coral)]'
                     }`}
                   >
                     {isTrf ? '' : isPos ? '+' : '-'}
@@ -361,7 +359,10 @@ export function VirtualizedTransactionList({
             })}
             {desktopWindow.bottomPadding > 0 && (
               <tr aria-hidden="true">
-                <td colSpan={7} style={{ height: `${desktopWindow.bottomPadding}px`, padding: 0 }} />
+                <td
+                  colSpan={7}
+                  style={{ height: `${desktopWindow.bottomPadding}px`, padding: 0 }}
+                />
               </tr>
             )}
           </tbody>

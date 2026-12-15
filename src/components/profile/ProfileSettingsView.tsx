@@ -85,13 +85,8 @@ export function ProfileSettingsView({
   onAppLockConfigChanged,
   onOpenOnboarding,
 }: ProfileSettingsViewProps) {
-  const {
-    firebaseUser,
-    userProfile,
-    userPrivateInfo,
-    updateProfileInfo,
-    changePassword,
-  } = useAuth();
+  const { firebaseUser, userProfile, userPrivateInfo, updateProfileInfo, changePassword } =
+    useAuth();
   const {
     activeWorkspace,
     activeWorkspaceId,
@@ -120,7 +115,9 @@ export function ProfileSettingsView({
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
-  const [aiServerInput, setAiServerInput] = useState(() => getCustomApiBaseUrl() || getApiBaseUrl());
+  const [aiServerInput, setAiServerInput] = useState(
+    () => getCustomApiBaseUrl() || getApiBaseUrl()
+  );
   const [testingAiServer, setTestingAiServer] = useState(false);
   const [aiServerStatus, setAiServerStatus] = useState<string | null>(null);
   const [aiServerError, setAiServerError] = useState<string | null>(null);
@@ -601,7 +598,8 @@ export function ProfileSettingsView({
               </h2>
             </div>
             <p className="text-xs text-[var(--fh-text-muted)] mt-0.5">
-              Lindungi sesi aplikasi dengan PIN 6 digit (PBKDF2-SHA256) dan cegah tangkapan layar pada perangkat Android.
+              Lindungi sesi aplikasi dengan PIN 6 digit (PBKDF2-SHA256) dan cegah tangkapan layar
+              pada perangkat Android.
             </p>
           </div>
           <span
@@ -766,7 +764,8 @@ export function ProfileSettingsView({
           </form>
         ) : (
           <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-            Akun Anda masuk menggunakan penyedia Google OAuth. Pengaturan kata sandi dikelola melalui keamanan Akun Google Anda.
+            Akun Anda masuk menggunakan penyedia Google OAuth. Pengaturan kata sandi dikelola
+            melalui keamanan Akun Google Anda.
           </p>
         )}
       </SurfaceCard>
@@ -778,7 +777,8 @@ export function ProfileSettingsView({
             Cadangan Terenkripsi (JSON AES-256) &amp; Pemulihan
           </h2>
           <p className="text-xs text-[var(--fh-text-muted)] mt-0.5">
-            Ekspor seluruh data ruang kerja terenkripsi AES-256-GCM dengan verifikasi integritas SHA-256, atau pulihkan secara aditif tanpa menimpa data yang ada.
+            Ekspor seluruh data ruang kerja terenkripsi AES-256-GCM dengan verifikasi integritas
+            SHA-256, atau pulihkan secara aditif tanpa menimpa data yang ada.
           </p>
         </div>
 
@@ -877,7 +877,11 @@ export function ProfileSettingsView({
 
           {restoreReport && (
             <div className="rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3 text-xs text-[var(--fh-mint)]">
-              Pemulihan selesai: +{restoreReport.accountsAdded} akun, +{restoreReport.categoriesAdded} kategori, +{restoreReport.budgetsAdded} anggaran, +{restoreReport.goalsAdded} target, +{restoreReport.recurringAdded} jadwal rutin, +{restoreReport.transactionsAdded} transaksi ({restoreReport.transactionsSkipped} duplikat dilewati).
+              Pemulihan selesai: +{restoreReport.accountsAdded} akun, +
+              {restoreReport.categoriesAdded} kategori, +{restoreReport.budgetsAdded} anggaran, +
+              {restoreReport.goalsAdded} target, +{restoreReport.recurringAdded} jadwal rutin, +
+              {restoreReport.transactionsAdded} transaksi ({restoreReport.transactionsSkipped}{' '}
+              duplikat dilewati).
             </div>
           )}
         </div>
@@ -904,16 +908,12 @@ export function ProfileSettingsView({
               !isOnline
                 ? 'border-amber-500/35 bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
                 : hasConfiguredApiBackend()
-                ? 'border-emerald-500/35 bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-muted)]'
+                  ? 'border-emerald-500/35 bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
+                  : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-muted)]'
             }`}
           >
             {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-            {!isOnline
-              ? 'Offline'
-              : hasConfiguredApiBackend()
-              ? 'Siap Terhubung'
-              : 'Belum Diatur'}
+            {!isOnline ? 'Offline' : hasConfiguredApiBackend() ? 'Siap Terhubung' : 'Belum Diatur'}
           </span>
         </div>
 
@@ -946,13 +946,15 @@ export function ProfileSettingsView({
                 }
                 setAiServerInput(saved.normalized);
                 if (isNativeCapacitor() && !saved.normalized) {
-                  const clearedMsg = 'URL Server AI khusus dihapus. Fitur AI memerlukan URL HTTPS pada APK Android.';
+                  const clearedMsg =
+                    'URL Server AI khusus dihapus. Fitur AI memerlukan URL HTTPS pada APK Android.';
                   setAiServerStatus(clearedMsg);
                   showToast(clearedMsg, 'info');
                   return;
                 }
                 if (!isOnline) {
-                  const offMsg = 'Perangkat sedang offline. URL tersimpan dan akan diuji saat online.';
+                  const offMsg =
+                    'Perangkat sedang offline. URL tersimpan dan akan diuji saat online.';
                   setAiServerError(offMsg);
                   showToast(offMsg, 'info');
                   return;
@@ -967,8 +969,7 @@ export function ProfileSettingsView({
                   setAiServerStatus(statusMsg);
                   showToast(statusMsg, aiReady ? 'success' : 'info');
                 } catch (err) {
-                  const msg =
-                    err instanceof Error ? err.message : 'Gagal menghubungi server AI.';
+                  const msg = err instanceof Error ? err.message : 'Gagal menghubungi server AI.';
                   setAiServerError(msg);
                   showToast(msg, 'error');
                 } finally {
@@ -1007,7 +1008,9 @@ export function ProfileSettingsView({
               </h2>
             </div>
             <p className="text-xs text-[var(--fh-text-muted)] mt-1 leading-relaxed">
-              Menghapus profil pengguna, preferensi Jatah Harian/Smart Budget pribadi, kunci PIN lokal, dan akun Firebase Authentication secara permanen. Tindakan ini tidak dapat dibatalkan.
+              Menghapus profil pengguna, preferensi Jatah Harian/Smart Budget pribadi, kunci PIN
+              lokal, dan akun Firebase Authentication secara permanen. Tindakan ini tidak dapat
+              dibatalkan.
             </p>
           </div>
           <Button
@@ -1039,7 +1042,8 @@ export function ProfileSettingsView({
       >
         <div className="space-y-4 text-xs">
           <div className="rounded-[14px] border border-rose-500/30 bg-[var(--fh-coral-soft)] p-3 text-[var(--fh-coral)] leading-relaxed">
-            <strong>Peringatan:</strong> Pastikan Anda telah mengunduh cadangan laporan jika masih diperlukan. Setelah akun dihapus, Anda tidak dapat masuk kembali dengan akun ini.
+            <strong>Peringatan:</strong> Pastikan Anda telah mengunduh cadangan laporan jika masih
+            diperlukan. Setelah akun dihapus, Anda tidak dapat masuk kembali dengan akun ini.
           </div>
 
           {!needsReauth ? (
@@ -1080,7 +1084,8 @@ export function ProfileSettingsView({
           ) : (
             <div className="space-y-3">
               <p className="text-[var(--fh-text-secondary)] leading-relaxed">
-                Sesi login Anda sudah berlangsung lebih dari 4 menit. Lakukan verifikasi ulang singkat untuk menyelesaikan penghapusan akun.
+                Sesi login Anda sudah berlangsung lebih dari 4 menit. Lakukan verifikasi ulang
+                singkat untuk menyelesaikan penghapusan akun.
               </p>
               {hasPasswordProvider && (
                 <div>
@@ -1116,8 +1121,8 @@ export function ProfileSettingsView({
                   {deletingAccount
                     ? 'Memproses...'
                     : hasPasswordProvider
-                    ? 'Verifikasi & Hapus Akun'
-                    : 'Masuk Ulang Google & Hapus'}
+                      ? 'Verifikasi & Hapus Akun'
+                      : 'Masuk Ulang Google & Hapus'}
                 </Button>
               </div>
             </div>

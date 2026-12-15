@@ -2,9 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "Sora", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --color-navy-950: #060B17;
   --color-navy-900: #0B1324;
   --color-navy-850: #101A31;
@@ -17,7 +17,7 @@
   --color-amber-400: #FBBF24;
 }
 
-/* Light theme (secondary option) */
+/* Light theme (refined architectural slate-ivory) */
 :root {
   --fh-bg: #F3F6FB;
   --fh-surface-1: #FFFFFF;
@@ -26,23 +26,23 @@
   --fh-text: #0F172A;
   --fh-text-secondary: #334155;
   --fh-text-muted: #5B6B82;
-  --fh-border: rgba(15, 23, 42, 0.09);
-  --fh-border-strong: rgba(15, 23, 42, 0.16);
+  --fh-border: rgba(15, 23, 42, 0.085);
+  --fh-border-strong: rgba(15, 23, 42, 0.15);
   --fh-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
-  --fh-card-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 250, 252, 0.65) 100%);
-  --fh-hero-gradient: linear-gradient(135deg, #0B1324 0%, #101E3A 58%, #15294F 100%);
+  --fh-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --fh-shadow-modal: 0 18px 44px -22px rgba(15, 23, 42, 0.28);
 
   --fh-accent: #2563EB;
   --fh-accent-hover: #1D4ED8;
-  --fh-accent-soft: rgba(37, 99, 235, 0.1);
+  --fh-accent-soft: rgba(37, 99, 235, 0.09);
   --fh-gold: #B48A1E;
-  --fh-gold-soft: rgba(180, 138, 30, 0.12);
+  --fh-gold-soft: rgba(180, 138, 30, 0.1);
   --fh-mint: #059669;
-  --fh-mint-soft: rgba(5, 150, 105, 0.11);
+  --fh-mint-soft: rgba(5, 150, 105, 0.095);
   --fh-coral: #E11D48;
-  --fh-coral-soft: rgba(225, 29, 72, 0.1);
+  --fh-coral-soft: rgba(225, 29, 72, 0.09);
   --fh-amber: #D97706;
-  --fh-amber-soft: rgba(217, 119, 6, 0.11);
+  --fh-amber-soft: rgba(217, 119, 6, 0.1);
   --fh-ring-focus: rgba(37, 99, 235, 0.28);
 
   --fh-radius-card: 22px;
@@ -58,24 +58,24 @@
   --fh-text: #F1F5F9;
   --fh-text-secondary: #CBD5E1;
   --fh-text-muted: #8B9BB4;
-  --fh-border: rgba(148, 163, 184, 0.14);
-  --fh-border-strong: rgba(148, 163, 184, 0.24);
-  --fh-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.055);
-  --fh-card-gradient: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.004) 100%);
-  --fh-hero-gradient: radial-gradient(120% 100% at 88% 0%, rgba(59, 130, 246, 0.18) 0%, rgba(16, 26, 49, 0) 60%), linear-gradient(155deg, #121E3A 0%, #0D162B 55%, #091020 100%);
+  --fh-border: rgba(148, 163, 184, 0.13);
+  --fh-border-strong: rgba(148, 163, 184, 0.22);
+  --fh-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.045);
+  --fh-shadow-card: 0 2px 6px rgba(2, 6, 23, 0.35);
+  --fh-shadow-modal: 0 20px 48px -20px rgba(2, 6, 23, 0.72);
 
   --fh-accent: #3B82F6;
   --fh-accent-hover: #2563EB;
-  --fh-accent-soft: rgba(59, 130, 246, 0.14);
+  --fh-accent-soft: rgba(59, 130, 246, 0.13);
   --fh-gold: #E5C158;
-  --fh-gold-soft: rgba(229, 193, 88, 0.13);
+  --fh-gold-soft: rgba(229, 193, 88, 0.12);
   --fh-mint: #34D399;
-  --fh-mint-soft: rgba(52, 211, 153, 0.13);
+  --fh-mint-soft: rgba(52, 211, 153, 0.12);
   --fh-coral: #FB7185;
-  --fh-coral-soft: rgba(251, 113, 133, 0.13);
+  --fh-coral-soft: rgba(251, 113, 133, 0.12);
   --fh-amber: #FBBF24;
-  --fh-amber-soft: rgba(251, 191, 36, 0.13);
-  --fh-ring-focus: rgba(59, 130, 246, 0.35);
+  --fh-amber-soft: rgba(251, 191, 36, 0.12);
+  --fh-ring-focus: rgba(59, 130, 246, 0.34);
 }
 
 @layer base {
@@ -83,10 +83,11 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     background-color: var(--fh-bg);
     color: var(--fh-text);
   }
@@ -103,29 +104,35 @@
 
 .fh-surface-card {
   background-color: var(--fh-surface);
-  background-image: var(--fh-card-gradient);
   border: 1px solid var(--fh-border);
-  box-shadow: var(--fh-glow);
+  box-shadow: var(--fh-glow), var(--fh-shadow-card);
 }
 
 .fh-surface-hero {
-  background-color: #0D162B;
-  background-image: var(--fh-hero-gradient);
-  border: 1px solid rgba(96, 165, 250, 0.24);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08), 0 18px 40px -24px rgba(2, 6, 23, 0.8);
+  background-color: #0B1324;
+  background-image: linear-gradient(160deg, #101A31 0%, #0B1324 100%);
+  border: 1px solid rgba(229, 193, 88, 0.22);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 12px 28px -20px rgba(2, 6, 23, 0.65);
 }
 
 .fh-surface-gold {
   background-color: var(--fh-surface);
-  background-image: linear-gradient(135deg, rgba(229, 193, 88, 0.06) 0%, rgba(229, 193, 88, 0.01) 100%);
-  border: 1px solid rgba(229, 193, 88, 0.24);
-  box-shadow: var(--fh-glow);
+  border: 1px solid rgba(229, 193, 88, 0.28);
+  box-shadow: var(--fh-glow), var(--fh-shadow-card);
+}
+
+.fh-surface-modal {
+  box-shadow: var(--fh-glow), var(--fh-shadow-modal);
+}
+
+.fh-divider {
+  border-color: var(--fh-border);
 }
 
 .fh-glass-panel {
-  background-color: color-mix(in srgb, var(--fh-surface-1) 88%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background-color: color-mix(in srgb, var(--fh-surface-1) 92%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .pt-safe {
@@ -182,7 +189,8 @@ body {
 
   .fh-surface-card,
   .fh-surface-hero,
-  .fh-surface-gold {
+  .fh-surface-gold,
+  .fh-surface-modal {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -197,4 +205,3 @@ body {
     max-width: 100% !important;
   }
 }
-

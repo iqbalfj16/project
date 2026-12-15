@@ -81,8 +81,6 @@ export async function deleteUserAccountAndPersonalData(user: User): Promise<void
     if (code === 'auth/requires-recent-login') {
       throw new ReauthenticationRequiredError();
     }
-    throw err instanceof Error
-      ? err
-      : new Error('Gagal menghapus akun Firebase Authentication.');
+    throw err instanceof Error ? err : new Error('Gagal menghapus akun Firebase Authentication.');
   }
 }

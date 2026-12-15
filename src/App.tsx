@@ -9,16 +9,13 @@ import {
   setNativePrivacyScreen,
 } from './lib/capacitor';
 import { subscribeDailyAllowanceSettings } from './services/budgetSettingsService';
+import {
+  capturePendingInviteFromUrl,
+  peekPendingInviteCode,
+} from './services/workspaceInviteService';
 import type { AppPage, DailyAllowanceSettings, TransactionType } from './types/finance';
-import {
-  loadAppLockConfig,
-  shouldTriggerAutoLock,
-  type AppLockConfig,
-} from './utils/appLock';
-import {
-  generateWorkspaceNotifications,
-  loadNotificationState,
-} from './utils/notificationEngine';
+import { loadAppLockConfig, shouldTriggerAutoLock, type AppLockConfig } from './utils/appLock';
+import { generateWorkspaceNotifications, loadNotificationState } from './utils/notificationEngine';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ToastProvider';
 import { AppShell } from './components/layout/AppShell';
@@ -44,7 +41,9 @@ const DashboardView = lazy(() =>
   import('./components/dashboard/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
 const TransactionsView = lazy(() =>
-  import('./components/transactions/TransactionsView').then((m) => ({ default: m.TransactionsView }))
+  import('./components/transactions/TransactionsView').then((m) => ({
+    default: m.TransactionsView,
+  }))
 );
 const AccountsView = lazy(() =>
   import('./components/accounts/AccountsView').then((m) => ({ default: m.AccountsView }))
@@ -82,6 +81,9 @@ const FinanceAIView = lazy(() =>
   import('./components/ai/FinanceAIView').then((m) => ({ default: m.FinanceAIView }))
 );
 
+// Capture ?invite=CODE immediately before React effects strip/mutate URL or render children
+capturePendingInviteFromUrl();
+
 function AuthenticatedWorkspaceApp() {
   const { firebaseUser, userProfile, logout } = useAuth();
   const {
@@ -97,7 +99,9 @@ function AuthenticatedWorkspaceApp() {
   const uid = firebaseUser?.uid ?? '';
   const wsId = activeWorkspaceId ?? '';
 
-  const [activePage, setActivePage] = useState<AppPage>('dashboard');
+  const [activePage, setActivePage] = useState<AppPage>(() =>
+    capturePendingInviteFromUrl() || peekPendingInviteCode() ? 'workspaces' : 'dashboard'
+  );
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddType, setQuickAddType] = useState<TransactionType>('EXPENSE');
   const [quickAddAccountId, setQuickAddAccountId] = useState<string | undefined>(undefined);
@@ -105,9 +109,7 @@ function AuthenticatedWorkspaceApp() {
   const [dailySettings, setDailySettings] = useState<DailyAllowanceSettings | null>(null);
   const [notifVersion, setNotifVersion] = useState(0);
 
-  const [appLockConfig, setAppLockConfig] = useState<AppLockConfig>(() =>
-    loadAppLockConfig(uid)
-  );
+  const [appLockConfig, setAppLockConfig] = useState<AppLockConfig>(() => loadAppLockConfig(uid));
   const [isAppLocked, setIsAppLocked] = useState<boolean>(() => loadAppLockConfig(uid).enabled);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
     () => Boolean(uid) && !hasCompletedOnboarding(uid)
@@ -223,9 +225,7 @@ function AuthenticatedWorkspaceApp() {
         );
       case 'accounts':
         return (
-          <AccountsView
-            onQuickAddForAccount={(accId) => openQuickAddModal('EXPENSE', accId)}
-          />
+          <AccountsView onQuickAddForAccount={(accId) => openQuickAddModal('EXPENSE', accId)} />
         );
       case 'budgets':
       case 'categories':
@@ -331,6 +331,7 @@ function MainRouter() {
   const { authReady, firebaseUser, profileLoading } = useAuth();
 
   useEffect(() => {
+    capturePendingInviteFromUrl();
     return registerNativeKeyboardListeners();
   }, []);
 
@@ -343,7 +344,7 @@ function MainRouter() {
   if (!authReady || profileLoading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--fh-bg)] p-6">
-        <div className="h-12 w-12 rounded-[14px] bg-gradient-to-br from-blue-500 to-blue-700 text-white font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse shadow-lg">
+        <div className="h-12 w-12 rounded-[14px] bg-[#0B1324] dark:bg-[#162342] border border-[#E5C158]/40 text-[#E5C158] font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse">
           FH
         </div>
         <p className="text-sm font-medium text-[var(--fh-text-muted)]">

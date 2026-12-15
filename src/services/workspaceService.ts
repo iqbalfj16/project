@@ -1,10 +1,12 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getCountFromServer,
   getDoc,
   getDocs,
   increment,
+  limit,
   query,
   runTransaction,
   serverTimestamp,
@@ -75,6 +77,82 @@ export async function writeAuditLog(
   }
 }
 
+export async function deleteAuditLogRecord(
+  workspaceId: string,
+  memberRole: UserRole,
+  logId: string
+): Promise<void> {
+  if (!['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(memberRole)) {
+    throw new Error('Hanya Pemilik atau Admin ruang kerja yang dapat menghapus jejak audit.');
+  }
+  const cleanLogId = clampString(logId, SCHEMA_LIMITS.idMaxLength);
+  if (!cleanLogId) {
+    throw new Error('ID catatan audit tidak valid.');
+  }
+
+  const path = `workspaces/${workspaceId}/auditLogs/${cleanLogId}`;
+  try {
+    await deleteDoc(doc(db, 'workspaces', workspaceId, 'auditLogs', cleanLogId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function inspectAllAuditLogsDeletion(
+  workspaceId: string
+): Promise<{ totalCount: number }> {
+  const path = `workspaces/${workspaceId}/auditLogs`;
+  try {
+    const snap = await getCountFromServer(collection(db, 'workspaces', workspaceId, 'auditLogs'));
+    return { totalCount: snap.data().count };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteAllAuditLogsRecord(
+  workspaceId: string,
+  memberRole: UserRole
+): Promise<{ deletedCount: number }> {
+  if (!['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(memberRole)) {
+    throw new Error(
+      'Hanya Pemilik atau Admin ruang kerja yang dapat menghapus keseluruhan jejak audit.'
+    );
+  }
+
+  const path = `workspaces/${workspaceId}/auditLogs`;
+  const auditCol = collection(db, 'workspaces', workspaceId, 'auditLogs');
+  const CHUNK_LIMIT = 400;
+  let deletedCount = 0;
+
+  while (true) {
+    let snap;
+    try {
+      snap = await getDocs(query(auditCol, limit(CHUNK_LIMIT)));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+
+    if (snap.empty) break;
+
+    const batch = writeBatch(db);
+    for (const d of snap.docs) {
+      batch.delete(d.ref);
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+
+    deletedCount += snap.docs.length;
+    if (snap.docs.length < CHUNK_LIMIT) break;
+  }
+
+  return { deletedCount };
+}
+
 export async function ensureUserProfileAndWorkspace(
   user: User,
   preferredTheme: ThemeMode = 'light'
@@ -97,7 +175,10 @@ export async function ensureUserProfileAndWorkspace(
     user.displayName || user.email?.split('@')[0] || 'Pengguna Finance Hub',
     SCHEMA_LIMITS.displayNameMaxLength
   );
-  const email = clampString(user.email || 'pengguna@financehub.local', SCHEMA_LIMITS.emailMaxLength);
+  const email = clampString(
+    user.email || 'pengguna@financehub.local',
+    SCHEMA_LIMITS.emailMaxLength
+  );
   const workspaceId = generateSafeId('ws');
 
   const batch = writeBatch(db);
@@ -204,7 +285,10 @@ export async function updateUserProfileData(
     profileUpdates.photoURL = clampString(updates.photoURL, SCHEMA_LIMITS.photoUrlMaxLength);
   }
   if (updates.defaultWorkspaceId !== undefined) {
-    profileUpdates.defaultWorkspaceId = clampString(updates.defaultWorkspaceId, SCHEMA_LIMITS.idMaxLength);
+    profileUpdates.defaultWorkspaceId = clampString(
+      updates.defaultWorkspaceId,
+      SCHEMA_LIMITS.idMaxLength
+    );
   }
   if (updates.theme !== undefined) {
     profileUpdates.theme = updates.theme;
@@ -242,7 +326,10 @@ export async function createWorkspaceRecord(
   if (!cleanName) throw new Error('Nama ruang kerja wajib diisi.');
 
   const workspaceId = generateSafeId('ws');
-  const cleanUserName = clampString(userName || user.displayName || 'Pemilik', SCHEMA_LIMITS.displayNameMaxLength);
+  const cleanUserName = clampString(
+    userName || user.displayName || 'Pemilik',
+    SCHEMA_LIMITS.displayNameMaxLength
+  );
   const threshold = Math.max(0, Number(payload.approvalThreshold) || 0);
 
   const wsData: Record<string, unknown> = {
@@ -257,7 +344,10 @@ export async function createWorkspaceRecord(
     updatedAt: serverTimestamp(),
   };
   if (payload.description && payload.description.trim()) {
-    wsData.description = clampString(payload.description, SCHEMA_LIMITS.workspaceDescriptionMaxLength);
+    wsData.description = clampString(
+      payload.description,
+      SCHEMA_LIMITS.workspaceDescriptionMaxLength
+    );
   }
 
   const batch = writeBatch(db);
@@ -288,15 +378,25 @@ export async function createWorkspaceRecord(
     handleFirestoreError(error, OperationType.CREATE, `workspaces/${workspaceId}`);
   }
 
-  await writeAuditLog(
-    workspaceId,
-    user.uid,
-    cleanUserName,
-    'WORKSPACE_CREATED',
-    'WORKSPACE',
-    workspaceId,
-    `Membuat ruang kerja ${payload.type.toLowerCase()} "${cleanName}".`
-  );
+  try {
+    await seedIndonesianDefaultCategories(workspaceId, user);
+  } catch {
+    // Non-fatal if category seeding fails offline
+  }
+
+  try {
+    await writeAuditLog(
+      workspaceId,
+      user.uid,
+      cleanUserName,
+      'WORKSPACE_CREATED',
+      'WORKSPACE',
+      workspaceId,
+      `Membuat ruang kerja ${payload.type.toLowerCase()} "${cleanName}".`
+    );
+  } catch {
+    // Non-fatal
+  }
 
   return workspaceId;
 }
@@ -358,7 +458,11 @@ export async function createFinancialAccount(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `workspaces/${workspaceId}/accounts/${accountId}`);
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `workspaces/${workspaceId}/accounts/${accountId}`
+    );
   }
 
   return accountId;
@@ -400,8 +504,8 @@ export async function updateFinancialAccountRecord(
     updates.status === 'ARCHIVED'
       ? 'ACCOUNT_ARCHIVED'
       : updates.status === 'ACTIVE' && account.status === 'ARCHIVED'
-      ? 'ACCOUNT_RESTORED'
-      : 'ACCOUNT_UPDATED';
+        ? 'ACCOUNT_RESTORED'
+        : 'ACCOUNT_UPDATED';
 
   const batch = writeBatch(db);
   batch.update(doc(db, 'workspaces', workspaceId, 'accounts', account.id), payload);
@@ -423,7 +527,11 @@ export async function updateFinancialAccountRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/accounts/${account.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${workspaceId}/accounts/${account.id}`
+    );
   }
 }
 
@@ -566,7 +674,11 @@ export async function deleteFinancialAccountRecord(
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/accounts/${account.id}`);
+      handleFirestoreError(
+        error,
+        OperationType.DELETE,
+        `workspaces/${workspaceId}/accounts/${account.id}`
+      );
     }
   }
 
@@ -591,7 +703,11 @@ export async function deleteFinancialAccountRecord(
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/accounts/${account.id}`);
+      handleFirestoreError(
+        error,
+        OperationType.DELETE,
+        `workspaces/${workspaceId}/accounts/${account.id}`
+      );
     }
   }
 
@@ -733,10 +849,13 @@ export async function reconcileAccountBalanceRecord(
     ) {
       throw error;
     }
-    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/accounts/${account.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `workspaces/${workspaceId}/accounts/${account.id}`
+    );
   }
 }
-
 
 export async function seedIndonesianDefaultCategories(
   workspaceId: string,
@@ -806,7 +925,11 @@ export async function createCategoryRecord(
   try {
     await setDoc(doc(db, 'workspaces', workspaceId, 'categories', catId), data);
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `workspaces/${workspaceId}/categories/${catId}`);
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `workspaces/${workspaceId}/categories/${catId}`
+    );
   }
   return catId;
 }
@@ -854,7 +977,11 @@ export async function updateCategoryRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/categories/${category.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${workspaceId}/categories/${category.id}`
+    );
   }
 }
 
@@ -953,7 +1080,6 @@ export async function deleteCategoryRecord(
   return { deletedBudgetsCount };
 }
 
-
 export async function createBudgetRecord(
   workspaceId: string,
   user: User,
@@ -1005,7 +1131,11 @@ export async function createBudgetRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `workspaces/${workspaceId}/budgets/${budgetId}`);
+    handleFirestoreError(
+      error,
+      OperationType.CREATE,
+      `workspaces/${workspaceId}/budgets/${budgetId}`
+    );
   }
 
   return budgetId;
@@ -1059,19 +1189,15 @@ export async function updateBudgetRecord(
     workspaceId,
     userId: user.uid,
     userName: cleanUserName,
-    action: isArchiving
-      ? 'BUDGET_ARCHIVED'
-      : isRestoring
-      ? 'BUDGET_RESTORED'
-      : 'BUDGET_UPDATED',
+    action: isArchiving ? 'BUDGET_ARCHIVED' : isRestoring ? 'BUDGET_RESTORED' : 'BUDGET_UPDATED',
     module: 'BUDGETS',
     recordId: budget.id,
     summary: clampString(
       isArchiving
         ? `Mengarsipkan anggaran "${budget.categoryName}".`
         : isRestoring
-        ? `Mengaktifkan kembali anggaran "${budget.categoryName}".`
-        : `Memperbarui anggaran "${budget.categoryName}" menjadi ${formatIDR(nextAllocated)} (${nextPeriod === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}).`,
+          ? `Mengaktifkan kembali anggaran "${budget.categoryName}".`
+          : `Memperbarui anggaran "${budget.categoryName}" menjadi ${formatIDR(nextAllocated)} (${nextPeriod === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}).`,
       SCHEMA_LIMITS.auditSummaryMaxLength
     ),
     createdAt: serverTimestamp(),
@@ -1080,7 +1206,11 @@ export async function updateBudgetRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/budgets/${budget.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${workspaceId}/budgets/${budget.id}`
+    );
   }
 }
 
@@ -1118,7 +1248,11 @@ export async function deleteBudgetRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/budgets/${budget.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `workspaces/${workspaceId}/budgets/${budget.id}`
+    );
   }
 }
 

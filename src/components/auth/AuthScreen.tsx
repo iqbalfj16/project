@@ -47,7 +47,7 @@ export function AuthScreen() {
   if (firebaseUser && !firebaseUser.emailVerified) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--fh-bg)] p-6">
-        <div className="w-full max-w-md rounded-[24px] fh-surface-card p-8 shadow-2xl">
+        <div className="w-full max-w-md rounded-[24px] fh-surface-card fh-surface-modal p-8">
           <div className="flex items-center justify-between mb-6">
             <span className="font-display text-lg font-bold tracking-tight text-[var(--fh-text)]">
               FINANCE HUB
@@ -69,10 +69,8 @@ export function AuthScreen() {
           </h1>
           <p className="mt-2 text-sm text-[var(--fh-text-muted)] leading-relaxed">
             Demi keamanan data keuangan Anda, tautan verifikasi telah dikirim ke{' '}
-            <span className="font-semibold text-[var(--fh-text)]">
-              {firebaseUser.email}
-            </span>
-            . Klik tautan pada email tersebut lalu tekan tombol periksa status di bawah ini.
+            <span className="font-semibold text-[var(--fh-text)]">{firebaseUser.email}</span>. Klik
+            tautan pada email tersebut lalu tekan tombol periksa status di bawah ini.
           </p>
 
           <div className="mt-6 flex flex-col gap-3">
@@ -82,8 +80,20 @@ export function AuthScreen() {
               onClick={async () => {
                 setSubmitting(true);
                 try {
-                  await refreshAuthUser();
-                  showToast('Status verifikasi diperiksa.', 'info');
+                  const verified = await refreshAuthUser();
+                  if (verified) {
+                    showToast('Email berhasil diverifikasi! Memuat ruang kerja Anda...', 'success');
+                  } else {
+                    showToast(
+                      'Email belum terdeteksi terverifikasi. Klik tautan di inbox/spam Anda lalu tekan tombol ini lagi.',
+                      'info'
+                    );
+                  }
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : 'Gagal memeriksa status verifikasi.',
+                    'error'
+                  );
                 } finally {
                   setSubmitting(false);
                 }
@@ -102,7 +112,10 @@ export function AuthScreen() {
                   await resendVerificationEmail();
                   showToast('Email verifikasi baru telah dikirim.', 'success');
                 } catch (err) {
-                  showToast(err instanceof Error ? err.message : 'Gagal mengirim ulang email.', 'error');
+                  showToast(
+                    err instanceof Error ? err.message : 'Gagal mengirim ulang email.',
+                    'error'
+                  );
                 } finally {
                   setSubmitting(false);
                 }
@@ -185,12 +198,17 @@ export function AuthScreen() {
       <div className="lg:w-[46%] fh-surface-hero text-white p-8 pt-[calc(env(safe-area-inset-top,0px)+2rem)] lg:p-14 flex flex-col justify-between">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-[12px] bg-[#2563EB] flex items-center justify-center font-display font-bold text-white text-base shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]">
+            <div className="h-9 w-9 rounded-[12px] bg-[#101A31] border border-[#E5C158]/45 flex items-center justify-center font-display font-bold text-[#E5C158] text-sm">
               FH
             </div>
-            <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
-              FINANCE HUB
-            </span>
+            <div>
+              <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap block">
+                FINANCE HUB
+              </span>
+              <span className="text-[10px] font-medium tracking-wider uppercase text-slate-400 block">
+                Manajemen Keuangan
+              </span>
+            </div>
           </div>
           <button
             type="button"
@@ -210,7 +228,8 @@ export function AuthScreen() {
             Kendali penuh atas keuangan pribadi, keluarga, dan bisnis Anda.
           </h1>
           <p className="mt-4 text-sm lg:text-base text-slate-300 leading-relaxed">
-            Kelola arus kas, alokasi anggaran Smart Budget, jatah harian otomatis, persetujuan berjenjang, dan pencatatan akun dalam ruang kerja yang terisolasi dan aman.
+            Kelola arus kas, alokasi anggaran Smart Budget, jatah harian otomatis, persetujuan
+            berjenjang, dan pencatatan akun dalam ruang kerja yang terisolasi dan aman.
           </p>
 
           <div className="mt-8 space-y-4 border-t border-white/10 pt-6 text-sm text-slate-200">
@@ -219,7 +238,8 @@ export function AuthScreen() {
               <div>
                 <p className="font-semibold text-white">Isolasi Ruang Kerja &amp; RBAC</p>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Pemisahan ketat antara data pribadi, keluarga, dan entitas bisnis dengan peran Pemilik, Keuangan, Penyetuju, dan Anggota.
+                  Pemisahan ketat antara data pribadi, keluarga, dan entitas bisnis dengan peran
+                  Pemilik, Keuangan, Penyetuju, dan Anggota.
                 </p>
               </div>
             </div>
@@ -228,7 +248,8 @@ export function AuthScreen() {
               <div>
                 <p className="font-semibold text-white">Akuntansi Rupiah &amp; Audit Trail</p>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Pembaruan saldo atomik tanpa penghitungan ganda transfer, lengkap dengan riwayat audit yang tidak dapat diubah.
+                  Pembaruan saldo atomik tanpa penghitungan ganda transfer, lengkap dengan riwayat
+                  audit yang tidak dapat diubah.
                 </p>
               </div>
             </div>
@@ -251,7 +272,7 @@ export function AuthScreen() {
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
 
-        <div className="w-full max-w-md rounded-[24px] fh-surface-card p-6 sm:p-8 shadow-2xl">
+        <div className="w-full max-w-md rounded-[24px] fh-surface-card fh-surface-modal p-6 sm:p-8">
           {/* Segmented Mode Tabs */}
           <div className="grid grid-cols-3 gap-1 p-1 rounded-[14px] bg-[var(--fh-surface-1)] border border-[var(--fh-border)] mb-6">
             <button
@@ -294,15 +315,15 @@ export function AuthScreen() {
               {mode === 'login'
                 ? 'Masuk ke Akun Anda'
                 : mode === 'register'
-                ? 'Buat Akun Baru'
-                : 'Atur Ulang Kata Sandi'}
+                  ? 'Buat Akun Baru'
+                  : 'Atur Ulang Kata Sandi'}
             </h2>
             <p className="mt-1 text-sm text-[var(--fh-text-muted)]">
               {mode === 'login'
                 ? 'Akses dasbor keuangan pribadi, keluarga, dan bisnis.'
                 : mode === 'register'
-                ? 'Mulai kelola arus kas dan anggaran Anda secara terstruktur.'
-                : 'Masukkan email terdaftar untuk menerima tautan pemulihan.'}
+                  ? 'Mulai kelola arus kas dan anggaran Anda secara terstruktur.'
+                  : 'Masukkan email terdaftar untuk menerima tautan pemulihan.'}
             </p>
           </div>
 
@@ -314,7 +335,8 @@ export function AuthScreen() {
 
           {resetSent && mode === 'forgot' && (
             <div className="mb-5 rounded-[14px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] px-4 py-3 text-xs text-[var(--fh-mint)] leading-relaxed">
-              Tautan pengaturan ulang kata sandi telah dikirim ke email Anda. Periksa kotak masuk atau folder spam.
+              Tautan pengaturan ulang kata sandi telah dikirim ke email Anda. Periksa kotak masuk
+              atau folder spam.
             </div>
           )}
 
@@ -452,10 +474,10 @@ export function AuthScreen() {
                 {submitting
                   ? 'Memproses...'
                   : mode === 'login'
-                  ? 'Masuk'
-                  : mode === 'register'
-                  ? 'Buat Akun'
-                  : 'Kirim Tautan Pemulihan'}
+                    ? 'Masuk'
+                    : mode === 'register'
+                      ? 'Buat Akun'
+                      : 'Kirim Tautan Pemulihan'}
               </span>
               {!submitting && <ArrowRight className="h-4 w-4" />}
             </button>

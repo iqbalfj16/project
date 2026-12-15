@@ -81,7 +81,9 @@ test('Android native configuration enables Google Auth dependencies, safe fallba
   assert.match(appGradle, /com\.google\.firebase:firebase-auth/);
   assert.match(appGradle, /default_web_client_id/);
 
-  const mainActivity = readProjectFile('android/app/src/main/java/id/financehub/app/MainActivity.java');
+  const mainActivity = readProjectFile(
+    'android/app/src/main/java/id/financehub/app/MainActivity.java'
+  );
   assert.match(mainActivity, /FinanceHubDevicePlugin\.class/);
   assert.match(mainActivity, /ensureFallbackFirebaseApp/);
 
@@ -110,9 +112,11 @@ test('Android native configuration enables Google Auth dependencies, safe fallba
 
 test('GitHub Actions Android release workflow enforces lint, rules ESLint, tests, Emulator verification, and secret leak scan', () => {
   const workflow = readProjectFile('.github/workflows/build-android-apk.yml');
+  const pkgJson = readProjectFile('package.json');
   assert.match(workflow, /npm run lint/);
   assert.match(workflow, /npx eslint firestore\.rules/);
-  assert.match(workflow, /phase2Android\.test\.ts/);
+  assert.match(workflow, /npm run test/);
+  assert.match(pkgJson, /phase2Android\.test\.ts/);
   assert.match(workflow, /emulators:exec --only firestore/);
   assert.match(workflow, /grep -rnIE .*GEMINI_API_KEY.*dist\/assets/);
 });

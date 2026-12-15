@@ -12,10 +12,7 @@ import {
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import type { RecurringFrequency, RecurringTransaction } from '../../types/finance';
 import { formatIDR, getTodayISO, getTransactionTypeLabel } from '../../utils/formatters';
-import {
-  getRecurringFrequencyLabel,
-  isRecurringDue,
-} from '../../utils/recurringUtils';
+import { getRecurringFrequencyLabel, isRecurringDue } from '../../utils/recurringUtils';
 import { useToast } from '../ToastProvider';
 import {
   Button,
@@ -48,10 +45,7 @@ export function RecurringTransactionsPanel() {
   const { showToast } = useToast();
   const todayISO = getTodayISO();
 
-  const activeAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'ACTIVE'),
-    [accounts]
-  );
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === 'ACTIVE'), [accounts]);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -93,9 +87,7 @@ export function RecurringTransactionsPanel() {
   const filteredCategories = useMemo(
     () =>
       categories.filter(
-        (c) =>
-          c.isActive &&
-          (type === 'INCOME' ? c.type === 'INCOME' : c.type === 'EXPENSE')
+        (c) => c.isActive && (type === 'INCOME' ? c.type === 'INCOME' : c.type === 'EXPENSE')
       ),
     [categories, type]
   );
@@ -204,7 +196,10 @@ export function RecurringTransactionsPanel() {
 
   return (
     <div className="space-y-4">
-      <SurfaceCard padding="md" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <SurfaceCard
+        padding="md"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Repeat className="h-4 w-4 text-[var(--fh-accent)]" />
@@ -213,7 +208,8 @@ export function RecurringTransactionsPanel() {
             </h2>
           </div>
           <p className="text-xs text-[var(--fh-text-muted)] mt-1 leading-relaxed">
-            Catat sewa kos, gaji bulanan, cicilan, atau langganan dengan 1 ketukan dan perbarui jadwal jatuh tempo secara otomatis tanpa duplikasi.
+            Catat sewa kos, gaji bulanan, cicilan, atau langganan dengan 1 ketukan dan perbarui
+            jadwal jatuh tempo secara otomatis tanpa duplikasi.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -226,13 +222,16 @@ export function RecurringTransactionsPanel() {
               onClick={() => void handleExecuteAllDue()}
             >
               <CheckCircle2 className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
-              {runningAllDue
-                ? 'Memproses...'
-                : `Catat Semua Jatuh Tempo (${dueItems.length})`}
+              {runningAllDue ? 'Memproses...' : `Catat Semua Jatuh Tempo (${dueItems.length})`}
             </Button>
           )}
           {canManageFinance && (
-            <Button type="button" size="sm" onClick={openCreateModal} disabled={activeAccounts.length === 0}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={openCreateModal}
+              disabled={activeAccounts.length === 0}
+            >
               <Plus className="h-4 w-4" />
               Buat Jadwal
             </Button>
@@ -260,7 +259,9 @@ export function RecurringTransactionsPanel() {
           {sortedItems.map((item) => {
             const due = isRecurringDue(item, todayISO);
             const accName = accountMap.get(item.accountId) ?? item.accountId;
-            const toAccName = item.toAccountId ? accountMap.get(item.toAccountId) ?? item.toAccountId : null;
+            const toAccName = item.toAccountId
+              ? (accountMap.get(item.toAccountId) ?? item.toAccountId)
+              : null;
             const isPaused = item.status === 'PAUSED';
 
             return (
@@ -275,7 +276,8 @@ export function RecurringTransactionsPanel() {
                       {item.title}
                     </h3>
                     <p className="text-xs text-[var(--fh-text-muted)] mt-0.5 truncate">
-                      {getTransactionTypeLabel(item.type)} · {getRecurringFrequencyLabel(item.frequency)} ·{' '}
+                      {getTransactionTypeLabel(item.type)} ·{' '}
+                      {getRecurringFrequencyLabel(item.frequency)} ·{' '}
                       {toAccName ? `${accName} → ${toAccName}` : accName}
                     </p>
                   </div>
@@ -284,8 +286,8 @@ export function RecurringTransactionsPanel() {
                       item.type === 'INCOME'
                         ? 'text-[var(--fh-mint)]'
                         : item.type === 'TRANSFER'
-                        ? 'text-[var(--fh-accent)]'
-                        : 'text-[var(--fh-coral)]'
+                          ? 'text-[var(--fh-accent)]'
+                          : 'text-[var(--fh-coral)]'
                     }`}
                   >
                     {item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '-' : ''}
@@ -302,9 +304,7 @@ export function RecurringTransactionsPanel() {
                     {due && (
                       <span className="text-[var(--fh-amber)] font-semibold">· Jatuh tempo</span>
                     )}
-                    {isPaused && (
-                      <span className="text-[var(--fh-text-muted)]">· Dijeda</span>
-                    )}
+                    {isPaused && <span className="text-[var(--fh-text-muted)]">· Dijeda</span>}
                   </div>
 
                   {item.lastExecutedDate && (

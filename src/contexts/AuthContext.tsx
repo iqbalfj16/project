@@ -1,16 +1,10 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
   getRedirectResult,
   GoogleAuthProvider,
-  onAuthStateChanged,
+  onIdTokenChanged,
   reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -30,11 +24,10 @@ import {
   nativeGoogleSignOut,
   registerAppResumeListener,
 } from '../lib/capacitor';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import {
-  ensureUserProfileAndWorkspace,
-  updateUserProfileData,
-} from '../services/workspaceService';
+import { auth, db } from '../lib/firebase';
+import { logAppError } from '../services/errorReporting';
+import { parseFriendlySyncError } from '../services/workspaceInviteService';
+import { ensureUserProfileAndWorkspace, updateUserProfileData } from '../services/workspaceService';
 import type { UserPrivateInfo, UserProfile } from '../types/finance';
 import { useTheme } from './ThemeContext';
 
@@ -51,9 +44,13 @@ interface AuthContextValue {
   registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
-  refreshAuthUser: () => Promise<void>;
+  refreshAuthUser: () => Promise<boolean>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
-  updateProfileInfo: (updates: { displayName?: string; photoURL?: string; phone?: string }) => Promise<void>;
+  updateProfileInfo: (updates: {
+    displayName?: string;
+    photoURL?: string;
+    phone?: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -95,41 +92,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { theme, setTheme } = useTheme();
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [emailVerifiedState, setEmailVerifiedState] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [userPrivateInfo, setUserPrivateInfo] = useState<UserPrivateInfo | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const bootstrappedUidRef = useRef<string | null>(null);
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   useEffect(() => {
     void getRedirectResult(auth).catch((error) => {
       setAuthError(mapFirebaseAuthError(error));
     });
 
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
       setFirebaseUser(user);
+      setEmailVerifiedState(Boolean(user?.emailVerified));
       setAuthReady(true);
 
       if (!user) {
+        bootstrappedUidRef.current = null;
         setUserProfile(null);
         setUserPrivateInfo(null);
         setProfileLoading(false);
         return;
       }
 
-      if (user.emailVerified) {
+      if (user.emailVerified && bootstrappedUidRef.current !== user.uid) {
         setProfileLoading(true);
         try {
-          const profile = await ensureUserProfileAndWorkspace(user, theme);
+          // Ensure Firestore receives a fresh JWT containing email_verified: true
+          const tokenResult = await user.getIdTokenResult();
+          if (!tokenResult.claims.email_verified) {
+            await user.getIdToken(true);
+          }
+
+          const profile = await ensureUserProfileAndWorkspace(user, themeRef.current);
+          bootstrappedUidRef.current = user.uid;
           setUserProfile(profile);
-          if (profile.theme && profile.theme !== theme) {
+          if (profile.theme && profile.theme !== themeRef.current) {
             setTheme(profile.theme);
           }
         } catch (err) {
           console.error('Gagal menginisialisasi profil pengguna:', err);
           setAuthError(
-            err instanceof Error
-              ? err.message
-              : 'Gagal memuat atau membuat profil pengguna di Firestore.'
+            parseFriendlySyncError(err, 'Gagal memuat atau membuat profil pengguna di Firestore.')
           );
         } finally {
           setProfileLoading(false);
@@ -138,10 +149,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     return unsubscribe;
-  }, []);
+  }, [setTheme]);
 
   useEffect(() => {
-    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
+    if (!authReady || !firebaseUser || !emailVerifiedState) return;
 
     const uid = firebaseUser.uid;
     const unsubProfile = onSnapshot(
@@ -152,7 +163,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+        logAppError(
+          'Auth:ProfileListener',
+          error instanceof Error ? error.message : String(error),
+          {
+            path: `users/${uid}`,
+          }
+        );
       }
     );
 
@@ -164,7 +181,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${uid}/private/info`);
+        logAppError(
+          'Auth:PrivateListener',
+          error instanceof Error ? error.message : String(error),
+          {
+            path: `users/${uid}/private/info`,
+          }
+        );
       }
     );
 
@@ -172,17 +195,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       unsubProfile();
       unsubPrivate();
     };
-  }, [authReady, firebaseUser]);
+  }, [authReady, firebaseUser, emailVerifiedState]);
 
-  // Refresh auth user on Android app resume if user just verified email outside app
+  // Refresh auth user and force JWT token refresh on Android app resume after verifying email externally
   useEffect(() => {
     return registerAppResumeListener(() => {
-      if (auth.currentUser && !auth.currentUser.emailVerified) {
-        void auth.currentUser.reload().then(() => {
-          if (auth.currentUser) {
-            setFirebaseUser({ ...auth.currentUser } as User);
-          }
-        }).catch(() => {});
+      const current = auth.currentUser;
+      if (current && !current.emailVerified) {
+        void current
+          .reload()
+          .then(async () => {
+            if (auth.currentUser?.emailVerified) {
+              await auth.currentUser.getIdToken(true);
+              setFirebaseUser(auth.currentUser);
+              setEmailVerifiedState(true);
+            }
+          })
+          .catch(() => {});
       }
     });
   }, []);
@@ -289,14 +318,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const refreshAuthUser = async () => {
-    if (!auth.currentUser) return;
+  const refreshAuthUser = async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    setAuthError(null);
     await auth.currentUser.reload();
-    setFirebaseUser({ ...auth.currentUser } as User);
-    if (auth.currentUser.emailVerified) {
-      const profile = await ensureUserProfileAndWorkspace(auth.currentUser, theme);
-      setUserProfile(profile);
+    if (!auth.currentUser.emailVerified) {
+      setEmailVerifiedState(false);
+      return false;
     }
+
+    // Force-refresh ID token so Firestore Security Rules immediately see email_verified == true
+    await auth.currentUser.getIdToken(true);
+    setFirebaseUser(auth.currentUser);
+    setEmailVerifiedState(true);
+
+    if (bootstrappedUidRef.current !== auth.currentUser.uid) {
+      setProfileLoading(true);
+      try {
+        const profile = await ensureUserProfileAndWorkspace(auth.currentUser, themeRef.current);
+        bootstrappedUidRef.current = auth.currentUser.uid;
+        setUserProfile(profile);
+      } finally {
+        setProfileLoading(false);
+      }
+    }
+    return true;
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {

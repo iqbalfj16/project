@@ -44,10 +44,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               t.variant === 'success'
                 ? 'border-emerald-500/35'
                 : t.variant === 'error'
-                ? 'border-rose-500/40'
-                : t.variant === 'warning'
-                ? 'border-amber-500/40'
-                : 'border-blue-500/35'
+                  ? 'border-rose-500/40'
+                  : t.variant === 'warning'
+                    ? 'border-amber-500/40'
+                    : 'border-blue-500/35'
             }`}
           >
             {t.variant === 'success' && (

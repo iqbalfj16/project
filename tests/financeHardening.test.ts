@@ -101,11 +101,26 @@ test('1. > 120 transactions: merges 250 paged transactions without truncation an
 test('2. Historical pagination: deduplicates overlapping live vs cursor pages and preserves real-time updates', () => {
   const liveRecent = [
     makeTx({ id: 'tx_3', description: 'Live Baru', amount: 75000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_2', description: 'Versi Live Diedit', amount: 90000, transactionDate: '2026-12-07' }),
+    makeTx({
+      id: 'tx_2',
+      description: 'Versi Live Diedit',
+      amount: 90000,
+      transactionDate: '2026-12-07',
+    }),
   ];
   const page1 = [
-    makeTx({ id: 'tx_2', description: 'Versi Cache Lama', amount: 80000, transactionDate: '2026-12-07' }),
-    makeTx({ id: 'tx_1', description: 'Riwayat Lama', amount: 60000, transactionDate: '2026-06-15' }),
+    makeTx({
+      id: 'tx_2',
+      description: 'Versi Cache Lama',
+      amount: 80000,
+      transactionDate: '2026-12-07',
+    }),
+    makeTx({
+      id: 'tx_1',
+      description: 'Riwayat Lama',
+      amount: 60000,
+      transactionDate: '2026-06-15',
+    }),
   ];
 
   const merged = mergeAndDeduplicateTransactions(liveRecent, page1);
@@ -122,13 +137,57 @@ test('2. Historical pagination: deduplicates overlapping live vs cursor pages an
 test('3. Monthly financial summary: handles INCOME, EXPENSE, REFUND offset, PENDING & REJECTED isolation', () => {
   const monthTxs: Transaction[] = [
     makeTx({ id: 'm1', type: 'INCOME', amount: 10_000_000, transactionDate: '2026-12-01' }),
-    makeTx({ id: 'm2', type: 'RECEIVABLE_PAYMENT', amount: 2_000_000, transactionDate: '2026-12-02' }),
-    makeTx({ id: 'm3', type: 'EXPENSE', amount: 3_000_000, categoryId: 'cat_ops', categoryName: 'Operasional', transactionDate: '2026-12-03' }),
-    makeTx({ id: 'm4', type: 'DEBT_PAYMENT', amount: 1_000_000, categoryId: 'cat_debt', categoryName: 'Utang', transactionDate: '2026-12-04' }),
-    makeTx({ id: 'm5', type: 'REFUND', amount: 500_000, categoryId: 'cat_ops', categoryName: 'Operasional', transactionDate: '2026-12-05' }),
-    makeTx({ id: 'm6', type: 'TRANSFER', toAccountId: 'acc_cash', amount: 5_000_000, transactionDate: '2026-12-06' }),
-    makeTx({ id: 'm7', type: 'EXPENSE', amount: 999_000, approvalStatus: 'PENDING', transactionDate: '2026-12-07' }),
-    makeTx({ id: 'm8', type: 'EXPENSE', amount: 888_000, approvalStatus: 'REJECTED', transactionDate: '2026-12-08' }),
+    makeTx({
+      id: 'm2',
+      type: 'RECEIVABLE_PAYMENT',
+      amount: 2_000_000,
+      transactionDate: '2026-12-02',
+    }),
+    makeTx({
+      id: 'm3',
+      type: 'EXPENSE',
+      amount: 3_000_000,
+      categoryId: 'cat_ops',
+      categoryName: 'Operasional',
+      transactionDate: '2026-12-03',
+    }),
+    makeTx({
+      id: 'm4',
+      type: 'DEBT_PAYMENT',
+      amount: 1_000_000,
+      categoryId: 'cat_debt',
+      categoryName: 'Utang',
+      transactionDate: '2026-12-04',
+    }),
+    makeTx({
+      id: 'm5',
+      type: 'REFUND',
+      amount: 500_000,
+      categoryId: 'cat_ops',
+      categoryName: 'Operasional',
+      transactionDate: '2026-12-05',
+    }),
+    makeTx({
+      id: 'm6',
+      type: 'TRANSFER',
+      toAccountId: 'acc_cash',
+      amount: 5_000_000,
+      transactionDate: '2026-12-06',
+    }),
+    makeTx({
+      id: 'm7',
+      type: 'EXPENSE',
+      amount: 999_000,
+      approvalStatus: 'PENDING',
+      transactionDate: '2026-12-07',
+    }),
+    makeTx({
+      id: 'm8',
+      type: 'EXPENSE',
+      amount: 888_000,
+      approvalStatus: 'REJECTED',
+      transactionDate: '2026-12-08',
+    }),
   ];
 
   const summary = computePeriodSummary(monthTxs);
@@ -400,7 +459,9 @@ test('11. Firebase configuration & blueprint schema consistency', () => {
 test('12. IDR rounding precision & active-only liquid balance calculation', () => {
   assert.equal(roundIDR(125000.6), 125001);
   assert.equal(roundIDR(Number.NaN), 0);
-  assert.equal(formatIDR(1500000).replace(/\s/g, ' '), 'Rp 1.500.000');
+  assert.equal(formatIDR(1500000), 'Rp 1.500.000');
+  assert.equal(formatIDR(-1500000), '-Rp 1.500.000');
+  assert.equal(formatIDR(0), 'Rp 0');
 
   const accounts: FinancialAccount[] = [
     makeAccount('acc_1', 3_000_000, 'ACTIVE'),
@@ -412,15 +473,65 @@ test('12. IDR rounding precision & active-only liquid balance calculation', () =
 
 test('13. Bulk clear summary: counts statuses, deduplicates, and computes exact account reversals for APPROVED only', () => {
   const txs: Transaction[] = [
-    makeTx({ id: 'b1', type: 'INCOME', accountId: 'acc_bca', amount: 1_000_000, approvalStatus: 'APPROVED' }),
-    makeTx({ id: 'b2', type: 'EXPENSE', accountId: 'acc_bca', amount: 250_000, approvalStatus: 'APPROVED' }),
-    makeTx({ id: 'b3', type: 'TRANSFER', accountId: 'acc_bca', toAccountId: 'acc_cash', amount: 300_000, approvalStatus: 'APPROVED' }),
-    makeTx({ id: 'b4', type: 'REFUND', accountId: 'acc_cash', amount: 50_000, approvalStatus: 'APPROVED' }),
-    makeTx({ id: 'b5', type: 'ADJUSTMENT', adjustmentDirection: 'DECREASE', accountId: 'acc_cash', amount: 20_000, approvalStatus: 'APPROVED' }),
-    makeTx({ id: 'b6', type: 'EXPENSE', accountId: 'acc_bca', amount: 999_000, approvalStatus: 'PENDING' }),
-    makeTx({ id: 'b7', type: 'EXPENSE', accountId: 'acc_cash', amount: 500_000, approvalStatus: 'REJECTED' }),
+    makeTx({
+      id: 'b1',
+      type: 'INCOME',
+      accountId: 'acc_bca',
+      amount: 1_000_000,
+      approvalStatus: 'APPROVED',
+    }),
+    makeTx({
+      id: 'b2',
+      type: 'EXPENSE',
+      accountId: 'acc_bca',
+      amount: 250_000,
+      approvalStatus: 'APPROVED',
+    }),
+    makeTx({
+      id: 'b3',
+      type: 'TRANSFER',
+      accountId: 'acc_bca',
+      toAccountId: 'acc_cash',
+      amount: 300_000,
+      approvalStatus: 'APPROVED',
+    }),
+    makeTx({
+      id: 'b4',
+      type: 'REFUND',
+      accountId: 'acc_cash',
+      amount: 50_000,
+      approvalStatus: 'APPROVED',
+    }),
+    makeTx({
+      id: 'b5',
+      type: 'ADJUSTMENT',
+      adjustmentDirection: 'DECREASE',
+      accountId: 'acc_cash',
+      amount: 20_000,
+      approvalStatus: 'APPROVED',
+    }),
+    makeTx({
+      id: 'b6',
+      type: 'EXPENSE',
+      accountId: 'acc_bca',
+      amount: 999_000,
+      approvalStatus: 'PENDING',
+    }),
+    makeTx({
+      id: 'b7',
+      type: 'EXPENSE',
+      accountId: 'acc_cash',
+      amount: 500_000,
+      approvalStatus: 'REJECTED',
+    }),
     // Duplicate ID should not be double counted
-    makeTx({ id: 'b1', type: 'INCOME', accountId: 'acc_bca', amount: 1_000_000, approvalStatus: 'APPROVED' }),
+    makeTx({
+      id: 'b1',
+      type: 'INCOME',
+      accountId: 'acc_bca',
+      amount: 1_000_000,
+      approvalStatus: 'APPROVED',
+    }),
   ];
 
   const summary = summarizeTransactionsForBulkClear(txs);

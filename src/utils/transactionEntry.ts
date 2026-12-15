@@ -100,9 +100,7 @@ export function evaluateKeypadExpression(rawExpr: string): number {
   if (!cleaned) return 0;
 
   // Strip trailing operator if user hasn't typed the second operand yet
-  const expr = isOperatorChar(cleaned[cleaned.length - 1])
-    ? cleaned.slice(0, -1)
-    : cleaned;
+  const expr = isOperatorChar(cleaned[cleaned.length - 1]) ? cleaned.slice(0, -1) : cleaned;
   if (!expr) return 0;
 
   const numbers: number[] = [];
@@ -335,10 +333,22 @@ export function parseTransactionTextLocal(
   }
   if (!matchedCat && expectedCategoryType === 'EXPENSE') {
     const keywordMap: Array<[string[], string[]]> = [
-      [['makan', 'kopi', 'sarapan', 'dinner', 'lunch', 'nasi', 'bakso', 'mie', 'jajan'], ['makan', 'konsumsi', 'kuliner']],
-      [['gojek', 'grab', 'bensin', 'pertamax', 'parkir', 'tol', 'ojol', 'kereta', 'mrt', 'tj'], ['transport', 'transportasi']],
-      [['listrik', 'pln', 'pdam', 'wifi', 'internet', 'pulsa', 'paket data', 'tagihan'], ['tagihan', 'utilitas']],
-      [['indomaret', 'alfamart', 'supermarket', 'belanja', 'shopee', 'tokopedia', 'lazada'], ['belanja']],
+      [
+        ['makan', 'kopi', 'sarapan', 'dinner', 'lunch', 'nasi', 'bakso', 'mie', 'jajan'],
+        ['makan', 'konsumsi', 'kuliner'],
+      ],
+      [
+        ['gojek', 'grab', 'bensin', 'pertamax', 'parkir', 'tol', 'ojol', 'kereta', 'mrt', 'tj'],
+        ['transport', 'transportasi'],
+      ],
+      [
+        ['listrik', 'pln', 'pdam', 'wifi', 'internet', 'pulsa', 'paket data', 'tagihan'],
+        ['tagihan', 'utilitas'],
+      ],
+      [
+        ['indomaret', 'alfamart', 'supermarket', 'belanja', 'shopee', 'tokopedia', 'lazada'],
+        ['belanja'],
+      ],
       [['obat', 'dokter', 'apotek', 'klinik', 'rs', 'vitamin'], ['kesehatan']],
       [['nonton', 'bioskop', 'netflix', 'spotify', 'game', 'hiburan'], ['hiburan']],
     ];

@@ -131,10 +131,7 @@ export async function authenticatedApiPost<TResponse>(
       };
     } catch {
       if (!res.ok) {
-        throw new ApiRequestError(
-          `Server AI mengembalikan galat HTTP ${res.status}.`,
-          res.status
-        );
+        throw new ApiRequestError(`Server AI mengembalikan galat HTTP ${res.status}.`, res.status);
       }
       throw new ApiRequestError('Respons server AI tidak valid.', 502);
     }
@@ -145,10 +142,10 @@ export async function authenticatedApiPost<TResponse>(
       res.status === 429
         ? 'Terlalu banyak permintaan AI dalam waktu singkat. Coba lagi sebentar lagi.'
         : res.status === 401
-        ? 'Sesi autentikasi tidak valid atau telah kedaluwarsa.'
-        : res.status === 403
-        ? 'Anda tidak memiliki izin akses untuk ruang kerja ini.'
-        : `Permintaan gagal (HTTP ${res.status}).`;
+          ? 'Sesi autentikasi tidak valid atau telah kedaluwarsa.'
+          : res.status === 403
+            ? 'Anda tidak memiliki izin akses untuk ruang kerja ini.'
+            : `Permintaan gagal (HTTP ${res.status}).`;
 
     throw new ApiRequestError(
       parsedBody?.error || fallbackMsg,
@@ -157,7 +154,7 @@ export async function authenticatedApiPost<TResponse>(
     );
   }
 
-  return (parsedBody ?? ({} as TResponse));
+  return parsedBody ?? ({} as TResponse);
 }
 
 export async function checkApiHealth(timeoutMs = 10_000): Promise<HealthCheckResponse> {

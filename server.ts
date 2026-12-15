@@ -10,19 +10,19 @@ import {
   verifyActiveWorkspaceMembership,
   verifyFirebaseBearerToken,
   type VerifiedCaller,
-} from './server/firebaseAdmin';
+} from './server/firebaseAdmin.ts';
 import {
   formatGeminiErrorMessage,
   getGeminiClient,
   getGeminiRuntimeConfig,
   withGeminiTimeoutAndRetry,
-} from './server/geminiConfig';
+} from './server/geminiConfig.ts';
 import {
   consumeRateLimit,
   getActiveRateLimiterMode,
   type RateLimitBucket,
-} from './server/rateLimiter';
-import { attachCorrelationId, logSecurityEvent } from './server/securityLogger';
+} from './server/rateLimiter.ts';
+import { attachCorrelationId, logSecurityEvent } from './server/securityLogger.ts';
 import {
   sanitizeTodayISO,
   validateInsightPayload,
@@ -30,9 +30,9 @@ import {
   validateReceiptPayload,
   validateVoicePayload,
   validateWorkspaceId,
-} from './server/validators';
-import type { RecurringTransaction } from './src/types/finance';
-import { buildRecurringExecutionPlan } from './src/utils/recurringUtils';
+} from './server/validators.ts';
+import type { RecurringTransaction } from './src/types/finance.ts';
+import { buildRecurringExecutionPlan } from './src/utils/recurringUtils.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -65,7 +65,8 @@ const parsedTransactionSchema = {
     },
     toAccountName: {
       type: Type.STRING,
-      description: 'Jika TRANSFER, nama akun tujuan yang paling cocok dari daftar akun, atau string kosong',
+      description:
+        'Jika TRANSFER, nama akun tujuan yang paling cocok dari daftar akun, atau string kosong',
     },
     categoryName: {
       type: Type.STRING,
@@ -235,7 +236,9 @@ async function startServer() {
     'https://localhost:3000',
   ]);
   if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
-    defaultAllowedOrigins.add(process.env.APP_URL.replace(/\/+$/, ''));
+    const cleanAppUrl = process.env.APP_URL.replace(/\/+$/, '');
+    defaultAllowedOrigins.add(cleanAppUrl);
+    defaultAllowedOrigins.add(cleanAppUrl.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-'));
   }
   if (process.env.ALLOWED_CORS_ORIGINS) {
     for (const origin of process.env.ALLOWED_CORS_ORIGINS.split(',')) {
@@ -785,7 +788,11 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+        return;
+      }
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);

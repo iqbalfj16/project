@@ -164,22 +164,15 @@ export function ApprovalsView() {
 
       {/* Recent Decisions */}
       <SurfaceCard>
-        <SectionHeader
-          title="Riwayat Keputusan Terbaru"
-          className="mb-4"
-        />
+        <SectionHeader title="Riwayat Keputusan Terbaru" className="mb-4" />
         {historyList.length === 0 ? (
-          <p className="text-xs text-[var(--fh-text-muted)]">
-            Belum ada riwayat keputusan.
-          </p>
+          <p className="text-xs text-[var(--fh-text-muted)]">Belum ada riwayat keputusan.</p>
         ) : (
           <div className="divide-y divide-[var(--fh-border)]">
             {historyList.map((tx) => (
               <div key={tx.id} className="py-3 flex items-center justify-between gap-4 text-xs">
                 <div className="min-w-0">
-                  <p className="font-semibold text-[var(--fh-text)] truncate">
-                    {tx.description}
-                  </p>
+                  <p className="font-semibold text-[var(--fh-text)] truncate">{tx.description}</p>
                   <p className="text-[var(--fh-text-muted)] truncate">
                     {formatDateID(tx.transactionDate)} · {tx.createdByName}
                     {tx.rejectionReason ? ` · Alasan: ${tx.rejectionReason}` : ''}
@@ -189,10 +182,7 @@ export function ApprovalsView() {
                   <p className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
                     {formatIDR(tx.amount)}
                   </p>
-                  <Chip
-                    size="sm"
-                    tone={tx.approvalStatus === 'APPROVED' ? 'mint' : 'coral'}
-                  >
+                  <Chip size="sm" tone={tx.approvalStatus === 'APPROVED' ? 'mint' : 'coral'}>
                     {getApprovalStatusLabel(tx.approvalStatus)}
                   </Chip>
                 </div>

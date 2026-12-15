@@ -67,13 +67,9 @@ export async function hashPin(pin: string, saltHex: string): Promise<string> {
   }
   const cryptoObj = getWebCrypto();
   const enc = new TextEncoder();
-  const keyMaterial = await cryptoObj.subtle.importKey(
-    'raw',
-    enc.encode(pin),
-    'PBKDF2',
-    false,
-    ['deriveBits']
-  );
+  const keyMaterial = await cryptoObj.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
   const derivedBits = await cryptoObj.subtle.deriveBits(
     {
       name: 'PBKDF2',

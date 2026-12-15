@@ -95,15 +95,19 @@ export function ReportsView() {
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId, dateRange.start, dateRange.end, txMutationVersion, fetchPeriodTransactions]);
+  }, [
+    activeWorkspaceId,
+    dateRange.start,
+    dateRange.end,
+    txMutationVersion,
+    fetchPeriodTransactions,
+  ]);
 
   const effectiveTxs = useMemo(() => {
     const base = periodTxs ?? transactions;
     const deduped = mergeAndDeduplicateTransactions(base);
     return deduped.filter(
-      (t) =>
-        t.transactionDate >= dateRange.start &&
-        t.transactionDate <= dateRange.end
+      (t) => t.transactionDate >= dateRange.start && t.transactionDate <= dateRange.end
     );
   }, [periodTxs, transactions, dateRange.start, dateRange.end]);
 
@@ -114,15 +118,9 @@ export function ReportsView() {
 
   const summary = useMemo(() => computePeriodSummary(approvedTxs), [approvedTxs]);
   const totalBalance = useMemo(() => computeTotalLiquidBalance(accounts), [accounts]);
-  const activeAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'ACTIVE'),
-    [accounts]
-  );
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === 'ACTIVE'), [accounts]);
 
-  const expenseCategories = useMemo(
-    () => computeCategoryBreakdown(approvedTxs, 12),
-    [approvedTxs]
-  );
+  const expenseCategories = useMemo(() => computeCategoryBreakdown(approvedTxs, 12), [approvedTxs]);
 
   const incomeCategories = useMemo(() => {
     const map = new Map<string, number>();
@@ -192,7 +190,11 @@ export function ReportsView() {
   };
 
   const handleExportPrintableReport = async () => {
-    if (!isNativeCapacitor() && typeof window !== 'undefined' && typeof window.print === 'function') {
+    if (
+      !isNativeCapacitor() &&
+      typeof window !== 'undefined' &&
+      typeof window.print === 'function'
+    ) {
       window.print();
       return;
     }
@@ -285,7 +287,10 @@ export function ReportsView() {
       />
 
       {/* Period Filter */}
-      <SurfaceCard padding="sm" className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <SurfaceCard
+        padding="sm"
+        className="flex flex-col md:flex-row md:items-center justify-between gap-3"
+      >
         <div className="flex flex-wrap items-center gap-3">
           <SegmentedControl
             ariaLabel="Periode laporan keuangan"
@@ -350,9 +355,7 @@ export function ReportsView() {
           label="Arus Kas Bersih"
           value={`${summary.netCashFlow >= 0 ? '+' : ''}${formatIDR(summary.netCashFlow)}`}
           tone={summary.netCashFlow >= 0 ? 'electric' : 'negative'}
-          caption={
-            savingsRate !== null ? `Rasio simpanan ${savingsRate}%` : 'Belum ada pemasukan'
-          }
+          caption={savingsRate !== null ? `Rasio simpanan ${savingsRate}%` : 'Belum ada pemasukan'}
           icon={<TrendingUp className="h-4 w-4" />}
         />
       </div>
@@ -380,9 +383,7 @@ export function ReportsView() {
             <div className="space-y-3">
               {expenseCategories.map((row) => {
                 const pct =
-                  summary.netExpense > 0
-                    ? Math.round((row.value / summary.netExpense) * 100)
-                    : 0;
+                  summary.netExpense > 0 ? Math.round((row.value / summary.netExpense) * 100) : 0;
                 return (
                   <div key={row.name} className="space-y-1">
                     <div className="flex items-center justify-between text-xs gap-2">
@@ -419,7 +420,10 @@ export function ReportsView() {
               </p>
             ) : (
               incomeCategories.map((row) => (
-                <div key={row.name} className="flex items-center justify-between text-xs py-1 border-b border-[var(--fh-border)]/70">
+                <div
+                  key={row.name}
+                  className="flex items-center justify-between text-xs py-1 border-b border-[var(--fh-border)]/70"
+                >
                   <span className="font-medium text-[var(--fh-text)]">{row.name}</span>
                   <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)]">
                     +{formatIDR(row.value)}
@@ -434,7 +438,10 @@ export function ReportsView() {
               Saldo Rekening Aktif
             </p>
             {activeAccounts.map((acc) => (
-              <div key={acc.id} className="flex items-center justify-between text-xs py-1 border-b border-[var(--fh-border)]/70">
+              <div
+                key={acc.id}
+                className="flex items-center justify-between text-xs py-1 border-b border-[var(--fh-border)]/70"
+              >
                 <span className="text-[var(--fh-text)] truncate">
                   {acc.name}{' '}
                   <span className="text-[var(--fh-text-muted)]">

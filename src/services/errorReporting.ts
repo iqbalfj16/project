@@ -101,11 +101,7 @@ export function parseSentryDsn(dsn: string | undefined | null): ParsedSentryDsn 
     if (!cleanPath || !/^\d+$/.test(cleanPath)) {
       return null;
     }
-    const prefixSegments = parsed.pathname
-      .split('/')
-      .filter(Boolean)
-      .slice(0, -1)
-      .join('/');
+    const prefixSegments = parsed.pathname.split('/').filter(Boolean).slice(0, -1).join('/');
     const basePath = prefixSegments ? `/${prefixSegments}` : '';
     return {
       envelopeUrl: `https://${parsed.host}${basePath}/api/${cleanPath}/envelope/`,
@@ -159,7 +155,9 @@ function normalizeErrorInput(error: unknown): { message: string; stackPreview?: 
     };
   }
   return {
-    message: redactSensitiveText(typeof error === 'string' ? error : String(error ?? 'Unknown error')),
+    message: redactSensitiveText(
+      typeof error === 'string' ? error : String(error ?? 'Unknown error')
+    ),
   };
 }
 

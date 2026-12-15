@@ -5,7 +5,7 @@ import {
   type TransactionType,
   type UserRole,
   type WorkspaceType,
-} from '../types/finance';
+} from '../types/finance.ts';
 
 export const APP_LOCALE = 'id-ID';
 export const APP_TIMEZONE = 'Asia/Makassar';
@@ -16,12 +16,12 @@ export function roundIDR(amount: number): number {
 }
 
 export function formatIDR(amount: number): string {
-  return new Intl.NumberFormat(APP_LOCALE, {
-    style: 'currency',
-    currency: 'IDR',
+  const rounded = roundIDR(amount);
+  const absFormatted = new Intl.NumberFormat(APP_LOCALE, {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(roundIDR(amount));
+  }).format(Math.abs(rounded));
+  return `${rounded < 0 ? '-' : ''}Rp ${absFormatted}`;
 }
 
 export function formatCompactIDR(amount: number): string {
@@ -29,13 +29,13 @@ export function formatCompactIDR(amount: number): string {
   const abs = Math.abs(rounded);
   const sign = rounded < 0 ? '-' : '';
   if (abs >= 1_000_000_000) {
-    return `${sign}Rp${(abs / 1_000_000_000).toFixed(1).replace('.', ',')} M`;
+    return `${sign}Rp ${(abs / 1_000_000_000).toFixed(1).replace('.', ',')} M`;
   }
   if (abs >= 1_000_000) {
-    return `${sign}Rp${(abs / 1_000_000).toFixed(1).replace('.', ',')} Jt`;
+    return `${sign}Rp ${(abs / 1_000_000).toFixed(1).replace('.', ',')} Jt`;
   }
   if (abs >= 1_000) {
-    return `${sign}Rp${(abs / 1_000).toFixed(0)} Rb`;
+    return `${sign}Rp ${(abs / 1_000).toFixed(0)} Rb`;
   }
   return formatIDR(rounded);
 }
@@ -43,16 +43,14 @@ export function formatCompactIDR(amount: number): string {
 /**
  * Parses YYYY-MM-DD strictly without shifting across device timezones.
  */
-export function parseISODateParts(isoDate: string): { year: number; month: number; day: number } | null {
+export function parseISODateParts(
+  isoDate: string
+): { year: number; month: number; day: number } | null {
   if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
   const [y, m, d] = isoDate.split('-').map(Number);
   if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
   const check = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  if (
-    check.getUTCFullYear() !== y ||
-    check.getUTCMonth() !== m - 1 ||
-    check.getUTCDate() !== d
-  ) {
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) {
     return null;
   }
   return { year: y, month: m, day: d };
@@ -112,10 +110,7 @@ export function formatDateFullID(isoDate: string): string {
  * Formats a Firestore Timestamp / Date / epoch-seconds object into DD/MM/YYYY HH:mm WITA (Asia/Makassar).
  */
 export function formatTimestampID(
-  ts?:
-    | Date
-    | { toDate?: () => Date; seconds?: number }
-    | null
+  ts?: Date | { toDate?: () => Date; seconds?: number } | null
 ): string {
   if (!ts) return '-';
   let dt: Date | null = null;
@@ -144,7 +139,10 @@ export function formatTimestampID(
 /**
  * Returns today's calendar date YYYY-MM-DD in Asia/Makassar (WITA) timezone.
  */
-export function getTodayISO(referenceDate: Date = new Date(), timeZone: string = APP_TIMEZONE): string {
+export function getTodayISO(
+  referenceDate: Date = new Date(),
+  timeZone: string = APP_TIMEZONE
+): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',

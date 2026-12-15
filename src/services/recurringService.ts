@@ -1,11 +1,4 @@
-import {
-  deleteDoc,
-  doc,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  writeBatch,
-} from 'firebase/firestore';
+import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -57,7 +50,7 @@ export async function createRecurringTransactionRecord(
   }
   const amount = Math.max(0, roundIDR(payload.amount));
   if (amount <= 0) {
-    throw new Error('Nominal transaksi berulang harus lebih dari Rp0.');
+    throw new Error('Nominal transaksi berulang harus lebih dari Rp 0.');
   }
   if (!payload.accountId || !SCHEMA_LIMITS.idRegex.test(payload.accountId)) {
     throw new Error('Pilih akun sumber yang valid.');
@@ -167,7 +160,7 @@ export async function updateRecurringTransactionRecord(
   }
   if (updates.amount !== undefined) {
     const cleanAmount = Math.max(0, roundIDR(updates.amount));
-    if (cleanAmount <= 0) throw new Error('Nominal harus lebih dari Rp0.');
+    if (cleanAmount <= 0) throw new Error('Nominal harus lebih dari Rp 0.');
     payload.amount = cleanAmount;
   }
   if (updates.frequency !== undefined) {

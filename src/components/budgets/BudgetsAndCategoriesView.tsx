@@ -161,8 +161,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
   const [historyTxs, setHistoryTxs] = useState<Transaction[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  const [smartBudgetSettings, setSmartBudgetSettings] =
-    useState<SmartBudgetSettings | null>(null);
+  const [smartBudgetSettings, setSmartBudgetSettings] = useState<SmartBudgetSettings | null>(null);
   const [smartBudgetOpen, setSmartBudgetOpen] = useState(false);
   const [hideSmartJars, setHideSmartJars] = useState<boolean>(() => {
     try {
@@ -322,10 +321,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
     [categories, catFilter]
   );
 
-  const archivedBudgets = useMemo(
-    () => budgets.filter((b) => b.status === 'ARCHIVED'),
-    [budgets]
-  );
+  const archivedBudgets = useMemo(() => budgets.filter((b) => b.status === 'ARCHIVED'), [budgets]);
 
   const allBudgetCards = useMemo(
     () =>
@@ -350,11 +346,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
     const totalRemaining = totalAllocated - totalUsed;
     const warningCount = displayedBudgets.filter((b) => b.rawPct >= 80).length;
     const overallPct =
-      totalAllocated > 0
-        ? Math.round((totalUsed / totalAllocated) * 100)
-        : totalUsed > 0
-        ? 100
-        : 0;
+      totalAllocated > 0 ? Math.round((totalUsed / totalAllocated) * 100) : totalUsed > 0 ? 100 : 0;
     return { totalAllocated, totalUsed, totalRemaining, warningCount, overallPct };
   }, [displayedBudgets]);
 
@@ -381,7 +373,14 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
       extraSavingsInMonth: goalTransfersInMonth,
       todayISO,
     });
-  }, [smartBudgetSettings, categories, sourceTxs, selectedMonthKey, goalTransfersInMonth, todayISO]);
+  }, [
+    smartBudgetSettings,
+    categories,
+    sourceTxs,
+    selectedMonthKey,
+    goalTransfersInMonth,
+    todayISO,
+  ]);
 
   // Count how many active expense categories sit inside each jar
   const jarCategoryCounts = useMemo(() => {
@@ -749,14 +748,14 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
     const statusTextClass = card.over
       ? 'text-[var(--fh-coral)]'
       : card.rawPct >= 80
-      ? 'text-[var(--fh-amber)]'
-      : 'text-[var(--fh-mint)]';
+        ? 'text-[var(--fh-amber)]'
+        : 'text-[var(--fh-mint)]';
     const jarText =
       card.jarLabel === 'KEBUTUHAN'
         ? 'Kebutuhan'
         : card.jarLabel === 'KEINGINAN'
-        ? 'Keinginan'
-        : 'Tabungan/Non-Belanja';
+          ? 'Keinginan'
+          : 'Tabungan/Non-Belanja';
 
     const isHistoryOpen = Boolean(expandedHistoryIds[card.budgetId]);
     const sixMonthPoints = isHistoryOpen
@@ -898,8 +897,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               {monthInfo.isPastMonth
                 ? 'Periode selesai'
                 : monthInfo.isFutureMonth
-                ? `${monthInfo.daysInMonth} hari rencana`
-                : `${monthInfo.daysRemaining} hari lagi`}
+                  ? `${monthInfo.daysInMonth} hari rencana`
+                  : `${monthInfo.daysRemaining} hari lagi`}
             </span>
             <span
               className={`font-mono font-semibold tabular-nums-strict ${
@@ -948,7 +947,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                       className="flex flex-col items-center justify-end h-full gap-1 min-w-0"
                     >
                       <span className="text-[9px] font-mono text-[var(--fh-text-muted)] truncate max-w-full">
-                        {pt.spent > 0 ? formatCompactIDR(pt.spent).replace('Rp', '') : '0'}
+                        {pt.spent > 0 ? formatCompactIDR(pt.spent).replace(/^Rp\s*/, '') : '0'}
                       </span>
                       <div className="w-full flex-1 flex items-end justify-center">
                         <div
@@ -957,8 +956,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                             isOverLimit
                               ? 'bg-[var(--fh-coral)]'
                               : isAnchor
-                              ? 'bg-[var(--fh-accent)]'
-                              : 'bg-slate-400/45 dark:bg-slate-600/70'
+                                ? 'bg-[var(--fh-accent)]'
+                                : 'bg-slate-400/45 dark:bg-slate-600/70'
                           }`}
                           title={`${pt.shortLabel}: ${formatIDR(pt.spent)}`}
                         />
@@ -1048,18 +1047,14 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
             <Chip
               size="sm"
               tone={
-                monthInfo.isCurrentMonth
-                  ? 'electric'
-                  : monthInfo.isPastMonth
-                  ? 'neutral'
-                  : 'gold'
+                monthInfo.isCurrentMonth ? 'electric' : monthInfo.isPastMonth ? 'neutral' : 'gold'
               }
             >
               {monthInfo.isCurrentMonth
                 ? 'Berjalan'
                 : monthInfo.isPastMonth
-                ? 'Selesai'
-                : 'Mendatang'}
+                  ? 'Selesai'
+                  : 'Mendatang'}
             </Chip>
           </div>
           <p className="mt-0.5 text-[11px] text-[var(--fh-text-muted)]">
@@ -1124,8 +1119,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   {monthInfo.isPastMonth
                     ? 'Periode selesai'
                     : monthInfo.isFutureMonth
-                    ? `${monthInfo.daysInMonth} hari rencana`
-                    : `${monthInfo.daysRemaining} hari lagi`}
+                      ? `${monthInfo.daysInMonth} hari rencana`
+                      : `${monthInfo.daysRemaining} hari lagi`}
                   {' · Ketuk toples untuk edit isinya'}
                 </p>
               </div>
@@ -1180,7 +1175,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   <div className="relative w-full h-32 sm:h-36 rounded-[18px] border border-blue-400/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-blue-400/75 transition-colors">
                     <div
                       style={{ height: `${jarUsage.needsFillPct}%` }}
-                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-gradient-to-t from-[#2563EB] to-[#60A5FA] transition-[height] duration-500 ease-out opacity-90"
+                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-[#3B82F6]/85 transition-[height] duration-500 ease-out"
                     />
                     {jarUsage.pacePct > 0 && jarUsage.pacePct < 100 && (
                       <div
@@ -1202,7 +1197,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   <div className="relative w-full h-32 sm:h-36 rounded-[18px] border border-indigo-400/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-indigo-400/75 transition-colors">
                     <div
                       style={{ height: `${jarUsage.wantsFillPct}%` }}
-                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-gradient-to-t from-[#6366F1] to-[#A78BFA] transition-[height] duration-500 ease-out opacity-90"
+                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-[#6366F1]/85 transition-[height] duration-500 ease-out"
                     />
                     {jarUsage.pacePct > 0 && jarUsage.pacePct < 100 && (
                       <div
@@ -1224,7 +1219,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   <div className="relative w-full h-32 sm:h-36 rounded-[18px] border border-emerald-400/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-emerald-400/75 transition-colors">
                     <div
                       style={{ height: `${jarUsage.savingsFillPct}%` }}
-                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-gradient-to-t from-[#059669] to-[#34D399] transition-[height] duration-500 ease-out opacity-90"
+                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-[var(--fh-mint)]/85 transition-[height] duration-500 ease-out"
                     />
                     {jarUsage.pacePct > 0 && jarUsage.pacePct < 100 && (
                       <div
@@ -1337,7 +1332,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 Bagi gaji bulanan otomatis ke Kebutuhan, Keinginan & Tabungan
               </p>
               <p className="text-xs text-[var(--fh-text-muted)]">
-                Panduan 5 langkah (Gaji → Sortir → Bagi → Target → Struk) untuk langsung memasang batas anggaran per kategori dan visual 3 toples.
+                Panduan 5 langkah (Gaji → Sortir → Bagi → Target → Struk) untuk langsung memasang
+                batas anggaran per kategori dan visual 3 toples.
               </p>
             </div>
             <Button
@@ -1384,8 +1380,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 budgetTotals.overallPct > 100
                   ? 'bg-[#FB7185]'
                   : budgetTotals.overallPct >= 80
-                  ? 'bg-[#FBBF24]'
-                  : 'bg-[#34D399]'
+                    ? 'bg-[#FBBF24]'
+                    : 'bg-[#34D399]'
               }`}
             />
             {monthInfo.pacePct > 0 && monthInfo.pacePct < 100 && (
@@ -1397,9 +1393,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-slate-300">
             <span>{monthRangeBounds.startLabel}</span>
-            <span className="font-medium text-slate-200">
-              ▲ Hari ini ({monthInfo.pacePct}%)
-            </span>
+            <span className="font-medium text-slate-200">▲ Hari ini ({monthInfo.pacePct}%)</span>
             <span>{monthRangeBounds.endLabel}</span>
           </div>
         </div>
@@ -1491,9 +1485,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           ) : (
             <div
               className={
-                viewMode === 'grid'
-                  ? 'grid grid-cols-1 sm:grid-cols-2 gap-4'
-                  : 'space-y-3.5'
+                viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'space-y-3.5'
               }
             >
               {displayedBudgets.map((card) => renderBudgetCard(card))}
@@ -1664,7 +1656,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   Kategori Keuangan ({activeCategories.length})
                 </h2>
                 <p className="text-xs text-[var(--fh-text-muted)]">
-                  Sesuaikan ikon, warna kantong, nonaktifkan sementara, atau hapus kategori kustom secara permanen
+                  Sesuaikan ikon, warna kantong, nonaktifkan sementara, atau hapus kategori kustom
+                  secara permanen
                 </p>
               </div>
               <SegmentedControl
@@ -1732,7 +1725,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   Pilih Ikon / Emot &amp; Warna Kategori Baru
                 </p>
                 <div className="flex items-center gap-2">
-                  <label className="text-[11px] text-[var(--fh-text-muted)]">Ketik emot sendiri:</label>
+                  <label className="text-[11px] text-[var(--fh-text-muted)]">
+                    Ketik emot sendiri:
+                  </label>
                   <input
                     type="text"
                     maxLength={8}
@@ -1778,7 +1773,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                           : ''
                       }`}
                     >
-                      {catColor === hex && <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />}
+                      {catColor === hex && (
+                        <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1807,16 +1804,16 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               const emoji = resolveCategoryEmoji(cat);
               const assignedJar =
                 cat.type === 'EXPENSE'
-                  ? smartBudgetSettings?.categoryJars?.[cat.id] ?? suggestCategoryJar(cat.name)
+                  ? (smartBudgetSettings?.categoryJars?.[cat.id] ?? suggestCategoryJar(cat.name))
                   : null;
               const jarText =
                 assignedJar === 'NEEDS'
                   ? 'Toples Kebutuhan'
                   : assignedJar === 'WANTS'
-                  ? 'Toples Keinginan'
-                  : assignedJar === 'NON_SPENDING'
-                  ? 'Tabungan/Non-Belanja'
-                  : null;
+                    ? 'Toples Keinginan'
+                    : assignedJar === 'NON_SPENDING'
+                      ? 'Tabungan/Non-Belanja'
+                      : null;
 
               return (
                 <div
@@ -1949,9 +1946,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
         onChangeTab={setJarEditorTab}
         expenseCategories={expenseCategories}
         jarDraftMap={jarDraftMap}
-        onChangeCategoryJar={(catId, jar) =>
-          setJarDraftMap((prev) => ({ ...prev, [catId]: jar }))
-        }
+        onChangeCategoryJar={(catId, jar) => setJarDraftMap((prev) => ({ ...prev, [catId]: jar }))}
         jarDraftPlanPreview={jarDraftPlanPreview}
         jarDraftSalary={jarDraftSalary}
         onChangeSalary={setJarDraftSalary}

@@ -1,13 +1,5 @@
 import { useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Gauge,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Gauge, Layers, ShieldCheck, Sparkles } from 'lucide-react';
 import type { AppPage } from '../../types/finance';
 import { hasCompletedOnboarding, markOnboardingCompleted } from '../../utils/onboardingState';
 import { Button, ModalShell } from '../ui/DesignSystem';
@@ -21,12 +13,7 @@ interface OnboardingModalProps {
   onNavigate: (page: AppPage) => void;
 }
 
-export function OnboardingModal({
-  open,
-  uid,
-  onClose,
-  onNavigate,
-}: OnboardingModalProps) {
+export function OnboardingModal({ open, uid, onClose, onNavigate }: OnboardingModalProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   const finish = (targetPage?: AppPage) => {
@@ -68,7 +55,8 @@ export function OnboardingModal({
               Kelola Keuangan Pribadi, Keluarga &amp; Bisnis dalam Satu Tempat
             </h3>
             <p className="text-xs sm:text-sm text-[var(--fh-text-muted)] leading-relaxed">
-              Pisahkan rekening pribadi, anggaran keluarga, dan kas usaha menggunakan Ruang Kerja terisolasi lengkap dengan alur persetujuan dan jejak audit yang tidak dapat diubah.
+              Pisahkan rekening pribadi, anggaran keluarga, dan kas usaha menggunakan Ruang Kerja
+              terisolasi lengkap dengan alur persetujuan dan jejak audit yang tidak dapat diubah.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs text-[var(--fh-text-secondary)]">
               <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3">
@@ -96,23 +84,14 @@ export function OnboardingModal({
               Jaga Arus Kas dengan Jatah Harian, Smart Budget &amp; Jadwal Rutin
             </h3>
             <p className="text-xs sm:text-sm text-[var(--fh-text-muted)] leading-relaxed">
-              Hitung batas belanja harian otomatis dari pendapatan bersih Anda, bagi alokasi kebutuhan/keinginan/tabungan, dan jadwalkan tagihan rutin agar tidak terlewat.
+              Hitung batas belanja harian otomatis dari pendapatan bersih Anda, bagi alokasi
+              kebutuhan/keinginan/tabungan, dan jadwalkan tagihan rutin agar tidak terlewat.
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => finish('budgets')}
-              >
+              <Button type="button" variant="secondary" size="sm" onClick={() => finish('budgets')}>
                 Buka Smart Budget &amp; Anggaran
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => finish('goals')}
-              >
+              <Button type="button" variant="secondary" size="sm" onClick={() => finish('goals')}>
                 Lihat Target Tabungan
               </Button>
             </div>
@@ -128,7 +107,9 @@ export function OnboardingModal({
               Catat Transaksi Cepat &amp; Perlindungan Privasi PIN
             </h3>
             <p className="text-xs sm:text-sm text-[var(--fh-text-muted)] leading-relaxed">
-              Ketik kalimat bebas, rekam Voice Note, atau foto struk belanja lewat tombol Tulis. Lindungi akses aplikasi dengan PIN 6 digit, Layar Privasi Android, dan cadangan JSON terenkripsi AES-256.
+              Ketik kalimat bebas, rekam Voice Note, atau foto struk belanja lewat tombol Tulis.
+              Lindungi akses aplikasi dengan PIN 6 digit, Layar Privasi Android, dan cadangan JSON
+              terenkripsi AES-256.
             </p>
             <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -140,12 +121,7 @@ export function OnboardingModal({
                   </p>
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => finish('profile')}
-              >
+              <Button type="button" variant="secondary" size="sm" onClick={() => finish('profile')}>
                 Buka Profil
               </Button>
             </div>
@@ -175,11 +151,7 @@ export function OnboardingModal({
               </Button>
             )}
             {step < 3 ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-              >
+              <Button type="button" size="sm" onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}>
                 Lanjut
                 <ArrowRight className="h-4 w-4" />
               </Button>

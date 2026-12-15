@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../../hooks/useNetworkAndPWA';
-import {
-  checkAndroidApkUpdate,
-  openExternalUrl,
-  type ApkUpdateInfo,
-} from '../../lib/capacitor';
+import { checkAndroidApkUpdate, openExternalUrl, type ApkUpdateInfo } from '../../lib/capacitor';
 
 export function PWAInstallButton() {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -40,7 +36,7 @@ export function PWAInstallButton() {
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
-            <div className="w-full max-w-sm rounded-[22px] fh-surface-card p-6 shadow-2xl">
+            <div className="w-full max-w-sm rounded-[22px] fh-surface-card fh-surface-modal p-6">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="font-display text-base font-bold text-[var(--fh-text)]">
                   Pasang FINANCE HUB di iOS
@@ -54,8 +50,10 @@ export function PWAInstallButton() {
                 </button>
               </div>
               <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                1. Ketuk ikon <strong>Bagikan (Share)</strong> di bilah Safari.<br />
-                2. Gulir ke bawah lalu pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.
+                1. Ketuk ikon <strong>Bagikan (Share)</strong> di bilah Safari.
+                <br />
+                2. Gulir ke bawah lalu pilih{' '}
+                <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.
               </p>
               <button
                 type="button"
@@ -86,7 +84,9 @@ export function OfflineBanner() {
     >
       <WifiOff className="h-4 w-4 shrink-0" />
       <p className="leading-snug">
-        <strong>Mode Offline Aktif.</strong> Anda tetap dapat melihat data tersimpan serta mencatat, mengedit, dan menghapus transaksi. Perubahan akan disinkronkan otomatis saat perangkat kembali online.
+        <strong>Mode Offline Aktif.</strong> Anda tetap dapat melihat data tersimpan serta mencatat,
+        mengedit, dan menghapus transaksi. Perubahan akan disinkronkan otomatis saat perangkat
+        kembali online.
       </p>
     </div>
   );
@@ -120,7 +120,8 @@ export function AppUpdateBanner() {
       <div className="flex items-start sm:items-center gap-2.5">
         <RefreshCw className="h-4 w-4 text-[var(--fh-mint)] shrink-0 mt-0.5 sm:mt-0" />
         <p className="leading-snug">
-          <strong>Pembaruan Aplikasi Tersedia ({updateInfo.versionName}).</strong> Unduh APK terbaru untuk memperbarui fitur tanpa menghapus data.
+          <strong>Pembaruan Aplikasi Tersedia ({updateInfo.versionName}).</strong> Unduh APK terbaru
+          untuk memperbarui fitur tanpa menghapus data.
         </p>
       </div>
       <div className="flex items-center gap-2 shrink-0">

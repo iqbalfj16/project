@@ -41,7 +41,17 @@ export async function buildEncryptedWorkspaceBackup(params: {
   goals: SavingsGoal[];
   recurringTransactions: RecurringTransaction[];
   passphrase: string;
-}): Promise<{ jsonText: string; summary: { accounts: number; categories: number; transactions: number; budgets: number; goals: number; recurring: number } }> {
+}): Promise<{
+  jsonText: string;
+  summary: {
+    accounts: number;
+    categories: number;
+    transactions: number;
+    budgets: number;
+    goals: number;
+    recurring: number;
+  };
+}> {
   const txSnap = await getDocs(
     query(
       collection(db, 'workspaces', params.workspace.id, 'transactions'),
@@ -212,12 +222,17 @@ export async function restoreBackupIntoWorkspace(params: {
     if (existing) {
       accountIdMap.set(srcAcc.sourceId, existing.id);
     } else {
-      const createdId = await createFinancialAccount(params.workspaceId, params.user, params.userName, {
-        name: srcAcc.name,
-        accountType: srcAcc.accountType,
-        institution: srcAcc.institution,
-        initialBalance: roundIDR(srcAcc.initialBalance),
-      });
+      const createdId = await createFinancialAccount(
+        params.workspaceId,
+        params.user,
+        params.userName,
+        {
+          name: srcAcc.name,
+          accountType: srcAcc.accountType,
+          institution: srcAcc.institution,
+          initialBalance: roundIDR(srcAcc.initialBalance),
+        }
+      );
       accountIdMap.set(srcAcc.sourceId, createdId);
       report.accountsAdded += 1;
     }
@@ -227,8 +242,7 @@ export async function restoreBackupIntoWorkspace(params: {
   for (const srcCat of params.payload.categories) {
     const existing = params.existingCategories.find(
       (c) =>
-        c.name.trim().toLowerCase() === srcCat.name.trim().toLowerCase() &&
-        c.type === srcCat.type
+        c.name.trim().toLowerCase() === srcCat.name.trim().toLowerCase() && c.type === srcCat.type
     );
     if (existing) {
       categoryIdMap.set(srcCat.sourceId, { id: existing.id, name: existing.name });
@@ -329,7 +343,8 @@ export async function restoreBackupIntoWorkspace(params: {
   // Signature set for idempotency
   const existingTxSignatures = new Set(
     params.existingTransactions.map(
-      (t) => `${t.transactionDate}|${t.type}|${roundIDR(t.amount)}|${t.description.trim().toLowerCase()}`
+      (t) =>
+        `${t.transactionDate}|${t.type}|${roundIDR(t.amount)}|${t.description.trim().toLowerCase()}`
     )
   );
 

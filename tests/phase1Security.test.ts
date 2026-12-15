@@ -239,12 +239,10 @@ test('Static security audit: Android manifest, Storage rules, Firestore rules, a
 
   const firestoreRules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
   assert.match(firestoreRules, /allow read, write: if false;/);
-  assert.match(firestoreRules, /allow update, delete: if false;/);
+  assert.match(firestoreRules, /allow update: if false;/);
+  assert.match(firestoreRules, /isWorkspaceAdmin\(workspaceId\)/);
 
-  const apiClientSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/lib/apiClient.ts'),
-    'utf8'
-  );
+  const apiClientSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/apiClient.ts'), 'utf8');
   assert.doesNotMatch(apiClientSrc, /localStorage\.setItem/);
   assert.match(apiClientSrc, /Authorization: `Bearer \$\{token\}`/);
   assert.match(apiClientSrc, /getIdToken\(forceRefresh\)/);

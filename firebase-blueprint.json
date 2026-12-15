@@ -199,6 +199,11 @@
           "type": "string",
           "enum": ["ACTIVE", "SUSPENDED"]
         },
+        "inviteCode": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -209,6 +214,68 @@
         }
       },
       "required": ["userId", "workspaceId", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Shareable invite code enabling family or team members to join and sync a workspace.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "workspaceType": {
+          "type": "string",
+          "enum": ["PERSONAL", "FAMILY", "BUSINESS"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN", "FINANCE", "APPROVER", "MEMBER"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "REVOKED"]
+        },
+        "maxUses": {
+          "type": "integer"
+        },
+        "usedCount": {
+          "type": "integer"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "workspaceId", "workspaceName", "workspaceType", "role", "status", "maxUses", "usedCount", "createdBy", "createdByName", "createdAt", "updatedAt"]
     },
     "FinancialAccount": {
       "title": "FinancialAccount",
@@ -840,6 +907,10 @@
       "schema": { "$ref": "#/entities/DailyBudgetSetting" },
       "description": "Personal Daily Allowance ('daily') and Smart Budget ('smart') configuration documents owned by userId."
     },
+    "/workspaceInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "High-entropy invite codes for family or team members to join a shared workspace."
+    },
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/Workspace" },
       "description": "Top-level workspace container for Personal, Family, or Business."
@@ -866,7 +937,7 @@
     },
     "/workspaces/{workspaceId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },
-      "description": "Append-only audit trail scoped to a workspace."
+      "description": "Immutable-content audit trail scoped to a workspace (append-only, deletable only by verified workspace admins)."
     },
     "/workspaces/{workspaceId}/goals/{goalId}": {
       "schema": { "$ref": "#/entities/SavingsGoal" },

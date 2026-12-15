@@ -1,14 +1,6 @@
 import type { FormEvent } from 'react';
-import type {
-  AppPage,
-  Category,
-  SmartBudgetJar,
-  SmartBudgetSettings,
-} from '../../types/finance';
-import {
-  buildSmartBudgetPlan,
-  suggestCategoryJar,
-} from '../../utils/budgetTools';
+import type { AppPage, Category, SmartBudgetJar, SmartBudgetSettings } from '../../types/finance';
+import { buildSmartBudgetPlan, suggestCategoryJar } from '../../utils/budgetTools';
 import { resolveCategoryEmoji } from '../../utils/categoryVisuals';
 import { formatCompactIDR } from '../../utils/formatters';
 import { Button, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
@@ -92,8 +84,8 @@ export function BudgetJarEditorModal({
               tab.id === 'NEEDS'
                 ? jarDraftPlanPreview.needsAmount
                 : tab.id === 'WANTS'
-                ? jarDraftPlanPreview.wantsAmount
-                : jarDraftPlanPreview.savingsAmount;
+                  ? jarDraftPlanPreview.wantsAmount
+                  : jarDraftPlanPreview.savingsAmount;
             return (
               <button
                 key={tab.id}
@@ -105,15 +97,15 @@ export function BudgetJarEditorModal({
                     : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 hover:border-[var(--fh-border-strong)]'
                 }`}
               >
-                <p className={`text-xs font-bold truncate ${isSelected ? tab.accentText : 'text-[var(--fh-text)]'}`}>
+                <p
+                  className={`text-xs font-bold truncate ${isSelected ? tab.accentText : 'text-[var(--fh-text)]'}`}
+                >
                   {tab.label}
                 </p>
                 <p className="mt-0.5 font-mono text-[11px] font-semibold text-[var(--fh-text-secondary)] truncate">
                   {formatCompactIDR(poolAmt)}
                 </p>
-                <p className="text-[10px] text-[var(--fh-text-muted)] truncate">
-                  {count} kategori
-                </p>
+                <p className="text-[10px] text-[var(--fh-text-muted)] truncate">{count} kategori</p>
               </button>
             );
           })}
@@ -188,7 +180,8 @@ export function BudgetJarEditorModal({
                 </strong>
                 {smartBudgetSettings && smartBudgetSettings.targetGoalAmount > 0 && (
                   <span className="font-mono text-[var(--fh-mint)]">
-                    {' '}({formatCompactIDR(smartBudgetSettings.targetGoalAmount)})
+                    {' '}
+                    ({formatCompactIDR(smartBudgetSettings.targetGoalAmount)})
                   </span>
                 )}
               </div>
@@ -212,8 +205,8 @@ export function BudgetJarEditorModal({
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-[var(--fh-text)]">
-              Kategori dalam Toples{' '}
-              {jarTabs.find((t) => t.id === jarEditorTab)?.label} &amp; Pindah Kategori
+              Kategori dalam Toples {jarTabs.find((t) => t.id === jarEditorTab)?.label} &amp; Pindah
+              Kategori
             </span>
             <span className="text-[11px] text-[var(--fh-text-muted)]">
               Ketuk tombol toples untuk memindah
@@ -228,8 +221,10 @@ export function BudgetJarEditorModal({
             <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
               {[...expenseCategories]
                 .sort((a, b) => {
-                  const aInTab = (jarDraftMap[a.id] ?? suggestCategoryJar(a.name)) === jarEditorTab ? 0 : 1;
-                  const bInTab = (jarDraftMap[b.id] ?? suggestCategoryJar(b.name)) === jarEditorTab ? 0 : 1;
+                  const aInTab =
+                    (jarDraftMap[a.id] ?? suggestCategoryJar(a.name)) === jarEditorTab ? 0 : 1;
+                  const bInTab =
+                    (jarDraftMap[b.id] ?? suggestCategoryJar(b.name)) === jarEditorTab ? 0 : 1;
                   return aInTab - bInTab || a.name.localeCompare(b.name);
                 })
                 .map((cat) => {
@@ -287,8 +282,8 @@ export function BudgetJarEditorModal({
                                 ? opt.id === 'NEEDS'
                                   ? 'bg-[#3B82F6] text-white border-transparent'
                                   : opt.id === 'WANTS'
-                                  ? 'bg-indigo-500 text-white border-transparent'
-                                  : 'bg-emerald-600 text-white border-transparent'
+                                    ? 'bg-indigo-500 text-white border-transparent'
+                                    : 'bg-emerald-600 text-white border-transparent'
                                 : 'bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                             }`}
                           >
@@ -312,7 +307,9 @@ export function BudgetJarEditorModal({
               className="mt-0.5 h-4 w-4 rounded accent-[var(--fh-accent)]"
             />
             <span className="text-[var(--fh-text-secondary)] leading-relaxed">
-              Sekaligus perbarui batas <strong className="text-[var(--fh-text)]">Kantong Anggaran Bulanan</strong> sesuai pembagian toples terbaru.
+              Sekaligus perbarui batas{' '}
+              <strong className="text-[var(--fh-text)]">Kantong Anggaran Bulanan</strong> sesuai
+              pembagian toples terbaru.
             </span>
           </label>
         )}

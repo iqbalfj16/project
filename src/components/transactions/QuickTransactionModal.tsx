@@ -96,14 +96,7 @@ interface QuickTransactionModalProps {
   initialAccountId?: string;
 }
 
-type ActivePanel =
-  | 'KEYPAD'
-  | 'CATEGORY'
-  | 'ACCOUNT'
-  | 'TO_ACCOUNT'
-  | 'DATE'
-  | 'MORE'
-  | 'SMART';
+type ActivePanel = 'KEYPAD' | 'CATEGORY' | 'ACCOUNT' | 'TO_ACCOUNT' | 'DATE' | 'MORE' | 'SMART';
 
 interface AIParsedPayload {
   type?: TransactionType;
@@ -163,7 +156,12 @@ function CategoryGlyphIcon({
   if (n.includes('transport') || n.includes('bensin') || n.includes('ojek')) {
     return <Car className="h-5 w-5" strokeWidth={1.9} />;
   }
-  if (n.includes('listrik') || n.includes('air') || n.includes('tagihan') || n.includes('utilitas')) {
+  if (
+    n.includes('listrik') ||
+    n.includes('air') ||
+    n.includes('tagihan') ||
+    n.includes('utilitas')
+  ) {
     return <Zap className="h-5 w-5" strokeWidth={1.9} />;
   }
   if (n.includes('hiburan') || n.includes('game') || n.includes('musik')) {
@@ -172,7 +170,12 @@ function CategoryGlyphIcon({
   if (n.includes('sehat') || n.includes('medis') || n.includes('obat')) {
     return <Heart className="h-5 w-5" strokeWidth={1.9} />;
   }
-  if (n.includes('gaji') || n.includes('honor') || n.includes('bisnis') || n.includes('operasional')) {
+  if (
+    n.includes('gaji') ||
+    n.includes('honor') ||
+    n.includes('bisnis') ||
+    n.includes('operasional')
+  ) {
     return <Briefcase className="h-5 w-5" strokeWidth={1.9} />;
   }
   if (n.includes('invest') || n.includes('saham') || n.includes('emas')) {
@@ -252,10 +255,7 @@ export function QuickTransactionModal({
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
 
-  const activeAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'ACTIVE'),
-    [accounts]
-  );
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === 'ACTIVE'), [accounts]);
   const firstActiveAccountId = activeAccounts[0]?.id ?? '';
 
   // Core transaction draft state
@@ -293,7 +293,9 @@ export function QuickTransactionModal({
 
   // Receipt scan state
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
-  const [receiptStatus, setReceiptStatus] = useState<'idle' | 'success' | 'warning' | 'error'>('idle');
+  const [receiptStatus, setReceiptStatus] = useState<'idle' | 'success' | 'warning' | 'error'>(
+    'idle'
+  );
   const [scanningReceipt, setScanningReceipt] = useState(false);
   const [smartBanner, setSmartBanner] = useState<string | null>(null);
   const [smartNotice, setSmartNotice] = useState<string | null>(null);
@@ -319,7 +321,7 @@ export function QuickTransactionModal({
     if (typeof window === 'undefined') return false;
     return Boolean(
       (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
+      (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
     );
   }, []);
 
@@ -382,7 +384,7 @@ export function QuickTransactionModal({
       const defaultSource = initialAccountId ?? firstActiveAccountId;
       const defaultDest =
         targetType === 'TRANSFER'
-          ? activeAccounts.find((a) => a.id !== defaultSource)?.id ?? ''
+          ? (activeAccounts.find((a) => a.id !== defaultSource)?.id ?? '')
           : '';
       setType(targetType);
       setAccountId(defaultSource);
@@ -647,7 +649,9 @@ export function QuickTransactionModal({
           : 'Mode offline: kalimat dikenali secara lokal tanpa koneksi internet.'
       );
     } else {
-      setSmartNotice('Catatan dikenali, namun nominal belum terdeteksi. Silakan ketik nominal pada kalkulator.');
+      setSmartNotice(
+        'Catatan dikenali, namun nominal belum terdeteksi. Silakan ketik nominal pada kalkulator.'
+      );
     }
     setActivePanel('KEYPAD');
   };
@@ -685,8 +689,7 @@ export function QuickTransactionModal({
       .split(';')[0]
       .trim()
       .toLowerCase();
-    const normalizedMime =
-      cleanMime === 'video/webm' ? 'audio/webm' : cleanMime || 'audio/webm';
+    const normalizedMime = cleanMime === 'video/webm' ? 'audio/webm' : cleanMime || 'audio/webm';
 
     setProcessingVoice(true);
     setSmartError(null);
@@ -775,7 +778,11 @@ export function QuickTransactionModal({
       }
     }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
       if (hasSpeechRecognition) {
         startBrowserSpeechDictation();
       } else {
@@ -851,8 +858,8 @@ export function QuickTransactionModal({
       const msg = permDenied
         ? 'Izin mikrofon ditolak oleh perangkat. Aktifkan izin mikrofon atau gunakan tombol Unggah File Audio di bawah.'
         : errName === 'NotFoundError'
-        ? 'Mikrofon tidak ditemukan di perangkat ini. Anda tetap bisa memakai tombol Unggah File Audio.'
-        : 'Mikrofon tidak dapat diakses pada tampilan ini. Gunakan Unggah File Audio atau Tulis Manual.';
+          ? 'Mikrofon tidak ditemukan di perangkat ini. Anda tetap bisa memakai tombol Unggah File Audio.'
+          : 'Mikrofon tidak dapat diakses pada tampilan ini. Gunakan Unggah File Audio atau Tulis Manual.';
       setSmartError(msg);
       showToast(msg, 'error');
     }
@@ -872,7 +879,8 @@ export function QuickTransactionModal({
     setSmartError(null);
     setSmartNotice(null);
     const SpeechRecCtor =
-      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ??
+      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike })
+        .SpeechRecognition ??
       (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike })
         .webkitSpeechRecognition;
 
@@ -1137,7 +1145,7 @@ export function QuickTransactionModal({
 
     const numericAmount = evaluateKeypadExpression(amountExpr);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      showToast('Nominal transaksi harus lebih dari Rp0.', 'error');
+      showToast('Nominal transaksi harus lebih dari Rp 0.', 'error');
       return;
     }
 
@@ -1200,8 +1208,8 @@ export function QuickTransactionModal({
           !isOnline
             ? `Transaksi ${formatIDR(numericAmount)} disimpan ke antrean offline dan saldo lokal diperbarui.`
             : res.approvalStatus === 'APPROVED'
-            ? `Tercatat ${formatIDR(numericAmount)} (${resolvedDescription}).`
-            : `Pengajuan ${formatIDR(numericAmount)} dikirim untuk persetujuan.`,
+              ? `Tercatat ${formatIDR(numericAmount)} (${resolvedDescription}).`
+              : `Pengajuan ${formatIDR(numericAmount)} dikirim untuk persetujuan.`,
           'success'
         );
 
@@ -1237,21 +1245,21 @@ export function QuickTransactionModal({
     type === 'INCOME'
       ? 'Berapa yang masuk?'
       : type === 'TRANSFER'
-      ? 'Berapa yang dipindah?'
-      : type === 'REFUND'
-      ? 'Berapa dana yang kembali?'
-      : type === 'DEBT_PAYMENT'
-      ? 'Berapa cicilan utang?'
-      : type === 'RECEIVABLE_PAYMENT'
-      ? 'Berapa piutang diterima?'
-      : 'Berapa yang keluar?';
+        ? 'Berapa yang dipindah?'
+        : type === 'REFUND'
+          ? 'Berapa dana yang kembali?'
+          : type === 'DEBT_PAYMENT'
+            ? 'Berapa cicilan utang?'
+            : type === 'RECEIVABLE_PAYMENT'
+              ? 'Berapa piutang diterima?'
+              : 'Berapa yang keluar?';
 
   const dateDisplayLabel =
     transactionDate === getTodayISO()
       ? 'Hari ini'
       : transactionDate === shiftISODate(getTodayISO(), -1)
-      ? 'Kemarin'
-      : formatDateID(transactionDate);
+        ? 'Kemarin'
+        : formatDateID(transactionDate);
 
   const heroColorStyle = selectedCategory?.color
     ? { backgroundColor: `${selectedCategory.color}22`, color: selectedCategory.color }
@@ -1263,8 +1271,8 @@ export function QuickTransactionModal({
         ? 'Isi jumlahnya, lalu pilih akun tujuan'
         : 'Isi jumlahnya, lalu pilih kategori'
       : type !== 'TRANSFER' && !selectedCategory
-      ? `${formatIDR(evaluatedAmount)} · Pilih kategori atau langsung Catat`
-      : `Siap dicatat · ${formatIDR(evaluatedAmount)}`;
+        ? `${formatIDR(evaluatedAmount)} · Pilih kategori atau langsung Catat`
+        : `Siap dicatat · ${formatIDR(evaluatedAmount)}`;
 
   return (
     <div
@@ -1276,7 +1284,7 @@ export function QuickTransactionModal({
       }}
       className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-[480px] rounded-t-[26px] sm:rounded-[26px] fh-surface-card shadow-2xl flex flex-col max-h-[94vh] overflow-hidden">
+      <div className="w-full sm:max-w-[480px] rounded-t-[26px] sm:rounded-[26px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-400/40 dark:bg-slate-600" />
@@ -1339,12 +1347,10 @@ export function QuickTransactionModal({
             {!editingTransaction && (
               <button
                 type="button"
-                onClick={() =>
-                  setActivePanel((prev) => (prev === 'SMART' ? 'KEYPAD' : 'SMART'))
-                }
-                className={`min-h-[38px] px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                onClick={() => setActivePanel((prev) => (prev === 'SMART' ? 'KEYPAD' : 'SMART'))}
+                className={`min-h-[38px] px-3 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
                   activePanel === 'SMART'
-                    ? 'bg-[var(--fh-accent)] text-white border-transparent shadow-sm'
+                    ? 'bg-[var(--fh-accent)] text-white border-transparent'
                     : 'bg-[var(--fh-surface-1)] text-[var(--fh-accent)] border-blue-500/35 hover:bg-[var(--fh-accent-soft)]'
                 }`}
               >
@@ -1436,30 +1442,30 @@ export function QuickTransactionModal({
                 }`}
               >
                 <div className="flex items-center gap-3">
-                    <div
-                      style={heroColorStyle}
-                      className={`h-11 w-11 rounded-[14px] flex items-center justify-center shrink-0 ${
-                        heroColorStyle
-                          ? ''
-                          : isInflow
+                  <div
+                    style={heroColorStyle}
+                    className={`h-11 w-11 rounded-[14px] flex items-center justify-center shrink-0 ${
+                      heroColorStyle
+                        ? ''
+                        : isInflow
                           ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
                           : type === 'TRANSFER'
-                          ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                          : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-                      }`}
-                    >
-                      {selectedCategory ? (
-                        <span className="text-xl leading-none" aria-hidden="true">
-                          {resolveCategoryEmoji(selectedCategory)}
-                        </span>
-                      ) : (
-                        <CategoryGlyphIcon categoryName={selectedCategory?.name} txType={type} />
-                      )}
-                    </div>
+                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                            : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                    }`}
+                  >
+                    {selectedCategory ? (
+                      <span className="text-xl leading-none" aria-hidden="true">
+                        {resolveCategoryEmoji(selectedCategory)}
+                      </span>
+                    ) : (
+                      <CategoryGlyphIcon txType={type} />
+                    )}
+                  </div>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5 flex-wrap">
-                      <span className="text-sm font-semibold text-[var(--fh-text-muted)]">
+                      <span className="font-display text-base sm:text-lg font-semibold text-[var(--fh-text-muted)]">
                         Rp
                       </span>
                       <span
@@ -1472,15 +1478,13 @@ export function QuickTransactionModal({
                         {hasMathOp
                           ? formatKeypadExpressionDisplay(amountExpr)
                           : evaluatedAmount > 0
-                          ? new Intl.NumberFormat('id-ID').format(evaluatedAmount)
-                          : '0'}
+                            ? new Intl.NumberFormat('id-ID').format(evaluatedAmount)
+                            : '0'}
                       </span>
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
-                        {hasMathOp
-                          ? `Hasil kalkulasi: ${formatIDR(evaluatedAmount)}`
-                          : promptText}
+                        {hasMathOp ? `Hasil kalkulasi: ${formatIDR(evaluatedAmount)}` : promptText}
                       </p>
                       {hasMathOp && (
                         <button
@@ -1541,9 +1545,7 @@ export function QuickTransactionModal({
                       KE AKUN
                     </span>
                     <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[var(--fh-text)] truncate">
-                      <span className="truncate">
-                        {selectedToAccount?.name ?? 'pilih tujuan'}
-                      </span>
+                      <span className="truncate">{selectedToAccount?.name ?? 'pilih tujuan'}</span>
                       <ChevronDown className="h-3 w-3 shrink-0 text-[var(--fh-text-muted)]" />
                     </span>
                   </button>
@@ -1579,9 +1581,7 @@ export function QuickTransactionModal({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setActivePanel((p) => (p === 'ACCOUNT' ? 'KEYPAD' : 'ACCOUNT'))
-                  }
+                  onClick={() => setActivePanel((p) => (p === 'ACCOUNT' ? 'KEYPAD' : 'ACCOUNT'))}
                   className={`py-2 px-1.5 text-left border-b-2 transition-colors cursor-pointer min-w-0 ${
                     activePanel === 'ACCOUNT'
                       ? 'border-[var(--fh-accent)]'
@@ -1732,7 +1732,10 @@ export function QuickTransactionModal({
                           Warna Kantong
                         </label>
                         <div className="flex flex-wrap gap-2">
-                          {(CATEGORY_COLOR_PRESETS.length > 0 ? CATEGORY_COLOR_PRESETS : CATEGORY_SWATCHES).map((hex) => (
+                          {(CATEGORY_COLOR_PRESETS.length > 0
+                            ? CATEGORY_COLOR_PRESETS
+                            : CATEGORY_SWATCHES
+                          ).map((hex) => (
                             <button
                               key={hex}
                               type="button"
@@ -1832,8 +1835,8 @@ export function QuickTransactionModal({
                     {activePanel === 'TO_ACCOUNT'
                       ? 'Pilih akun tujuan pindah saldo'
                       : isInflow
-                      ? 'Pilih akun penerima dana'
-                      : 'Pilih akun sumber pembayaran'}
+                        ? 'Pilih akun penerima dana'
+                        : 'Pilih akun sumber pembayaran'}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {activeAccounts
@@ -2068,7 +2071,9 @@ export function QuickTransactionModal({
                         Melebihi Jatah Harian (+{formatIDR(dailyOverspendWarning.overBy)})
                       </p>
                       <p className="text-[11px] text-[var(--fh-text-secondary)]">
-                        Total belanja hari ini akan menjadi {formatIDR(dailyOverspendWarning.projectedSpent)} dari batas {formatIDR(dailyOverspendWarning.effectiveDailyLimit)}.
+                        Total belanja hari ini akan menjadi{' '}
+                        {formatIDR(dailyOverspendWarning.projectedSpent)} dari batas{' '}
+                        {formatIDR(dailyOverspendWarning.effectiveDailyLimit)}.
                       </p>
                     </div>
                   </div>
@@ -2090,7 +2095,10 @@ export function QuickTransactionModal({
                       onClick={() => {
                         setOverspendConfirmed(true);
                         setShowOverspendGuard(false);
-                        showToast('Konfirmasi melebihi jatah harian disetujui. Tekan Catat untuk menyimpan.', 'info');
+                        showToast(
+                          'Konfirmasi melebihi jatah harian disetujui. Tekan Catat untuk menyimpan.',
+                          'info'
+                        );
                       }}
                     >
                       Tetap Lanjutkan

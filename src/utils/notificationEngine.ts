@@ -12,12 +12,7 @@ import { formatCompactIDR, getTodayISO, shiftISODate } from './formatters';
 import { isRecurringDue } from './recurringUtils';
 
 export type NotificationSeverity = 'critical' | 'warning' | 'info';
-export type NotificationCategory =
-  | 'APPROVAL'
-  | 'DAILY_ALLOWANCE'
-  | 'BUDGET'
-  | 'RECURRING'
-  | 'GOAL';
+export type NotificationCategory = 'APPROVAL' | 'DAILY_ALLOWANCE' | 'BUDGET' | 'RECURRING' | 'GOAL';
 
 export interface WorkspaceNotification {
   id: string;
@@ -50,7 +45,9 @@ export function loadNotificationState(uid: string, workspaceId: string): Notific
     if (!raw) return { readIds: [], dismissedIds: [] };
     const parsed = JSON.parse(raw) as Partial<NotificationReadState>;
     return {
-      readIds: Array.isArray(parsed.readIds) ? parsed.readIds.filter((x) => typeof x === 'string') : [],
+      readIds: Array.isArray(parsed.readIds)
+        ? parsed.readIds.filter((x) => typeof x === 'string')
+        : [],
       dismissedIds: Array.isArray(parsed.dismissedIds)
         ? parsed.dismissedIds.filter((x) => typeof x === 'string')
         : [],
@@ -171,7 +168,10 @@ export function generateWorkspaceNotifications(params: {
       category: 'RECURRING',
       severity: 'warning',
       title: `${dueNow.length} Transaksi Berulang Jatuh Tempo`,
-      message: `${dueNow.map((r) => r.title).slice(0, 3).join(', ')} siap dicatat ke buku kas.`,
+      message: `${dueNow
+        .map((r) => r.title)
+        .slice(0, 3)
+        .join(', ')} siap dicatat ke buku kas.`,
       targetPage: 'transactions',
       actionLabel: 'Catat Jadwal',
       createdDate: todayISO,

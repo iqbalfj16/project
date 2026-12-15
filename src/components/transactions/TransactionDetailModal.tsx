@@ -57,15 +57,15 @@ export function TransactionDetailModal({
                 transaction.type === 'TRANSFER'
                   ? 'text-[var(--fh-text)]'
                   : getAmountDisplayMeta(transaction).isPos
-                  ? 'text-[var(--fh-mint)]'
-                  : 'text-[var(--fh-coral)]'
+                    ? 'text-[var(--fh-mint)]'
+                    : 'text-[var(--fh-coral)]'
               }`}
             >
               {transaction.type === 'TRANSFER'
                 ? ''
                 : getAmountDisplayMeta(transaction).isPos
-                ? '+'
-                : '-'}
+                  ? '+'
+                  : '-'}
               {formatIDR(transaction.amount)}
             </p>
             <p className="mt-1 text-xs font-semibold text-[var(--fh-text-secondary)] break-words">
@@ -82,8 +82,8 @@ export function TransactionDetailModal({
                   transaction.approvalStatus === 'APPROVED'
                     ? 'mint'
                     : transaction.approvalStatus === 'PENDING'
-                    ? 'amber'
-                    : 'coral'
+                      ? 'amber'
+                      : 'coral'
                 }
               >
                 {getApprovalStatusLabel(transaction.approvalStatus)}
@@ -104,17 +104,13 @@ export function TransactionDetailModal({
               transaction.afterBalance !== undefined && (
                 <>
                   <div className="py-2.5 flex justify-between gap-4">
-                    <span className="text-[var(--fh-text-muted)]">
-                      Saldo Sebelum Rekonsiliasi
-                    </span>
+                    <span className="text-[var(--fh-text-muted)]">Saldo Sebelum Rekonsiliasi</span>
                     <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
                       {formatIDR(transaction.beforeBalance)}
                     </span>
                   </div>
                   <div className="py-2.5 flex justify-between gap-4">
-                    <span className="text-[var(--fh-text-muted)]">
-                      Saldo Sesudah Rekonsiliasi
-                    </span>
+                    <span className="text-[var(--fh-text-muted)]">Saldo Sesudah Rekonsiliasi</span>
                     <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)]">
                       {formatIDR(transaction.afterBalance)}
                     </span>

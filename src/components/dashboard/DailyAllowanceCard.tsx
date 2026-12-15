@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Gauge, Plus, ShieldCheck, SlidersHorizontal } from 'lucide-react';
-import type {
-  DailyAllowanceSettings,
-  SmartBudgetSettings,
-  Transaction,
-} from '../../types/finance';
+import type { DailyAllowanceSettings, SmartBudgetSettings, Transaction } from '../../types/finance';
 import { calculateDailyAllowance } from '../../utils/budgetTools';
 import { formatCompactIDR, formatIDR } from '../../utils/formatters';
 import {
@@ -48,13 +44,15 @@ export function DailyAllowanceCard({
     const smartDailyHint =
       smartBudgetSettings && smartBudgetSettings.monthlyNetSalary > 0
         ? Math.round(
-            ((smartBudgetSettings.monthlyNetSalary * smartBudgetSettings.wantsPct) / 100) /
-              30
+            (smartBudgetSettings.monthlyNetSalary * smartBudgetSettings.wantsPct) / 100 / 30
           )
         : 0;
 
     return (
-      <Card variant="elevated" className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <Card
+        variant="elevated"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
         <div className="flex items-start gap-3.5 min-w-0">
           <div className="h-11 w-11 rounded-[14px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
             <Gauge className="h-5 w-5" strokeWidth={1.75} />
@@ -87,30 +85,23 @@ export function DailyAllowanceCard({
   }
 
   const tone: SemanticTone =
-    result.status === 'OVER'
-      ? 'coral'
-      : result.status === 'WARNING'
-      ? 'amber'
-      : 'mint';
+    result.status === 'OVER' ? 'coral' : result.status === 'WARNING' ? 'amber' : 'mint';
 
   const statusLabel =
     result.status === 'OVER'
       ? 'Melebihi Batas'
       : result.status === 'WARNING'
-      ? 'Mendekati Batas'
-      : 'Aman';
+        ? 'Mendekati Batas'
+        : 'Aman';
 
   const remainingToneClass =
     result.remainingToday < 0
       ? 'text-[var(--fh-coral)]'
       : result.status === 'WARNING'
-      ? 'text-[var(--fh-amber)]'
-      : 'text-[var(--fh-mint)]';
+        ? 'text-[var(--fh-amber)]'
+        : 'text-[var(--fh-mint)]';
 
-  const maxBarScale = Math.max(
-    1,
-    ...result.history14Days.map((d) => Math.max(d.spent, d.limit))
-  );
+  const maxBarScale = Math.max(1, ...result.history14Days.map((d) => Math.max(d.spent, d.limit)));
 
   const activeDay =
     result.history14Days.find((d) => d.dateISO === selectedDayISO) ??
@@ -173,41 +164,30 @@ export function DailyAllowanceCard({
 
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-[var(--fh-text-muted)]">
-              {result.remainingToday < 0
-                ? 'Melebihi Batas Hari Ini'
-                : 'Sisa Jatah Hari Ini'}
+              {result.remainingToday < 0 ? 'Melebihi Batas Hari Ini' : 'Sisa Jatah Hari Ini'}
             </p>
             <p
               className={`mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight break-words ${remainingToneClass}`}
             >
               {result.remainingToday < 0 ? '-' : ''}
-              <CountUpValue
-                value={Math.abs(result.remainingToday)}
-                formatter={formatIDR}
-              />
+              <CountUpValue value={Math.abs(result.remainingToday)} formatter={formatIDR} />
             </p>
             <div className="mt-3 grid grid-cols-3 gap-2.5 text-xs">
               <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
-                  Terpakai
-                </p>
+                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">Terpakai</p>
                 <p className="font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict truncate">
                   {formatCompactIDR(result.spentToday)}
                 </p>
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
-                  Batas Efektif
-                </p>
+                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">Batas Efektif</p>
                 <p className="font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict truncate">
                   {formatCompactIDR(result.effectiveDailyLimit)}
                 </p>
                 {settings.carryOverEnabled && result.carryOverDelta !== 0 && (
                   <p
                     className={`text-[10px] font-mono truncate ${
-                      result.carryOverDelta > 0
-                        ? 'text-[var(--fh-mint)]'
-                        : 'text-[var(--fh-amber)]'
+                      result.carryOverDelta > 0 ? 'text-[var(--fh-mint)]' : 'text-[var(--fh-amber)]'
                     }`}
                   >
                     {result.carryOverDelta > 0 ? '+' : '-'}
@@ -216,9 +196,7 @@ export function DailyAllowanceCard({
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
-                  Proyeksi Bulan
-                </p>
+                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">Proyeksi Bulan</p>
                 <p
                   className={`font-mono font-semibold tabular-nums-strict truncate ${
                     result.projectedMonthlySpend > result.monthlyBudgetTotal &&
@@ -255,10 +233,10 @@ export function DailyAllowanceCard({
                 day.status === 'OVER'
                   ? 'bg-[var(--fh-coral)]'
                   : day.status === 'WARNING'
-                  ? 'bg-[var(--fh-amber)]'
-                  : day.spent === 0
-                  ? 'bg-slate-600/35'
-                  : 'bg-[var(--fh-mint)]';
+                    ? 'bg-[var(--fh-amber)]'
+                    : day.spent === 0
+                      ? 'bg-slate-600/35'
+                      : 'bg-[var(--fh-mint)]';
               const isSelected = activeDay?.dateISO === day.dateISO;
 
               return (

@@ -3,8 +3,8 @@ import {
   getAdminFirestore,
   isAdminCredentialsError,
   markAdminFirestoreUnavailable,
-} from './firebaseAdmin';
-import { logSecurityEvent } from './securityLogger';
+} from './firebaseAdmin.ts';
+import { logSecurityEvent } from './securityLogger.ts';
 
 export type RateLimitBucket = 'general' | 'expensive';
 
@@ -38,9 +38,7 @@ export function getRateLimitConfig(): RateLimitConfig {
 
   const parsedMax = Number(process.env.AI_RATE_LIMIT_MAX || 30);
   const maxRequests =
-    Number.isFinite(parsedMax) && parsedMax >= 1 && parsedMax <= 10000
-      ? Math.floor(parsedMax)
-      : 30;
+    Number.isFinite(parsedMax) && parsedMax >= 1 && parsedMax <= 10000 ? Math.floor(parsedMax) : 30;
 
   const parsedExpMax = Number(process.env.AI_RATE_LIMIT_EXPENSIVE_MAX || 15);
   const expensiveMaxRequests =
@@ -120,8 +118,7 @@ export function evaluateRateLimitWindow(
 
   const nextGenCount = genCount + 1;
   const nextExpCount = bucket === 'expensive' ? expCount + 1 : expCount;
-  const effectiveLimit =
-    bucket === 'expensive' ? config.expensiveMaxRequests : config.maxRequests;
+  const effectiveLimit = bucket === 'expensive' ? config.expensiveMaxRequests : config.maxRequests;
   const effectiveRemaining =
     bucket === 'expensive'
       ? Math.min(config.maxRequests - nextGenCount, config.expensiveMaxRequests - nextExpCount)

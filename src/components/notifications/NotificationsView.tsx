@@ -114,7 +114,9 @@ export function NotificationsView({
   };
 
   const markAllRead = () => {
-    const allIds = Array.from(new Set([...readState.readIds, ...visibleNotifications.map((n) => n.id)]));
+    const allIds = Array.from(
+      new Set([...readState.readIds, ...visibleNotifications.map((n) => n.id)])
+    );
     updateState({
       ...readState,
       readIds: allIds,
@@ -166,14 +168,14 @@ export function NotificationsView({
               notif.severity === 'critical'
                 ? ShieldAlert
                 : notif.severity === 'warning'
-                ? AlertTriangle
-                : Info;
+                  ? AlertTriangle
+                  : Info;
             const iconBoxClass =
               notif.severity === 'critical'
                 ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
                 : notif.severity === 'warning'
-                ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
-                : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
+                  ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
+                  : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
 
             return (
               <SurfaceCard

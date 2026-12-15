@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { logSecurityEvent } from './securityLogger';
+import { logSecurityEvent } from './securityLogger.ts';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 export const DEFAULT_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
@@ -138,7 +138,11 @@ export function formatGeminiErrorMessage(error: unknown, fallbackMessage: string
   if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand')) {
     return 'Server Gemini AI sedang padat sementara. Silakan coba lagi dalam beberapa detik.';
   }
-  if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
+  if (
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('403')
+  ) {
     return 'Konfigurasi layanan Gemini AI belum aktif pada server.';
   }
   if (lower.includes('not_found') || lower.includes('404')) {

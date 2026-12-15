@@ -192,8 +192,7 @@ export function AppShell({
 
   const allNavItems = navSections.flatMap((section) => section.items);
 
-  const currentNavLabel =
-    allNavItems.find((n) => n.id === activePage)?.label ?? 'Ringkasan';
+  const currentNavLabel = allNavItems.find((n) => n.id === activePage)?.label ?? 'Ringkasan';
 
   const displayName = userProfile?.displayName || firebaseUser?.displayName || 'Pengguna';
 
@@ -203,7 +202,7 @@ export function AppShell({
       <aside className="fh-no-print hidden md:flex md:w-64 lg:w-68 flex-col border-r border-[var(--fh-border)] bg-[var(--fh-surface-1)] shrink-0 sticky top-0 h-screen">
         {/* Brand */}
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[var(--fh-border)] shrink-0">
-          <div className="h-9 w-9 rounded-[12px] bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white font-display text-xs font-bold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] shrink-0">
+          <div className="h-9 w-9 rounded-[12px] bg-[#0B1324] dark:bg-[#162342] border border-[#E5C158]/40 flex items-center justify-center text-[#E5C158] font-display text-xs font-bold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
             FH
           </div>
           <div className="min-w-0">
@@ -252,7 +251,7 @@ export function AppShell({
           </button>
 
           {wsDropdownOpen && (
-            <div className="absolute left-4 right-4 top-[calc(100%-4px)] z-40 rounded-[16px] fh-surface-card shadow-2xl p-1.5">
+            <div className="absolute left-4 right-4 top-[calc(100%-4px)] z-40 rounded-[16px] fh-surface-card fh-surface-modal p-1.5">
               <div className="max-h-56 overflow-y-auto space-y-0.5">
                 {workspaceRefs.map((ws) => {
                   const isActive = ws.workspaceId === activeWorkspaceId;
@@ -343,8 +342,8 @@ export function AppShell({
                             isActive
                               ? 'text-[var(--fh-accent)]'
                               : isGoldAccent
-                              ? 'text-[var(--fh-gold)]'
-                              : 'text-[var(--fh-text-muted)]'
+                                ? 'text-[var(--fh-gold)]'
+                                : 'text-[var(--fh-text-muted)]'
                           }`}
                           strokeWidth={isActive ? 2 : 1.75}
                         />
@@ -386,9 +385,7 @@ export function AppShell({
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
-                {displayName}
-              </p>
+              <p className="text-xs font-semibold text-[var(--fh-text)] truncate">{displayName}</p>
               <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
                 {getRoleLabel(memberRole)}
               </p>
@@ -412,7 +409,7 @@ export function AppShell({
           <div className="h-14 md:h-16 px-4 md:px-8 flex items-center justify-between gap-3">
             {/* Zone 1: Brand / Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="md:hidden h-8 w-8 rounded-[10px] bg-gradient-to-br from-blue-500 to-blue-700 text-white font-display text-[11px] font-bold flex items-center justify-center shrink-0">
+              <span className="md:hidden h-8 w-8 rounded-[10px] bg-[#0B1324] dark:bg-[#162342] border border-[#E5C158]/40 text-[#E5C158] font-display text-[11px] font-bold flex items-center justify-center shrink-0">
                 FH
               </span>
               <div className="min-w-0">
@@ -550,7 +547,7 @@ export function AppShell({
             aria-label="Catat transaksi baru"
             className="flex flex-col items-center justify-center min-h-[48px] h-full cursor-pointer"
           >
-            <span className="h-11 w-11 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white flex items-center justify-center shadow-[0_6px_18px_-4px_rgba(37,99,235,0.65),inset_0_1px_0_rgba(255,255,255,0.28)] active:scale-95 transition-transform">
+            <span className="h-11 w-11 rounded-[15px] bg-[#2563EB] dark:bg-[#3B82F6] text-white flex items-center justify-center border border-blue-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] active:scale-95 transition-transform">
               <Plus className="h-5 w-5" strokeWidth={2.2} />
             </span>
           </button>
@@ -564,10 +561,7 @@ export function AppShell({
                 : 'text-[var(--fh-text-muted)]'
             }`}
           >
-            <Wallet
-              className="h-5 w-5"
-              strokeWidth={activePage === 'accounts' ? 2.1 : 1.75}
-            />
+            <Wallet className="h-5 w-5" strokeWidth={activePage === 'accounts' ? 2.1 : 1.75} />
             <span>Akun</span>
           </button>
 
@@ -615,7 +609,7 @@ export function AppShell({
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
         >
-          <div className="w-full rounded-t-[24px] fh-surface-card p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto shadow-2xl">
+          <div className="w-full rounded-t-[24px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
             <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
             <div className="flex items-center justify-between mb-4">
               <div className="min-w-0">
@@ -679,7 +673,7 @@ export function AppShell({
                           await switchWorkspace(ws.workspaceId);
                           setMobileMenuOpen(false);
                         }}
-                        className={`min-h-[44px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        className={`min-h-[44px] px-3.5 rounded-[12px] text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[var(--fh-accent)] text-white border-transparent'
                             : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]'
@@ -724,8 +718,8 @@ export function AppShell({
                                 isActive
                                   ? 'text-[var(--fh-accent)]'
                                   : isGoldAccent
-                                  ? 'text-[var(--fh-gold)]'
-                                  : 'text-[var(--fh-text-muted)]'
+                                    ? 'text-[var(--fh-gold)]'
+                                    : 'text-[var(--fh-text-muted)]'
                               }`}
                               strokeWidth={1.75}
                             />

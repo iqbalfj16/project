@@ -16,14 +16,13 @@ import {
   computePeriodSummary,
   computeTotalLiquidBalance,
 } from '../../utils/financialCalculations';
-import { formatDateID, formatIDR, getTodayISO, getWorkspaceTypeLabel } from '../../utils/formatters';
 import {
-  Button,
-  Chip,
-  FH_INPUT_CLASS,
-  PageHeader,
-  SurfaceCard,
-} from '../ui/DesignSystem';
+  formatDateID,
+  formatIDR,
+  getTodayISO,
+  getWorkspaceTypeLabel,
+} from '../../utils/formatters';
+import { Button, Chip, FH_INPUT_CLASS, PageHeader, SurfaceCard } from '../ui/DesignSystem';
 
 interface ChatMessage {
   id: string;
@@ -134,7 +133,10 @@ function answerFinanceQuestionLocally(
     q.includes('anggaran') || q.includes('budget') || q.includes('batas') || q.includes('sisa');
 
   const asksPending =
-    q.includes('pending') || q.includes('persetujuan') || q.includes('setujui') || q.includes('approve');
+    q.includes('pending') ||
+    q.includes('persetujuan') ||
+    q.includes('setujui') ||
+    q.includes('approve');
 
   const lines: string[] = [];
 
@@ -186,8 +188,12 @@ function answerFinanceQuestionLocally(
   if (asksExpense || (asksIncome && asksExpense)) {
     if (asksIncome) {
       lines.push(`Ringkasan Pemasukan & Pengeluaran Bulan ${summary.month}:`);
-      lines.push(`- Pemasukan: ${formatIDR(summary.monthIncome)} (${monthIncomeTxs.length} transaksi)`);
-      lines.push(`- Pengeluaran: ${formatIDR(summary.monthExpense)} (${monthExpenseTxs.length} transaksi)`);
+      lines.push(
+        `- Pemasukan: ${formatIDR(summary.monthIncome)} (${monthIncomeTxs.length} transaksi)`
+      );
+      lines.push(
+        `- Pengeluaran: ${formatIDR(summary.monthExpense)} (${monthExpenseTxs.length} transaksi)`
+      );
       lines.push(`- Arus Kas Bersih: ${formatIDR(summary.netCashFlow)}`);
     } else {
       lines.push(
@@ -233,18 +239,18 @@ function answerFinanceQuestionLocally(
       summary.netCashFlow > 0
         ? 'Surplus (Pemasukan lebih besar daripada Pengeluaran)'
         : summary.netCashFlow < 0
-        ? 'Defisit (Pengeluaran melebihi Pemasukan)'
-        : 'Seimbang';
+          ? 'Defisit (Pengeluaran melebihi Pemasukan)'
+          : 'Seimbang';
     const savingsRate =
-      summary.monthIncome > 0
-        ? Math.round((summary.netCashFlow / summary.monthIncome) * 100)
-        : 0;
+      summary.monthIncome > 0 ? Math.round((summary.netCashFlow / summary.monthIncome) * 100) : 0;
 
     lines.push(`Analisis Arus Kas ${summary.workspaceName} (${summary.month}):`);
     lines.push(`- Status: ${statusText}`);
     lines.push(`- Pemasukan: ${formatIDR(summary.monthIncome)}`);
     lines.push(`- Pengeluaran: ${formatIDR(summary.monthExpense)}`);
-    lines.push(`- Arus Kas Bersih: ${formatIDR(summary.netCashFlow)}${summary.monthIncome > 0 ? ` (Rasio simpanan ${savingsRate}%)` : ''}`);
+    lines.push(
+      `- Arus Kas Bersih: ${formatIDR(summary.netCashFlow)}${summary.monthIncome > 0 ? ` (Rasio simpanan ${savingsRate}%)` : ''}`
+    );
 
     lines.push('');
     lines.push('Saran praktis:');
@@ -259,15 +265,21 @@ function answerFinanceQuestionLocally(
       lines.push('1. Catat setiap pengeluaran secara rutin agar pola pos terbesar cepat terlihat.');
     }
 
-    const overBudgets = summary.budgets.filter((b) => b.allocated > 0 && b.used >= b.allocated * 0.8);
+    const overBudgets = summary.budgets.filter(
+      (b) => b.allocated > 0 && b.used >= b.allocated * 0.8
+    );
     if (overBudgets.length > 0) {
       lines.push(
         `2. Anggaran kategori ${overBudgets.map((b) => b.category).join(', ')} sudah mencapai >=80% alokasi — batasi belanja non-prioritas hingga akhir bulan.`
       );
     } else if (summary.budgets.length === 0) {
-      lines.push('2. Tetapkan anggaran bulanan pada kategori utama agar pengeluaran lebih terkendali.');
+      lines.push(
+        '2. Tetapkan anggaran bulanan pada kategori utama agar pengeluaran lebih terkendali.'
+      );
     } else {
-      lines.push('2. Pertahankan disiplin pengeluaran karena seluruh anggaran masih berada di batas aman.');
+      lines.push(
+        '2. Pertahankan disiplin pengeluaran karena seluruh anggaran masih berada di batas aman.'
+      );
     }
 
     if (summary.pendingApprovalsCount > 0) {
@@ -283,7 +295,9 @@ function answerFinanceQuestionLocally(
   }
 
   lines.push(`Ringkasan Analisis Lokal — ${summary.workspaceName} (${summary.month}):`);
-  lines.push(`- Saldo Aktif (Uang Total): ${formatIDR(summary.totalBalance)} di ${summary.accounts.length} akun aktif`);
+  lines.push(
+    `- Saldo Aktif (Uang Total): ${formatIDR(summary.totalBalance)} di ${summary.accounts.length} akun aktif`
+  );
   lines.push(`- Pemasukan Bulan Ini: ${formatIDR(summary.monthIncome)}`);
   lines.push(`- Pengeluaran Bulan Ini: ${formatIDR(summary.monthExpense)}`);
   lines.push(`- Arus Kas Bersih: ${formatIDR(summary.netCashFlow)}`);
@@ -452,7 +466,10 @@ export function FinanceAIView() {
         ]);
       }
     } catch (err) {
-      if (err instanceof ApiRequestError && (err.status === 429 || err.status === 401 || err.status === 403)) {
+      if (
+        err instanceof ApiRequestError &&
+        (err.status === 429 || err.status === 401 || err.status === 403)
+      ) {
         setMessages((prev) => [
           ...prev,
           {
@@ -539,7 +556,8 @@ export function FinanceAIView() {
                 URL Server Gemini AI ({isNativeCapacitor() ? 'Wajib HTTPS di Android' : 'Opsional'})
               </p>
               <p className="text-[11px] text-[var(--fh-text-muted)] mt-0.5">
-                Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend HTTPS Express Anda agar terhubung ke Gemini AI.
+                Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend
+                HTTPS Express Anda agar terhubung ke Gemini AI.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -624,8 +642,8 @@ export function FinanceAIView() {
                     m.role === 'user'
                       ? 'bg-[var(--fh-accent)] text-white'
                       : m.isError
-                      ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-rose-500/25'
-                      : 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border)]'
+                        ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-rose-500/25'
+                        : 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border)]'
                   }`}
                 >
                   {m.text}
@@ -640,7 +658,10 @@ export function FinanceAIView() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex gap-2 pt-3 border-t border-[var(--fh-border)]">
+        <form
+          onSubmit={handleSubmit}
+          className="flex gap-2 pt-3 border-t border-[var(--fh-border)]"
+        >
           <input
             type="text"
             value={question}
@@ -648,10 +669,7 @@ export function FinanceAIView() {
             placeholder="Tanyakan arus kas, pengeluaran, atau anggaran..."
             className={`${FH_INPUT_CLASS} flex-1 min-w-0`}
           />
-          <Button
-            type="submit"
-            disabled={loading || !question.trim()}
-          >
+          <Button type="submit" disabled={loading || !question.trim()}>
             <Send className="h-4 w-4" />
             <span>Kirim</span>
           </Button>

@@ -136,9 +136,12 @@ export async function createTransactionRecord(
 ): Promise<{ transactionId: string; approvalStatus: ApprovalStatus }> {
   const amount = roundIDR(payload.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error('Nominal transaksi harus lebih dari Rp0.');
+    throw new Error('Nominal transaksi harus lebih dari Rp 0.');
   }
-  const cleanDescription = clampString(payload.description, SCHEMA_LIMITS.transactionDescriptionMaxLength);
+  const cleanDescription = clampString(
+    payload.description,
+    SCHEMA_LIMITS.transactionDescriptionMaxLength
+  );
   if (!cleanDescription) {
     throw new Error('Deskripsi transaksi wajib diisi.');
   }
@@ -188,7 +191,10 @@ export async function createTransactionRecord(
     txData.paymentMethod = clampString(payload.paymentMethod, SCHEMA_LIMITS.paymentMethodMaxLength);
   }
   if (payload.referenceNumber) {
-    txData.referenceNumber = clampString(payload.referenceNumber, SCHEMA_LIMITS.referenceNumberMaxLength);
+    txData.referenceNumber = clampString(
+      payload.referenceNumber,
+      SCHEMA_LIMITS.referenceNumberMaxLength
+    );
   }
   if (approvalStatus === 'APPROVED') {
     txData.approvedBy = user.uid;
@@ -233,7 +239,11 @@ export async function createTransactionRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/transactions/${transactionId}`);
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `workspaces/${workspaceId}/transactions/${transactionId}`
+    );
   }
 
   return { transactionId, approvalStatus };
@@ -260,7 +270,9 @@ export async function updateTransactionRecord(
   }
 ): Promise<void> {
   if (existingTx.type === 'ADJUSTMENT') {
-    throw new Error('Transaksi rekonsiliasi saldo tidak dapat diubah untuk menjaga integritas audit.');
+    throw new Error(
+      'Transaksi rekonsiliasi saldo tidak dapat diubah untuk menjaga integritas audit.'
+    );
   }
   if (existingTx.approvalStatus === 'REJECTED') {
     throw new Error('Transaksi yang sudah ditolak tidak dapat diedit.');
@@ -279,9 +291,12 @@ export async function updateTransactionRecord(
 
   const amount = roundIDR(updates.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error('Nominal transaksi harus lebih dari Rp0.');
+    throw new Error('Nominal transaksi harus lebih dari Rp 0.');
   }
-  const cleanDescription = clampString(updates.description, SCHEMA_LIMITS.transactionDescriptionMaxLength);
+  const cleanDescription = clampString(
+    updates.description,
+    SCHEMA_LIMITS.transactionDescriptionMaxLength
+  );
   if (!cleanDescription) {
     throw new Error('Deskripsi transaksi wajib diisi.');
   }
@@ -297,8 +312,8 @@ export async function updateTransactionRecord(
   const txUpdates: Record<string, unknown> = {
     type: updates.type,
     accountId: updates.accountId,
-    toAccountId: updates.type === 'TRANSFER' ? updates.toAccountId ?? '' : '',
-    categoryId: updates.type !== 'TRANSFER' ? updates.categoryId ?? '' : '',
+    toAccountId: updates.type === 'TRANSFER' ? (updates.toAccountId ?? '') : '',
+    categoryId: updates.type !== 'TRANSFER' ? (updates.categoryId ?? '') : '',
     categoryName:
       updates.type !== 'TRANSFER' && updates.categoryName
         ? clampString(updates.categoryName, SCHEMA_LIMITS.categoryNameMaxLength)
@@ -307,7 +322,10 @@ export async function updateTransactionRecord(
     amount,
     transactionDate: updates.transactionDate,
     paymentMethod: clampString(updates.paymentMethod ?? '', SCHEMA_LIMITS.paymentMethodMaxLength),
-    referenceNumber: clampString(updates.referenceNumber ?? '', SCHEMA_LIMITS.referenceNumberMaxLength),
+    referenceNumber: clampString(
+      updates.referenceNumber ?? '',
+      SCHEMA_LIMITS.referenceNumberMaxLength
+    ),
     updatedAt: serverTimestamp(),
   };
 
@@ -364,7 +382,11 @@ export async function updateTransactionRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/transactions/${existingTx.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${workspaceId}/transactions/${existingTx.id}`
+    );
   }
 }
 
@@ -382,13 +404,11 @@ export async function deleteTransactionRecord(
     throw new Error('Transaksi berstatus ditolak dikunci untuk integritas audit.');
   }
   if (existingTx.approvalStatus === 'APPROVED' && !isFinanceManager) {
-    throw new Error('Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus transaksi disetujui.');
+    throw new Error(
+      'Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus transaksi disetujui.'
+    );
   }
-  if (
-    existingTx.approvalStatus === 'PENDING' &&
-    existingTx.createdBy !== user.uid &&
-    !isWsAdmin
-  ) {
+  if (existingTx.approvalStatus === 'PENDING' && existingTx.createdBy !== user.uid && !isWsAdmin) {
     throw new Error('Anda tidak memiliki izin untuk menghapus pengajuan transaksi ini.');
   }
 
@@ -428,7 +448,11 @@ export async function deleteTransactionRecord(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/transactions/${existingTx.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `workspaces/${workspaceId}/transactions/${existingTx.id}`
+    );
   }
 }
 
@@ -489,7 +513,9 @@ export async function deleteAllTransactionsRecord(
   const isWsAdmin = ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(memberRole);
 
   if (!isFinanceManager) {
-    throw new Error('Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus keseluruhan riwayat transaksi.');
+    throw new Error(
+      'Hanya Pemilik, Admin, atau Keuangan yang dapat menghapus keseluruhan riwayat transaksi.'
+    );
   }
 
   const allTxs = await fetchAllWorkspaceTransactions(workspaceId);
@@ -602,7 +628,10 @@ export async function processTransactionApproval(
     updatedAt: serverTimestamp(),
   };
   if (decision === 'REJECTED' && rejectionReason) {
-    updatePayload.rejectionReason = clampString(rejectionReason, SCHEMA_LIMITS.rejectionReasonMaxLength);
+    updatePayload.rejectionReason = clampString(
+      rejectionReason,
+      SCHEMA_LIMITS.rejectionReasonMaxLength
+    );
   }
 
   batch.update(doc(db, 'workspaces', workspaceId, 'transactions', txRecord.id), updatePayload);
@@ -637,6 +666,10 @@ export async function processTransactionApproval(
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}/transactions/${txRecord.id}`);
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${workspaceId}/transactions/${txRecord.id}`
+    );
   }
 }

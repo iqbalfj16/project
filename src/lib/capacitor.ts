@@ -10,16 +10,17 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import type { ThemeMode } from '../types/finance';
-import {
-  classifyNativeGoogleAuthError,
-  validateApiBaseUrl,
-} from '../utils/nativeHelpers';
+import { classifyNativeGoogleAuthError, validateApiBaseUrl } from '../utils/nativeHelpers';
 
 export { validateApiBaseUrl, classifyNativeGoogleAuthError };
 
 interface FinanceHubDevicePlugin {
-  checkAudioPermission(): Promise<{ state: 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale' }>;
-  requestAudioPermission(): Promise<{ state: 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale' }>;
+  checkAudioPermission(): Promise<{
+    state: 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
+  }>;
+  requestAudioPermission(): Promise<{
+    state: 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
+  }>;
   openAppSettings(): Promise<void>;
   syncSystemBars(options: { isDark: boolean }): Promise<void>;
   setPrivacyScreen(options: { enabled: boolean }): Promise<void>;
@@ -161,9 +162,7 @@ export function registerAppResumeListener(onResume: () => void): () => void {
   };
 }
 
-export function registerNetworkStatusListener(
-  onChange: (connected: boolean) => void
-): () => void {
+export function registerNetworkStatusListener(onChange: (connected: boolean) => void): () => void {
   if (!isNativeCapacitor()) return () => {};
   void Network.getStatus()
     .then((status) => onChange(Boolean(status.connected)))
@@ -218,7 +217,9 @@ export async function nativeGoogleSignOut(): Promise<void> {
   }
 }
 
-export async function ensureAndroidAudioPermission(): Promise<'granted' | 'denied' | 'unsupported'> {
+export async function ensureAndroidAudioPermission(): Promise<
+  'granted' | 'denied' | 'unsupported'
+> {
   if (!isNativeCapacitor() || Capacitor.getPlatform() !== 'android') {
     return 'unsupported';
   }
@@ -272,11 +273,7 @@ export async function captureNativeReceiptPhoto(
     }
     const formatLower = (photo.format || 'jpeg').toLowerCase();
     const mimeType =
-      formatLower === 'png'
-        ? 'image/png'
-        : formatLower === 'webp'
-        ? 'image/webp'
-        : 'image/jpeg';
+      formatLower === 'png' ? 'image/png' : formatLower === 'webp' ? 'image/webp' : 'image/jpeg';
 
     return {
       base64: photo.base64String,
@@ -403,6 +400,42 @@ export async function exportTextDocumentFile(
   return 'downloaded';
 }
 
+export async function shareInviteText(params: {
+  title: string;
+  text: string;
+  url?: string;
+}): Promise<'shared' | 'copied'> {
+  const { title, text, url } = params;
+  if (isNativeCapacitor()) {
+    await Share.share({
+      title,
+      text,
+      url,
+      dialogTitle: title,
+    });
+    return 'shared';
+  }
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, text, url });
+      return 'shared';
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        throw err;
+      }
+    }
+  }
+
+  const combined = url ? `${text}\n${url}` : text;
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(combined);
+    return 'copied';
+  }
+
+  throw new Error('Peramban tidak mendukung berbagi otomatis. Silakan salin kode secara manual.');
+}
+
 export interface ApkUpdateInfo {
   versionName: string;
   versionCode: number;
@@ -450,9 +483,7 @@ export async function checkAndroidApkUpdate(): Promise<ApkUpdateInfo | null> {
       return null;
     }
 
-    const apkAsset = data.assets?.find(
-      (a) => a.name?.endsWith('.apk') && a.browser_download_url
-    );
+    const apkAsset = data.assets?.find((a) => a.name?.endsWith('.apk') && a.browser_download_url);
     return {
       versionName: tag.replace(/^apk-/, ''),
       versionCode: remoteCode,

@@ -378,7 +378,9 @@ export function filterTransactionsClientSide(
       (tx.categoryName && tx.categoryName.toLowerCase().includes(q)) ||
       (tx.referenceNumber && tx.referenceNumber.toLowerCase().includes(q)) ||
       (accountNameMap?.get(tx.accountId) || '').toLowerCase().includes(q) ||
-      (tx.toAccountId ? (accountNameMap?.get(tx.toAccountId) || '').toLowerCase().includes(q) : false) ||
+      (tx.toAccountId
+        ? (accountNameMap?.get(tx.toAccountId) || '').toLowerCase().includes(q)
+        : false) ||
       tx.createdByName.toLowerCase().includes(q)
     );
   });

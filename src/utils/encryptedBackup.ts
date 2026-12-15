@@ -66,7 +66,14 @@ export interface BackupDataPayload {
     note?: string;
   }[];
   transactions: {
-    type: 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'REFUND' | 'DEBT_PAYMENT' | 'RECEIVABLE_PAYMENT' | 'ADJUSTMENT';
+    type:
+      | 'INCOME'
+      | 'EXPENSE'
+      | 'TRANSFER'
+      | 'REFUND'
+      | 'DEBT_PAYMENT'
+      | 'RECEIVABLE_PAYMENT'
+      | 'ADJUSTMENT';
     accountSourceId: string;
     toAccountSourceId?: string;
     categorySourceId?: string;
@@ -137,7 +144,11 @@ async function computeSha256Hex(text: string): Promise<string> {
     .join('');
 }
 
-async function deriveAesKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+async function deriveAesKey(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<CryptoKey> {
   const cryptoObj = getCrypto();
   const keyMaterial = await cryptoObj.subtle.importKey(
     'raw',

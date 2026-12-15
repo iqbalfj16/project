@@ -60,13 +60,16 @@ export async function createSavingsGoalRecord(
   }
   const targetAmount = Math.max(0, roundIDR(payload.targetAmount));
   if (targetAmount <= 0) {
-    throw new Error('Nominal target tabungan harus lebih dari Rp0.');
+    throw new Error('Nominal target tabungan harus lebih dari Rp 0.');
   }
   const currentAmount = Math.max(0, roundIDR(payload.currentAmount ?? 0));
   const monthlyPlanAmount = Math.max(0, roundIDR(payload.monthlyPlanAmount ?? 0));
   const storageMode: GoalStorageMode = payload.storageMode === 'WALLET' ? 'WALLET' : 'EXTERNAL';
 
-  if (storageMode === 'WALLET' && (!payload.linkedAccountId || !SCHEMA_LIMITS.idRegex.test(payload.linkedAccountId))) {
+  if (
+    storageMode === 'WALLET' &&
+    (!payload.linkedAccountId || !SCHEMA_LIMITS.idRegex.test(payload.linkedAccountId))
+  ) {
     throw new Error('Pilih dompet/rekening Finance Hub tempat menyimpan tabungan.');
   }
 
@@ -95,7 +98,10 @@ export async function createSavingsGoalRecord(
   if (storageMode === 'WALLET' && payload.linkedAccountId) {
     docData.linkedAccountId = clampString(payload.linkedAccountId, SCHEMA_LIMITS.idMaxLength);
     if (payload.linkedAccountName) {
-      docData.linkedAccountName = clampString(payload.linkedAccountName, SCHEMA_LIMITS.accountNameMaxLength);
+      docData.linkedAccountName = clampString(
+        payload.linkedAccountName,
+        SCHEMA_LIMITS.accountNameMaxLength
+      );
     }
   }
   if (payload.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(payload.targetDate)) {
@@ -161,18 +167,19 @@ export async function updateSavingsGoalRecord(
   }
 
   const nextTarget =
-    updates.targetAmount !== undefined ? Math.max(1, roundIDR(updates.targetAmount)) : goal.targetAmount;
+    updates.targetAmount !== undefined
+      ? Math.max(1, roundIDR(updates.targetAmount))
+      : goal.targetAmount;
   const nextStorageMode: GoalStorageMode = updates.storageMode ?? goal.storageMode;
   const nextLinkedId =
-    nextStorageMode === 'WALLET'
-      ? updates.linkedAccountId ?? goal.linkedAccountId ?? ''
-      : '';
+    nextStorageMode === 'WALLET' ? (updates.linkedAccountId ?? goal.linkedAccountId ?? '') : '';
   const nextLinkedName =
-    nextStorageMode === 'WALLET'
-      ? updates.linkedAccountName ?? goal.linkedAccountName ?? ''
-      : '';
+    nextStorageMode === 'WALLET' ? (updates.linkedAccountName ?? goal.linkedAccountName ?? '') : '';
 
-  if (nextStorageMode === 'WALLET' && (!nextLinkedId || !SCHEMA_LIMITS.idRegex.test(nextLinkedId))) {
+  if (
+    nextStorageMode === 'WALLET' &&
+    (!nextLinkedId || !SCHEMA_LIMITS.idRegex.test(nextLinkedId))
+  ) {
     throw new Error('Pilih dompet/rekening Finance Hub untuk mode penyimpanan Dompet di App.');
   }
 
@@ -181,8 +188,8 @@ export async function updateSavingsGoalRecord(
     (goal.status === 'ARCHIVED'
       ? 'ARCHIVED'
       : goal.currentAmount >= nextTarget
-      ? 'COMPLETED'
-      : 'ACTIVE');
+        ? 'COMPLETED'
+        : 'ACTIVE');
 
   const updatePayload: Record<string, unknown> = {
     name: nextName,
@@ -201,7 +208,7 @@ export async function updateSavingsGoalRecord(
         ? /^\d{4}-\d{2}-\d{2}$/.test(updates.targetDate)
           ? updates.targetDate
           : ''
-        : goal.targetDate ?? '',
+        : (goal.targetDate ?? ''),
     note: clampString(updates.note ?? goal.note ?? '', SCHEMA_LIMITS.goalNoteMaxLength),
     status: nextStatus,
     updatedAt: serverTimestamp(),
@@ -269,7 +276,7 @@ export async function createGoalDepositRecord(
 
   const amount = Math.max(0, roundIDR(payload.amount));
   if (amount <= 0) {
-    throw new Error('Nominal setoran tabungan harus lebih dari Rp0.');
+    throw new Error('Nominal setoran tabungan harus lebih dari Rp 0.');
   }
 
   const depositDate =
@@ -325,8 +332,8 @@ export async function createGoalDepositRecord(
         liveGoal.status === 'ARCHIVED'
           ? 'ARCHIVED'
           : nextCurrent >= Number(liveGoal.targetAmount || 0)
-          ? 'COMPLETED'
-          : 'ACTIVE';
+            ? 'COMPLETED'
+            : 'ACTIVE';
 
       tx.update(goalRef, {
         currentAmount: nextCurrent,
@@ -346,7 +353,10 @@ export async function createGoalDepositRecord(
         createdAt: serverTimestamp(),
       };
       if (payload.sourceAccountId) {
-        depositDoc.sourceAccountId = clampString(payload.sourceAccountId, SCHEMA_LIMITS.idMaxLength);
+        depositDoc.sourceAccountId = clampString(
+          payload.sourceAccountId,
+          SCHEMA_LIMITS.idMaxLength
+        );
       }
       if (payload.sourceAccountName) {
         depositDoc.sourceAccountName = clampString(
@@ -475,14 +485,17 @@ export async function deleteGoalDepositRecord(
         }
       }
 
-      const nextCurrent = Math.max(0, roundIDR(Number(liveGoal.currentAmount || 0) - Number(deposit.amount || 0)));
+      const nextCurrent = Math.max(
+        0,
+        roundIDR(Number(liveGoal.currentAmount || 0) - Number(deposit.amount || 0))
+      );
       const nextCount = Math.max(0, Number(liveGoal.depositCount || 0) - 1);
       const nextStatus: GoalStatus =
         liveGoal.status === 'ARCHIVED'
           ? 'ARCHIVED'
           : nextCurrent >= Number(liveGoal.targetAmount || 0)
-          ? 'COMPLETED'
-          : 'ACTIVE';
+            ? 'COMPLETED'
+            : 'ACTIVE';
 
       tx.update(goalRef, {
         currentAmount: nextCurrent,

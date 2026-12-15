@@ -10,7 +10,9 @@ import {
 } from 'react';
 import {
   collection,
+  deleteDoc,
   doc,
+  getDocFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -19,13 +21,16 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, testConnection } from '../lib/firebase';
+import { logAppError } from '../services/errorReporting';
 import {
   createBudgetRecord,
   createCategoryRecord,
   createFinancialAccount,
   createTransactionRecord,
   createWorkspaceRecord,
+  deleteAllAuditLogsRecord,
+  deleteAuditLogRecord,
   deleteBudgetRecord,
   deleteCategoryRecord,
   deleteFinancialAccountRecord,
@@ -34,6 +39,7 @@ import {
   fetchTransactionsInDateRange,
   fetchTransactionsPage,
   fetchWorkspaceTransactionsCount,
+  inspectAllAuditLogsDeletion,
   inspectAllTransactionsDeletion,
   inspectCategoryDeletion,
   inspectFinancialAccountDeletion,
@@ -62,6 +68,18 @@ import {
   updateRecurringTransactionRecord,
   type CreateRecurringTransactionInput,
 } from '../services/recurringService';
+import {
+  createWorkspaceInviteRecord,
+  deleteWorkspaceInviteRecord,
+  leaveSharedWorkspaceRecord,
+  listWorkspaceInvitesCreatedByUser,
+  parseFriendlySyncError,
+  previewWorkspaceInvite,
+  redeemWorkspaceInviteAndJoin,
+  removeWorkspaceMemberRecord,
+  revokeWorkspaceInviteRecord,
+  updateWorkspaceMemberRecord,
+} from '../services/workspaceInviteService';
 import { mergeAndDeduplicateTransactions } from '../utils/financialCalculations';
 import type {
   AccountType,
@@ -75,6 +93,7 @@ import type {
   GoalIconKey,
   GoalStatus,
   GoalStorageMode,
+  InviteRole,
   RecurringFrequency,
   RecurringStatus,
   RecurringTransaction,
@@ -84,6 +103,7 @@ import type {
   UserRole,
   UserWorkspaceRef,
   Workspace,
+  WorkspaceInvite,
   WorkspaceMember,
   WorkspaceType,
 } from '../types/finance';
@@ -109,6 +129,9 @@ interface WorkspaceContextValue {
   recurringTransactions: RecurringTransaction[];
   auditLogs: AuditLog[];
   loadingWorkspaceData: boolean;
+  workspaceSyncError: string | null;
+  lastSyncedAt: Date | null;
+  resyncWorkspace: () => Promise<void>;
   canManageFinance: boolean;
   canApprove: boolean;
   isWorkspaceAdmin: boolean;
@@ -121,6 +144,23 @@ interface WorkspaceContextValue {
     description?: string;
     approvalThreshold?: number;
   }) => Promise<string>;
+  createInvite: (payload: { role: InviteRole; maxUses: number }) => Promise<WorkspaceInvite>;
+  fetchMyWorkspaceInvites: () => Promise<WorkspaceInvite[]>;
+  revokeInvite: (inviteCode: string) => Promise<void>;
+  removeInvite: (inviteCode: string) => Promise<void>;
+  previewInviteCode: (code: string) => Promise<WorkspaceInvite>;
+  joinWorkspaceByInvite: (code: string) => Promise<{
+    workspaceId: string;
+    workspaceName: string;
+    role: InviteRole;
+    alreadyMember?: boolean;
+  }>;
+  updateMemberAccess: (
+    targetMember: WorkspaceMember,
+    updates: { role?: InviteRole; status?: 'ACTIVE' | 'SUSPENDED' }
+  ) => Promise<void>;
+  removeMember: (targetMember: WorkspaceMember) => Promise<void>;
+  leaveActiveWorkspace: () => Promise<void>;
   addAccount: (payload: {
     name: string;
     accountType: AccountType;
@@ -236,6 +276,9 @@ interface WorkspaceContextValue {
     }
   ) => Promise<void>;
   removeBudget: (budget: Budget) => Promise<void>;
+  removeAuditLog: (logId: string) => Promise<void>;
+  inspectClearAllAuditLogs: () => Promise<{ totalCount: number }>;
+  clearAllAuditLogs: () => Promise<{ deletedCount: number }>;
   addGoal: (payload: CreateSavingsGoalInput) => Promise<string>;
   editGoal: (
     goal: SavingsGoal,
@@ -312,11 +355,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [recurringTransactions, setRecurringTransactions] = useState<RecurringTransaction[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loadingWorkspaceData, setLoadingWorkspaceData] = useState(false);
+  const [workspaceSyncError, setWorkspaceSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [syncEpoch, setSyncEpoch] = useState(0);
 
   const recentLastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const olderLastDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const periodCacheRef = useRef<Map<string, { version: number; data: Transaction[] }>>(new Map());
   const txVersionRef = useRef(0);
+  const workspaceRefsRef = useRef<UserWorkspaceRef[]>([]);
+  useEffect(() => {
+    workspaceRefsRef.current = workspaceRefs;
+  }, [workspaceRefs]);
+  const recoveringWsRef = useRef<string | null>(null);
 
   const uid = firebaseUser?.uid ?? null;
   const emailVerified = Boolean(firebaseUser?.emailVerified);
@@ -325,6 +376,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!authReady || !uid || !emailVerified) {
       setWorkspaceRefs([]);
       setActiveWorkspaceId(null);
+      setWorkspaceSyncError(null);
+      setLastSyncedAt(null);
       return;
     }
 
@@ -336,6 +389,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       (snap) => {
         const list = snap.docs.map((d) => d.data() as UserWorkspaceRef);
         setWorkspaceRefs(list);
+        setLastSyncedAt(new Date());
         setActiveWorkspaceId((current) => {
           if (current && list.some((w) => w.workspaceId === current)) {
             return current;
@@ -350,12 +404,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         });
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, refsPath);
+        logAppError(
+          'Workspace:RefsListener',
+          error instanceof Error ? error.message : String(error),
+          {
+            path: refsPath,
+          }
+        );
+        setWorkspaceSyncError(
+          parseFriendlySyncError(error, 'Gagal memuat daftar ruang kerja Anda.')
+        );
       }
     );
 
     return unsubscribe;
-  }, [authReady, uid, emailVerified, userProfile?.defaultWorkspaceId]);
+  }, [authReady, uid, emailVerified, userProfile?.defaultWorkspaceId, syncEpoch]);
 
   useEffect(() => {
     if (!authReady || !uid || !emailVerified || !activeWorkspaceId) {
@@ -393,13 +456,78 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     periodCacheRef.current.clear();
 
     const wsId = activeWorkspaceId;
+    let isDisposed = false;
+
+    const markSynced = () => {
+      if (isDisposed) return;
+      setLastSyncedAt(new Date());
+      setWorkspaceSyncError(null);
+    };
+
+    const handleSyncListenerError = (
+      error: unknown,
+      path: string,
+      options?: { isMembershipGate?: boolean }
+    ) => {
+      if (isDisposed) return;
+      const errCode = (error as { code?: string })?.code ?? '';
+      const rawMsg = error instanceof Error ? error.message : String(error);
+      logAppError('Workspace:SyncListener', rawMsg, { path, code: errCode });
+      setLoadingWorkspaceData(false);
+
+      // Self-heal when an active member is removed or suspended by workspace owner
+      if (
+        options?.isMembershipGate &&
+        (errCode === 'permission-denied' || rawMsg.toLowerCase().includes('permission')) &&
+        recoveringWsRef.current !== wsId
+      ) {
+        recoveringWsRef.current = wsId;
+        void (async () => {
+          try {
+            const memberSnap = await getDocFromServer(doc(db, 'workspaces', wsId, 'members', uid));
+            if (isDisposed) return;
+            if (!memberSnap.exists()) {
+              await deleteDoc(doc(db, 'users', uid, 'workspaceRefs', wsId)).catch(() => {});
+              const fallback = workspaceRefsRef.current.find((w) => w.workspaceId !== wsId);
+              if (fallback) {
+                setActiveWorkspaceId(fallback.workspaceId);
+                await updateUserProfileData(uid, {
+                  defaultWorkspaceId: fallback.workspaceId,
+                }).catch(() => {});
+              }
+              setWorkspaceSyncError(
+                'Keanggotaan Anda pada ruang kerja sebelumnya telah berakhir. Dialihkan ke ruang kerja yang tersedia.'
+              );
+              return;
+            }
+            const status = (memberSnap.data() as WorkspaceMember).status;
+            if (status === 'SUSPENDED') {
+              setWorkspaceSyncError(
+                'Akses Anda pada ruang kerja ini sedang ditangguhkan oleh Pemilik.'
+              );
+              return;
+            }
+          } catch {
+            // Fall through to generic friendly sync error
+          }
+          if (!isDisposed) {
+            setWorkspaceSyncError(parseFriendlySyncError(error));
+          }
+        })();
+        return;
+      }
+
+      setWorkspaceSyncError(parseFriendlySyncError(error));
+    };
 
     const bumpTxVersion = () => {
       txVersionRef.current += 1;
       setTxMutationVersion(txVersionRef.current);
       periodCacheRef.current.clear();
       void fetchWorkspaceTransactionsCount(wsId)
-        .then((cnt) => setTotalTransactionsCount(cnt))
+        .then((cnt) => {
+          if (!isDisposed) setTotalTransactionsCount(cnt);
+        })
         .catch(() => {
           // Non-fatal count refresh failure (e.g., offline)
         });
@@ -410,10 +538,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       (snap) => {
         setActiveWorkspace(snap.exists() ? (snap.data() as Workspace) : null);
         setLoadingWorkspaceData(false);
+        markSynced();
       },
       (error) => {
-        setLoadingWorkspaceData(false);
-        handleFirestoreError(error, OperationType.GET, `workspaces/${wsId}`);
+        handleSyncListenerError(error, `workspaces/${wsId}`, { isMembershipGate: true });
       }
     );
 
@@ -421,9 +549,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'workspaces', wsId, 'members'), limit(50)),
       (snap) => {
         setMembers(snap.docs.map((d) => d.data() as WorkspaceMember));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/members`);
+        handleSyncListenerError(error, `workspaces/${wsId}/members`, { isMembershipGate: true });
       }
     );
 
@@ -431,9 +560,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'workspaces', wsId, 'accounts'), limit(50)),
       (snap) => {
         setAccounts(snap.docs.map((d) => d.data() as FinancialAccount));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/accounts`);
+        handleSyncListenerError(error, `workspaces/${wsId}/accounts`);
       }
     );
 
@@ -441,9 +571,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'workspaces', wsId, 'categories'), limit(60)),
       (snap) => {
         setCategories(snap.docs.map((d) => d.data() as Category));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/categories`);
+        handleSyncListenerError(error, `workspaces/${wsId}/categories`);
       }
     );
 
@@ -471,18 +602,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             const oldestRecentDate = items[items.length - 1]?.transactionDate;
             if (!oldestRecentDate) return prev;
             return prev.filter(
-              (oldTx) =>
-                oldTx.transactionDate < oldestRecentDate || recentIds.has(oldTx.id)
+              (oldTx) => oldTx.transactionDate < oldestRecentDate || recentIds.has(oldTx.id)
             );
           });
         }
         bumpTxVersion();
+        markSynced();
       },
       (error) => {
-        setTransactionsError(
-          error instanceof Error ? error.message : 'Gagal menyinkronkan transaksi.'
-        );
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/transactions`);
+        const friendly = parseFriendlySyncError(error, 'Gagal menyinkronkan transaksi.');
+        setTransactionsError(friendly);
+        handleSyncListenerError(error, `workspaces/${wsId}/transactions`);
       }
     );
 
@@ -496,9 +626,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       (snap) => {
         setPendingTransactions(snap.docs.map((d) => d.data() as Transaction));
         bumpTxVersion();
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/transactions`);
+        handleSyncListenerError(error, `workspaces/${wsId}/transactions`);
       }
     );
 
@@ -506,9 +637,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'workspaces', wsId, 'budgets'), limit(50)),
       (snap) => {
         setBudgets(snap.docs.map((d) => d.data() as Budget));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/budgets`);
+        handleSyncListenerError(error, `workspaces/${wsId}/budgets`);
       }
     );
 
@@ -516,9 +648,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'workspaces', wsId, 'goals'), limit(50)),
       (snap) => {
         setGoals(snap.docs.map((d) => d.data() as SavingsGoal));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/goals`);
+        handleSyncListenerError(error, `workspaces/${wsId}/goals`);
       }
     );
 
@@ -526,9 +659,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       query(collection(db, 'workspaces', wsId, 'recurringTransactions'), limit(50)),
       (snap) => {
         setRecurringTransactions(snap.docs.map((d) => d.data() as RecurringTransaction));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/recurringTransactions`);
+        handleSyncListenerError(error, `workspaces/${wsId}/recurringTransactions`);
       }
     );
 
@@ -540,13 +674,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ),
       (snap) => {
         setAuditLogs(snap.docs.map((d) => d.data() as AuditLog));
+        markSynced();
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `workspaces/${wsId}/auditLogs`);
+        handleSyncListenerError(error, `workspaces/${wsId}/auditLogs`);
       }
     );
 
     return () => {
+      isDisposed = true;
       unsubWs();
       unsubMembers();
       unsubAccounts();
@@ -558,10 +694,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       unsubRecurring();
       unsubLogs();
     };
-  }, [authReady, uid, emailVerified, activeWorkspaceId]);
+  }, [authReady, uid, emailVerified, activeWorkspaceId, syncEpoch]);
+
+  const resyncWorkspace = useCallback(async () => {
+    setWorkspaceSyncError(null);
+    if (firebaseUser && typeof firebaseUser.getIdToken === 'function') {
+      await firebaseUser.getIdToken(true).catch(() => {});
+    }
+    const status = await testConnection();
+    if (!status.connected && status.message) {
+      setWorkspaceSyncError(status.message);
+    }
+    recoveringWsRef.current = null;
+    setSyncEpoch((v) => v + 1);
+  }, [firebaseUser]);
 
   const transactions = useMemo(
-    () => mergeAndDeduplicateTransactions(realtimeRecentTxs, pendingTransactions, olderTransactions),
+    () =>
+      mergeAndDeduplicateTransactions(realtimeRecentTxs, pendingTransactions, olderTransactions),
     [realtimeRecentTxs, pendingTransactions, olderTransactions]
   );
 
@@ -609,9 +759,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       const rangeDocs = await fetchTransactionsInDateRange(activeWorkspaceId, startISO, endISO);
       // Overlay real-time transactions within the same range to guarantee live sync consistency
-      const liveInRange = mergeAndDeduplicateTransactions(realtimeRecentTxs, pendingTransactions).filter(
-        (tx) => tx.transactionDate >= startISO && tx.transactionDate <= endISO
-      );
+      const liveInRange = mergeAndDeduplicateTransactions(
+        realtimeRecentTxs,
+        pendingTransactions
+      ).filter((tx) => tx.transactionDate >= startISO && tx.transactionDate <= endISO);
       const merged = mergeAndDeduplicateTransactions(liveInRange, rangeDocs);
       periodCacheRef.current.set(cacheKey, { version: currentVer, data: merged });
       return merged;
@@ -656,6 +807,123 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [firebaseUser, currentUserName]
   );
+
+  const createInvite = useCallback(
+    async (payload: { role: InviteRole; maxUses: number }) => {
+      if (!firebaseUser || !activeWorkspace) {
+        throw new Error('Pilih ruang kerja terlebih dahulu.');
+      }
+      return createWorkspaceInviteRecord({
+        workspace: activeWorkspace,
+        user: firebaseUser,
+        userName: currentUserName,
+        memberRole,
+        inviteRole: payload.role,
+        maxUses: payload.maxUses,
+      });
+    },
+    [firebaseUser, activeWorkspace, currentUserName, memberRole]
+  );
+
+  const fetchMyWorkspaceInvites = useCallback(async () => {
+    if (!firebaseUser || !activeWorkspaceId) return [];
+    return listWorkspaceInvitesCreatedByUser(activeWorkspaceId, firebaseUser.uid);
+  }, [firebaseUser, activeWorkspaceId]);
+
+  const revokeInvite = useCallback(
+    async (inviteCode: string) => {
+      await revokeWorkspaceInviteRecord(inviteCode, memberRole);
+    },
+    [memberRole]
+  );
+
+  const removeInvite = useCallback(
+    async (inviteCode: string) => {
+      await deleteWorkspaceInviteRecord(inviteCode, memberRole);
+    },
+    [memberRole]
+  );
+
+  const previewInviteCode = useCallback(async (code: string) => {
+    return previewWorkspaceInvite(code);
+  }, []);
+
+  const joinWorkspaceByInvite = useCallback(
+    async (code: string) => {
+      if (!firebaseUser) {
+        throw new Error('Silakan masuk akun terlebih dahulu.');
+      }
+      const res = await redeemWorkspaceInviteAndJoin({
+        rawCode: code,
+        user: firebaseUser,
+        userName: currentUserName,
+        existingWorkspaceRefs: workspaceRefs,
+      });
+      setWorkspaceSyncError(null);
+      setActiveWorkspaceId(res.workspaceId);
+      setSyncEpoch((v) => v + 1);
+      return res;
+    },
+    [firebaseUser, currentUserName, workspaceRefs]
+  );
+
+  const updateMemberAccess = useCallback(
+    async (
+      targetMember: WorkspaceMember,
+      updates: { role?: InviteRole; status?: 'ACTIVE' | 'SUSPENDED' }
+    ) => {
+      if (!firebaseUser || !activeWorkspaceId) {
+        throw new Error('Pilih ruang kerja terlebih dahulu.');
+      }
+      await updateWorkspaceMemberRecord({
+        workspaceId: activeWorkspaceId,
+        actorUser: firebaseUser,
+        actorName: currentUserName,
+        actorRole: memberRole,
+        targetMember,
+        updates,
+      });
+    },
+    [firebaseUser, activeWorkspaceId, currentUserName, memberRole]
+  );
+
+  const removeMember = useCallback(
+    async (targetMember: WorkspaceMember) => {
+      if (!firebaseUser || !activeWorkspaceId) {
+        throw new Error('Pilih ruang kerja terlebih dahulu.');
+      }
+      await removeWorkspaceMemberRecord({
+        workspaceId: activeWorkspaceId,
+        actorUser: firebaseUser,
+        actorName: currentUserName,
+        actorRole: memberRole,
+        targetMember,
+      });
+    },
+    [firebaseUser, activeWorkspaceId, currentUserName, memberRole]
+  );
+
+  const leaveActiveWorkspace = useCallback(async () => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    await leaveSharedWorkspaceRecord({
+      workspaceId: activeWorkspaceId,
+      user: firebaseUser,
+      userName: currentUserName,
+      currentRole: memberRole,
+    });
+    const fallbackRef = workspaceRefs.find((w) => w.workspaceId !== activeWorkspaceId);
+    const nextId = fallbackRef?.workspaceId ?? null;
+    setActiveWorkspaceId(nextId);
+    if (nextId) {
+      try {
+        await updateUserProfileData(firebaseUser.uid, { defaultWorkspaceId: nextId });
+      } catch {
+        // Non-fatal fallback profile update
+      }
+    }
+  }, [firebaseUser, activeWorkspaceId, currentUserName, memberRole, workspaceRefs]);
 
   const addAccount = useCallback(
     async (payload: {
@@ -834,7 +1102,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         payload
       );
     },
-    [firebaseUser, activeWorkspaceId, currentUserName, memberRole, activeWorkspace?.approvalThreshold]
+    [
+      firebaseUser,
+      activeWorkspaceId,
+      currentUserName,
+      memberRole,
+      activeWorkspace?.approvalThreshold,
+    ]
   );
 
   const editTransaction = useCallback(
@@ -964,13 +1238,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!firebaseUser || !activeWorkspaceId) {
         throw new Error('Pilih ruang kerja terlebih dahulu.');
       }
-      await updateBudgetRecord(
-        activeWorkspaceId,
-        firebaseUser,
-        currentUserName,
-        budget,
-        updates
-      );
+      await updateBudgetRecord(activeWorkspaceId, firebaseUser, currentUserName, budget, updates);
     },
     [firebaseUser, activeWorkspaceId, currentUserName]
   );
@@ -990,6 +1258,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [firebaseUser, activeWorkspaceId, currentUserName, memberRole]
   );
+
+  const removeAuditLog = useCallback(
+    async (logId: string) => {
+      if (!firebaseUser || !activeWorkspaceId) {
+        throw new Error('Pilih ruang kerja terlebih dahulu.');
+      }
+      await deleteAuditLogRecord(activeWorkspaceId, memberRole, logId);
+    },
+    [firebaseUser, activeWorkspaceId, memberRole]
+  );
+
+  const inspectClearAllAuditLogs = useCallback(async () => {
+    if (!activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    return inspectAllAuditLogsDeletion(activeWorkspaceId);
+  }, [activeWorkspaceId]);
+
+  const clearAllAuditLogs = useCallback(async () => {
+    if (!firebaseUser || !activeWorkspaceId) {
+      throw new Error('Pilih ruang kerja terlebih dahulu.');
+    }
+    const result = await deleteAllAuditLogsRecord(activeWorkspaceId, memberRole);
+    setAuditLogs([]);
+    return result;
+  }, [firebaseUser, activeWorkspaceId, memberRole]);
 
   const addGoal = useCallback(
     async (payload: CreateSavingsGoalInput) => {
@@ -1180,7 +1474,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         executionDateISO,
       });
     },
-    [firebaseUser, activeWorkspaceId, currentUserName, memberRole, activeWorkspace?.approvalThreshold]
+    [
+      firebaseUser,
+      activeWorkspaceId,
+      currentUserName,
+      memberRole,
+      activeWorkspace?.approvalThreshold,
+    ]
   );
 
   const contextValue = useMemo<WorkspaceContextValue>(
@@ -1204,6 +1504,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       recurringTransactions,
       auditLogs,
       loadingWorkspaceData,
+      workspaceSyncError,
+      lastSyncedAt,
+      resyncWorkspace,
       canManageFinance,
       canApprove,
       isWorkspaceAdmin,
@@ -1211,6 +1514,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       fetchPeriodTransactions,
       switchWorkspace,
       createWorkspace,
+      createInvite,
+      fetchMyWorkspaceInvites,
+      revokeInvite,
+      removeInvite,
+      previewInviteCode,
+      joinWorkspaceByInvite,
+      updateMemberAccess,
+      removeMember,
+      leaveActiveWorkspace,
       addAccount,
       editAccount,
       reconcileAccount,
@@ -1230,6 +1542,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       addBudget,
       editBudget,
       removeBudget,
+      removeAuditLog,
+      inspectClearAllAuditLogs,
+      clearAllAuditLogs,
       addGoal,
       editGoal,
       removeGoal,
@@ -1261,6 +1576,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       recurringTransactions,
       auditLogs,
       loadingWorkspaceData,
+      workspaceSyncError,
+      lastSyncedAt,
+      resyncWorkspace,
       canManageFinance,
       canApprove,
       isWorkspaceAdmin,
@@ -1268,6 +1586,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       fetchPeriodTransactions,
       switchWorkspace,
       createWorkspace,
+      createInvite,
+      fetchMyWorkspaceInvites,
+      revokeInvite,
+      removeInvite,
+      previewInviteCode,
+      joinWorkspaceByInvite,
+      updateMemberAccess,
+      removeMember,
+      leaveActiveWorkspace,
       addAccount,
       editAccount,
       reconcileAccount,
@@ -1287,6 +1614,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       addBudget,
       editBudget,
       removeBudget,
+      removeAuditLog,
+      inspectClearAllAuditLogs,
+      clearAllAuditLogs,
       addGoal,
       editGoal,
       removeGoal,
@@ -1300,11 +1630,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     ]
   );
 
-  return (
-    <WorkspaceContext.Provider value={contextValue}>
-      {children}
-    </WorkspaceContext.Provider>
-  );
+  return <WorkspaceContext.Provider value={contextValue}>{children}</WorkspaceContext.Provider>;
 }
 
 export function useWorkspace(): WorkspaceContextValue {

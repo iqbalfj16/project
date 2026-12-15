@@ -61,19 +61,34 @@ export function resolveCategoryEmoji(
   if (n.includes('sewa') || n.includes('kos') || n.includes('rumah') || n.includes('hunian')) {
     return '🏠';
   }
-  if (n.includes('listrik') || n.includes('air') || n.includes('tagihan') || n.includes('utilitas')) {
+  if (
+    n.includes('listrik') ||
+    n.includes('air') ||
+    n.includes('tagihan') ||
+    n.includes('utilitas')
+  ) {
     return '⚡';
   }
   if (n.includes('internet') || n.includes('wifi') || n.includes('pulsa') || n.includes('kuota')) {
     return '📱';
   }
-  if (n.includes('belanja') || n.includes('sembako') || n.includes('pasar') || n.includes('harian')) {
+  if (
+    n.includes('belanja') ||
+    n.includes('sembako') ||
+    n.includes('pasar') ||
+    n.includes('harian')
+  ) {
     return '🛒';
   }
   if (n.includes('sehat') || n.includes('medis') || n.includes('obat') || n.includes('dokter')) {
     return '🩺';
   }
-  if (n.includes('didik') || n.includes('sekolah') || n.includes('kuliah') || n.includes('kursus')) {
+  if (
+    n.includes('didik') ||
+    n.includes('sekolah') ||
+    n.includes('kuliah') ||
+    n.includes('kursus')
+  ) {
     return '🎓';
   }
   if (n.includes('hiburan') || n.includes('nonton') || n.includes('film') || n.includes('musik')) {

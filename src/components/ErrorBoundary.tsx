@@ -77,7 +77,7 @@ export class ErrorBoundary extends Component<Props, State> {
               : 'min-h-screen flex items-center justify-center bg-[var(--fh-bg)] p-6'
           }
         >
-          <div className="w-full max-w-lg rounded-[24px] fh-surface-card p-6 sm:p-8 text-center shadow-2xl">
+          <div className="w-full max-w-lg rounded-[24px] fh-surface-card fh-surface-modal p-6 sm:p-8 text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[14px] bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]">
               <AlertTriangle className="h-6 w-6" />
             </div>

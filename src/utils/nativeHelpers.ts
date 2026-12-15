@@ -8,10 +8,7 @@ export interface ApiBaseUrlValidation {
  * Validates and normalizes the optional custom AI backend URL.
  * Enforces HTTPS on native Android (matching usesCleartextTraffic="false").
  */
-export function validateApiBaseUrl(
-  rawUrl: string,
-  requireHttps = false
-): ApiBaseUrlValidation {
+export function validateApiBaseUrl(rawUrl: string, requireHttps = false): ApiBaseUrlValidation {
   const trimmed = rawUrl.trim().replace(/\/+$/, '');
   if (!trimmed) {
     return { valid: true, normalized: '' };
@@ -58,10 +55,8 @@ export function validateApiBaseUrl(
     };
   }
 
-  const cleanNormalized = `${parsed.origin}${parsed.pathname === '/' ? '' : parsed.pathname}`.replace(
-    /\/+$/,
-    ''
-  );
+  const cleanNormalized =
+    `${parsed.origin}${parsed.pathname === '/' ? '' : parsed.pathname}`.replace(/\/+$/, '');
   return { valid: true, normalized: cleanNormalized };
 }
 
@@ -77,8 +72,8 @@ export function classifyNativeGoogleAuthError(error: unknown): {
     error instanceof Error
       ? error.message
       : typeof error === 'object' && error !== null && 'message' in error
-      ? String((error as { message?: unknown }).message ?? '')
-      : String(error ?? '');
+        ? String((error as { message?: unknown }).message ?? '')
+        : String(error ?? '');
   const lower = raw.toLowerCase();
 
   if (
@@ -121,8 +116,7 @@ export function classifyNativeGoogleAuthError(error: unknown): {
 
   if (lower.includes('play services') || lower.includes('service_missing')) {
     return {
-      message:
-        'Google Play Services tidak tersedia atau perlu diperbarui pada perangkat ini.',
+      message: 'Google Play Services tidak tersedia atau perlu diperbarui pada perangkat ini.',
       cancelled: false,
       shouldFallbackLegacy: false,
     };

@@ -58,10 +58,12 @@ import {
   Chip,
   CountUpValue,
   EmptyState,
+  FH_CHART_THEME,
   ProgressBar,
   SectionHeader,
   SegmentedControl,
   StatTile,
+  StatusLabel,
 } from '../ui/DesignSystem';
 import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { DailyAllowanceSetupModal } from './DailyAllowanceSetupModal';
@@ -75,7 +77,7 @@ interface DashboardViewProps {
 type CashFlowChartMode = 'comparison' | 'trend';
 type ActivityTabMode = 'all' | 'transfers';
 
-const CHART_COLORS = ['#3B82F6', '#34D399', '#E5C158', '#FB7185', '#818CF8', '#64748B'];
+const CHART_COLORS = FH_CHART_THEME.palette;
 
 const DATE_PRESET_OPTIONS: { value: DateFilterPreset; label: string }[] = [
   { value: 'TODAY', label: 'Hari Ini' },
@@ -104,11 +106,7 @@ function getWitaGreeting(): string {
   }
 }
 
-export function DashboardView({
-  onNavigate,
-  onOpenQuickAdd,
-  onOpenTransfer,
-}: DashboardViewProps) {
+export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: DashboardViewProps) {
   const { userProfile, firebaseUser } = useAuth();
   const {
     activeWorkspace,
@@ -180,10 +178,7 @@ export function DashboardView({
     () => budgets.some((b) => b.status === 'ACTIVE' && b.period === 'ANNUAL'),
     [budgets]
   );
-  const hasAnyActiveBudget = useMemo(
-    () => budgets.some((b) => b.status === 'ACTIVE'),
-    [budgets]
-  );
+  const hasAnyActiveBudget = useMemo(() => budgets.some((b) => b.status === 'ACTIVE'), [budgets]);
 
   useEffect(() => {
     if (!activeWorkspaceId) {
@@ -219,9 +214,7 @@ export function DashboardView({
       .catch((err) => {
         if (cancelled) return;
         setPeriodError(
-          err instanceof Error
-            ? err.message
-            : 'Gagal memuat agregasi riwayat periode penuh.'
+          err instanceof Error ? err.message : 'Gagal memuat agregasi riwayat periode penuh.'
         );
       })
       .finally(() => {
@@ -310,7 +303,7 @@ export function DashboardView({
     const baseWindow =
       fetchStart <= allowanceStart && fetchEnd >= todayISO
         ? periodSource
-        : allowanceExtraTxs ?? [];
+        : (allowanceExtraTxs ?? []);
     const liveInAllowance = transactions.filter(
       (tx) => tx.transactionDate >= allowanceStart && tx.transactionDate <= todayISO
     );
@@ -327,9 +320,7 @@ export function DashboardView({
 
   const currentMonthDetectedIncome = useMemo(() => {
     const monthPrefix = todayISO.slice(0, 7);
-    const monthTxs = allowanceTransactions.filter((t) =>
-      t.transactionDate.startsWith(monthPrefix)
-    );
+    const monthTxs = allowanceTransactions.filter((t) => t.transactionDate.startsWith(monthPrefix));
     return computePeriodSummary(monthTxs).income;
   }, [allowanceTransactions, todayISO]);
 
@@ -439,10 +430,7 @@ export function DashboardView({
   );
 
   const budgetProgress = useMemo(() => {
-    const budgetSource = mergeAndDeduplicateTransactions(
-      transactions,
-      budgetTransactions ?? []
-    );
+    const budgetSource = mergeAndDeduplicateTransactions(transactions, budgetTransactions ?? []);
     return computeBudgetProgress(budgets, budgetSource, todayISO);
   }, [budgets, transactions, budgetTransactions, todayISO]);
 
@@ -491,8 +479,8 @@ export function DashboardView({
           metrics.savingsRate >= 20
             ? 'Arus kas surplus sehat di atas target 20% pemasukan.'
             : metrics.savingsRate >= 0
-            ? 'Surplus tipis; pertimbangkan meninjau pos pengeluaran utama.'
-            : 'Pengeluaran melebihi pemasukan pada periode terpilih.',
+              ? 'Surplus tipis; pertimbangkan meninjau pos pengeluaran utama.'
+              : 'Pengeluaran melebihi pemasukan pada periode terpilih.',
         tone: metrics.savingsRate >= 20 ? 'positive' : 'warning',
       });
     }
@@ -539,12 +527,12 @@ export function DashboardView({
           <p className="text-xs font-medium text-[var(--fh-text-muted)]">
             {greeting}, <span className="text-[var(--fh-text)] font-semibold">{firstName}</span>
           </p>
-          <h1 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--fh-text)] truncate">
+          <h1 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight text-balance text-[var(--fh-text)] truncate">
             {activeWorkspace?.name ?? 'Ringkasan Keuangan'}
           </h1>
           <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">
-            Ruang Kerja {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'Pribadi'} ·{' '}
-            Periode {formatDateID(dateRange.start)} – {formatDateID(dateRange.end)}
+            Ruang Kerja {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'Pribadi'}{' '}
+            · Periode {formatDateID(dateRange.start)} – {formatDateID(dateRange.end)}
           </p>
         </div>
 
@@ -603,13 +591,18 @@ export function DashboardView({
 
       {/* Onboarding Banner OR Single Focal Hero Card */}
       {activeAccounts.length === 0 ? (
-        <Card variant="hero" padding="lg" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <Card
+          variant="hero"
+          padding="lg"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+        >
           <div className="min-w-0">
             <h2 className="font-display text-base sm:text-lg font-bold text-white">
               Mulai Siapkan Akun Keuangan Pertama Anda
             </h2>
             <p className="mt-1 text-xs text-slate-300 max-w-xl leading-relaxed">
-              Tambahkan rekening bank, kas tunai, atau dompet digital pada ruang kerja ini agar saldo dan transaksi dapat dihitung secara akurat.
+              Tambahkan rekening bank, kas tunai, atau dompet digital pada ruang kerja ini agar
+              saldo dan transaksi dapat dihitung secara akurat.
             </p>
           </div>
           <Button type="button" variant="primary" onClick={() => onNavigate('accounts')}>
@@ -708,8 +701,8 @@ export function DashboardView({
             metrics.incomeDeltaPct === null
               ? 'neutral'
               : metrics.incomeDeltaPct >= 0
-              ? 'positive'
-              : 'negative'
+                ? 'positive'
+                : 'negative'
           }
           icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />}
           onClick={() => onNavigate('transactions')}
@@ -733,8 +726,8 @@ export function DashboardView({
             metrics.expenseDeltaPct === null
               ? 'neutral'
               : metrics.expenseDeltaPct <= 0
-              ? 'positive'
-              : 'negative'
+                ? 'positive'
+                : 'negative'
           }
           icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />}
           onClick={() => onNavigate('transactions')}
@@ -745,17 +738,15 @@ export function DashboardView({
           value={`${metrics.netCashFlow >= 0 ? '+' : ''}${formatIDR(metrics.netCashFlow)}`}
           tone={metrics.netCashFlow >= 0 ? 'electric' : 'negative'}
           caption="Pemasukan − Pengeluaran"
-          deltaText={
-            metrics.savingsRate !== null ? `Tabungan ${metrics.savingsRate}%` : undefined
-          }
+          deltaText={metrics.savingsRate !== null ? `Tabungan ${metrics.savingsRate}%` : undefined}
           deltaTone={
             metrics.savingsRate === null
               ? 'neutral'
               : metrics.savingsRate >= 20
-              ? 'positive'
-              : metrics.savingsRate < 0
-              ? 'negative'
-              : 'neutral'
+                ? 'positive'
+                : metrics.savingsRate < 0
+                  ? 'negative'
+                  : 'neutral'
           }
           icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
         />
@@ -773,8 +764,8 @@ export function DashboardView({
                 ? 'negative'
                 : 'positive'
               : pendingApprovals.length > 0
-              ? 'warning'
-              : 'default'
+                ? 'warning'
+                : 'default'
           }
           caption={
             budgetSummary.count > 0
@@ -892,21 +883,22 @@ export function DashboardView({
                 <div key={idx} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-[var(--fh-text)]">{item.title}</p>
-                    <Chip
+                    <StatusLabel
                       tone={
                         item.tone === 'positive'
                           ? 'mint'
                           : item.tone === 'warning'
-                          ? 'amber'
-                          : 'neutral'
+                            ? 'amber'
+                            : 'neutral'
                       }
-                    >
-                      {item.tone === 'positive'
-                        ? 'Positif'
-                        : item.tone === 'warning'
-                        ? 'Perhatian'
-                        : 'Info'}
-                    </Chip>
+                      label={
+                        item.tone === 'positive'
+                          ? 'Positif'
+                          : item.tone === 'warning'
+                            ? 'Perhatian'
+                            : 'Info'
+                      }
+                    />
                   </div>
                   <p className="mt-1 text-xs text-[var(--fh-text-muted)] leading-relaxed">
                     {item.detail}
@@ -951,9 +943,7 @@ export function DashboardView({
             <EmptyState
               icon={<ArrowLeftRight className="h-5 w-5" strokeWidth={1.75} />}
               title={
-                activityTab === 'all'
-                  ? 'Belum ada transaksi'
-                  : 'Belum ada transfer antar akun'
+                activityTab === 'all' ? 'Belum ada transaksi' : 'Belum ada transfer antar akun'
               }
               description={
                 activityTab === 'all'
@@ -984,8 +974,8 @@ export function DashboardView({
                           isTransfer
                             ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
                             : isPositive
-                            ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                            : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                              ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
+                              : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
                         }`}
                       >
                         {isTransfer ? (
@@ -1014,8 +1004,8 @@ export function DashboardView({
                         isTransfer
                           ? 'text-[var(--fh-text-secondary)]'
                           : isPositive
-                          ? 'text-[var(--fh-mint)]'
-                          : 'text-[var(--fh-coral)]'
+                            ? 'text-[var(--fh-mint)]'
+                            : 'text-[var(--fh-coral)]'
                       }`}
                     >
                       {isTransfer ? '' : isPositive ? '+' : '-'}
@@ -1046,16 +1036,13 @@ export function DashboardView({
             />
             {budgetProgress.length === 0 ? (
               <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                Belum ada pos anggaran aktif. Tetapkan batas anggaran kategori untuk memantau pengeluaran.
+                Belum ada pos anggaran aktif. Tetapkan batas anggaran kategori untuk memantau
+                pengeluaran.
               </p>
             ) : (
               <div className="space-y-4">
                 {budgetProgress.slice(0, 4).map((b) => {
-                  const statusTone = b.over
-                    ? 'coral'
-                    : b.rawPct >= 80
-                    ? 'amber'
-                    : 'mint';
+                  const statusTone = b.over ? 'coral' : b.rawPct >= 80 ? 'amber' : 'mint';
                   return (
                     <div key={b.id}>
                       <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
@@ -1099,7 +1086,8 @@ export function DashboardView({
             {goals.filter((g) => g.status !== 'ARCHIVED').length === 0 ? (
               <div className="space-y-2.5">
                 <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                  Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian Anda.
+                  Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian
+                  Anda.
                 </p>
                 <Button
                   type="button"
@@ -1139,7 +1127,8 @@ export function DashboardView({
                           label={`Progres ${goal.name}`}
                         />
                         <p className="mt-1 text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
-                          {formatCompactIDR(goal.currentAmount)} / {formatCompactIDR(goal.targetAmount)}
+                          {formatCompactIDR(goal.currentAmount)} /{' '}
+                          {formatCompactIDR(goal.targetAmount)}
                         </p>
                       </div>
                     );

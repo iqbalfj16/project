@@ -7,7 +7,7 @@
 3. **Self-Assigned Role Prevention**: Users cannot escalate their own role in `/workspaces/{workspaceId}/members/{memberId}` or create entries in `/admins/{userId}`. Only an existing `OWNER`/`SUPER_ADMIN` (or the atomic workspace creator during initial workspace creation) can assign roles.
 4. **PII Isolation**: User email and phone reside strictly in `/users/{userId}/private/info` readable only by `userId` or a verified Super Admin.
 5. **Temporal Integrity**: `createdAt` and `updatedAt` must equal `request.time` on creation; `createdAt` is immutable on update and `updatedAt` must equal `request.time`.
-6. **Immutable Audit Trail**: Documents in `/workspaces/{workspaceId}/auditLogs/{logId}` can only be created (append-only) and never updated or deleted by any user.
+6. **Tamper-Proof Audit Trail**: Documents in `/workspaces/{workspaceId}/auditLogs/{logId}` cannot be updated by any user; deletion is strictly limited to verified workspace admins (`OWNER`, `ADMIN`, `SUPER_ADMIN`).
 7. **Terminal State Locking**: Archived workspaces, archived accounts, archived budgets, and approved/rejected transactions are locked against unauthorized modification.
 8. **Self-Approval Guard**: In workspace expense approvals, a transaction creator cannot approve or reject their own `PENDING` transaction unless they are the sole workspace `OWNER` / `SUPER_ADMIN` or workspace policy permits.
 9. **Budget Settings Ownership & Numeric Bounds**: Personal Jatah Harian (`/users/{userId}/budgetSettings/daily`) and Smart Budget (`/users/{userId}/budgetSettings/smart`) documents are gated by `settingId in ['daily', 'smart']`, verified email, `isOwner(userId)`, bounded arrays (`<= 50`), bounded maps (`<= 100`), valid percentages (`needsPct + wantsPct + savingsPct == 100`), and immutable `uid` / `createdAt`.
@@ -22,7 +22,7 @@
 6. **Self-Role Escalation**: A `MEMBER` updating their own `/workspaces/{wsId}/members/{uid}` doc to `role: "OWNER"`. -> Must return `PERMISSION_DENIED`.
 7. **PII Scraping**: User A reading `/users/user-B/private/info`. -> Must return `PERMISSION_DENIED`.
 8. **Timestamp Forgery**: Creating a transaction with backdated `createdAt` instead of `request.time`. -> Must return `PERMISSION_DENIED`.
-9. **Audit Log Tampering**: Attempting `update` or `delete` on `/workspaces/{wsId}/auditLogs/{logId}`. -> Must return `PERMISSION_DENIED`.
+9. **Audit Log Tampering**: Attempting `update` as any user or `delete` as a non-admin member (`MEMBER`, `FINANCE`, `APPROVER`) on `/workspaces/{wsId}/auditLogs/{logId}`. -> Must return `PERMISSION_DENIED`.
 10. **Amount Value Poisoning**: Creating a transaction with negative `amount: -50000` or string `"50000"`. -> Must return `PERMISSION_DENIED`.
 11. **Terminal State Bypass**: Modifying amount/description of an already `APPROVED` transaction as a `MEMBER`. -> Must return `PERMISSION_DENIED`.
 12. **Blanket Workspace List**: Querying `/workspaces` without `ownerId == request.auth.uid`. -> Must return `PERMISSION_DENIED`.

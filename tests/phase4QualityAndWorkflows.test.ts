@@ -6,7 +6,11 @@ import { createElement, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
-import { VirtualizedTransactionList, VIRTUALIZATION_THRESHOLD, computeVirtualWindow } from '../src/components/transactions/VirtualizedTransactionList';
+import {
+  VirtualizedTransactionList,
+  VIRTUALIZATION_THRESHOLD,
+  computeVirtualWindow,
+} from '../src/components/transactions/VirtualizedTransactionList';
 import { QuickTxCalculatorPanel } from '../src/components/transactions/QuickTxCalculatorPanel';
 import { mapFirebaseAuthError } from '../src/contexts/AuthContext';
 import {
@@ -15,7 +19,12 @@ import {
   redactSensitiveText,
   sanitizeErrorPayload,
 } from '../src/services/errorReporting';
-import type { Budget, DailyAllowanceSettings, FinancialAccount, Transaction } from '../src/types/finance';
+import type {
+  Budget,
+  DailyAllowanceSettings,
+  FinancialAccount,
+  Transaction,
+} from '../src/types/finance';
 import { buildMonthlyBudgetCards, calculateDailyAllowance } from '../src/utils/budgetTools';
 import {
   decryptBackupPayload,
@@ -30,7 +39,11 @@ import {
   computePeriodSummary,
 } from '../src/utils/financialCalculations';
 import { getTransactionTypeLabel } from '../src/utils/formatters';
-import { appendKeypadToken, evaluateKeypadExpression, parseTransactionTextLocal } from '../src/utils/transactionEntry';
+import {
+  appendKeypadToken,
+  evaluateKeypadExpression,
+  parseTransactionTextLocal,
+} from '../src/utils/transactionEntry';
 
 function setupDom(): JSDOM {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -110,10 +123,15 @@ test('Phase 4.6: errorReporting scrubs Rupiah, emails, JWTs, and sensitive metad
   assert.equal(sanitizedMeta?.pageName, 'transactions');
   assert.equal(sanitizedMeta?.status, 500);
 
-  const event = buildStructuredErrorEvent('TransactionsView', new Error('Gagal Rp 750.000'), 'error', {
-    nominal: 750_000,
-    action: 'create',
-  });
+  const event = buildStructuredErrorEvent(
+    'TransactionsView',
+    new Error('Gagal Rp 750.000'),
+    'error',
+    {
+      nominal: 750_000,
+      action: 'create',
+    }
+  );
   assert.equal(event.level, 'error');
   assert.ok(!event.message.includes('750.000'));
   assert.equal(event.meta?.nominal, '[REDACTED]');
@@ -166,11 +184,17 @@ test('Phase 4.6: ErrorBoundary renders sanitized page fallback and recovers on C
     const alertEl = container.querySelector('[role="alert"]');
     assert.ok(alertEl, 'Page-level ErrorBoundary must render role=alert fallback');
     assert.ok(alertEl.textContent?.includes('Gagal Memuat Halaman Ini'));
-    assert.ok(!alertEl.textContent?.includes('4.500.000'), 'Sensitive monetary value must be redacted');
-    assert.ok(!alertEl.textContent?.includes('alice@finance.id'), 'Sensitive email must be redacted');
+    assert.ok(
+      !alertEl.textContent?.includes('4.500.000'),
+      'Sensitive monetary value must be redacted'
+    );
+    assert.ok(
+      !alertEl.textContent?.includes('alice@finance.id'),
+      'Sensitive email must be redacted'
+    );
 
     shouldThrow = false;
-    const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    const retryBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Coba Lagi')
     );
     assert.ok(retryBtn, 'Coba Lagi button must be rendered');
@@ -281,7 +305,7 @@ test('Phase 4.5: QuickTxCalculatorPanel renders keypad buttons and triggers tap/
     );
   });
 
-  const buttons = Array.from(container.querySelectorAll('button'));
+  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('button'));
   const oneBtn = buttons.find((b) => b.textContent?.trim() === '1');
   const eqBtn = buttons.find((b) => b.textContent?.includes('75.000'));
   assert.ok(oneBtn && eqBtn);
@@ -308,9 +332,7 @@ test('Phase 4.5 Workflow: Registration & Login error mapping handles all core au
     mapFirebaseAuthError({ code: 'auth/email-already-in-use' }).includes('sudah terdaftar')
   );
   assert.ok(mapFirebaseAuthError({ code: 'auth/weak-password' }).includes('minimal 6 karakter'));
-  assert.ok(
-    mapFirebaseAuthError({ code: 'auth/invalid-credential' }).includes('tidak sesuai')
-  );
+  assert.ok(mapFirebaseAuthError({ code: 'auth/invalid-credential' }).includes('tidak sesuai'));
   assert.ok(
     mapFirebaseAuthError({ code: 'auth/too-many-requests' }).includes('Terlalu banyak percobaan')
   );
@@ -539,10 +561,18 @@ test('Phase 4.5 Workflow: Encrypted Backup round-trip & Report Export CSV/summar
 test('Phase 4.1 & 4.4: Vite chunking, PWA globIgnores, and README quality docs are configured', () => {
   const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
   assert.ok(viteConfig.includes('manualChunks'), 'vite.config.ts should configure manualChunks');
-  assert.ok(viteConfig.includes('assets/aistudio'), 'vite.config.ts should ignore chat screenshots in precache');
+  assert.ok(
+    viteConfig.includes('assets/aistudio'),
+    'vite.config.ts should ignore chat screenshots in precache'
+  );
 
   const readme = fs.readFileSync(path.resolve(process.cwd(), 'README.md'), 'utf8');
-  for (const required of ['npm run test', 'npm run lint', 'npm run typecheck', 'npm run build:mobile']) {
+  for (const required of [
+    'npm run test',
+    'npm run lint',
+    'npm run typecheck',
+    'npm run build:mobile',
+  ]) {
     assert.ok(readme.includes(required), `README.md missing ${required}`);
   }
 });

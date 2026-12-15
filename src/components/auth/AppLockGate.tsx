@@ -11,12 +11,7 @@ interface AppLockGateProps {
 
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'BACK'] as const;
 
-export function AppLockGate({
-  uid,
-  userDisplayName,
-  onUnlocked,
-  onSignOut,
-}: AppLockGateProps) {
+export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: AppLockGateProps) {
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -81,7 +76,10 @@ export function AppLockGate({
         </div>
 
         {/* 6 PIN dots */}
-        <div className="flex items-center justify-center gap-3.5 py-2" aria-label={`${pin.length} dari 6 digit terisi`}>
+        <div
+          className="flex items-center justify-center gap-3.5 py-2"
+          aria-label={`${pin.length} dari 6 digit terisi`}
+        >
           {Array.from({ length: 6 }).map((_, idx) => {
             const filled = idx < pin.length;
             return (
@@ -98,9 +96,7 @@ export function AppLockGate({
         </div>
 
         {errorMsg && (
-          <p className="text-xs font-medium text-[var(--fh-coral)] min-h-[18px]">
-            {errorMsg}
-          </p>
+          <p className="text-xs font-medium text-[var(--fh-coral)] min-h-[18px]">{errorMsg}</p>
         )}
 
         {/* Numeric Keypad */}

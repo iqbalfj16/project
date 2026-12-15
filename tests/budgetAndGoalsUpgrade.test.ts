@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Timestamp } from 'firebase/firestore';
-import { SCHEMA_LIMITS, type Category, type SmartBudgetSettings, type Transaction } from '../src/types/finance';
 import {
-  CATEGORY_ICON_PRESETS,
-  resolveCategoryEmoji,
-} from '../src/utils/categoryVisuals';
+  SCHEMA_LIMITS,
+  type Category,
+  type SmartBudgetSettings,
+  type Transaction,
+} from '../src/types/finance';
+import { CATEGORY_ICON_PRESETS, resolveCategoryEmoji } from '../src/utils/categoryVisuals';
 import {
   buildCategorySixMonthHistory,
   buildMonthlyBudgetCards,
@@ -102,9 +104,26 @@ test('buildMonthlyBudgetCards filters approved transactions and computes daily s
 
   const txs: Transaction[] = [
     makeTx({ id: 't1', categoryId: 'cat_food', amount: 300_000, transactionDate: '2026-12-03' }),
-    makeTx({ id: 't2', categoryId: 'cat_food', type: 'REFUND', amount: 70_000, transactionDate: '2026-12-04' }),
-    makeTx({ id: 't3', categoryId: 'cat_food', amount: 999_000, approvalStatus: 'PENDING', transactionDate: '2026-12-05' }),
-    makeTx({ id: 't4', categoryId: 'cat_travel', amount: 1_500_000, transactionDate: '2026-06-15' }),
+    makeTx({
+      id: 't2',
+      categoryId: 'cat_food',
+      type: 'REFUND',
+      amount: 70_000,
+      transactionDate: '2026-12-04',
+    }),
+    makeTx({
+      id: 't3',
+      categoryId: 'cat_food',
+      amount: 999_000,
+      approvalStatus: 'PENDING',
+      transactionDate: '2026-12-05',
+    }),
+    makeTx({
+      id: 't4',
+      categoryId: 'cat_travel',
+      amount: 1_500_000,
+      transactionDate: '2026-06-15',
+    }),
     makeTx({ id: 't5', categoryId: 'cat_travel', amount: 500_000, transactionDate: '2026-12-02' }),
   ];
 
@@ -213,7 +232,9 @@ test('calculateSavingsGoalStats projects months left and handles completed goals
   assert.equal(activeGoal.rawPct, 33);
   assert.equal(activeGoal.isCompleted, false);
   assert.equal(activeGoal.estimatedMonthsLeft, 7);
-  assert.ok(activeGoal.estimatedCompletionLabel && activeGoal.estimatedCompletionLabel.includes('2027'));
+  assert.ok(
+    activeGoal.estimatedCompletionLabel && activeGoal.estimatedCompletionLabel.includes('2027')
+  );
 
   const doneGoal = calculateSavingsGoalStats({
     targetAmount: 5_000_000,
@@ -237,10 +258,7 @@ test('calculateSavingsGoalStats projects months left and handles completed goals
 });
 
 test('resolveCategoryEmoji prioritizes custom icon and falls back cleanly for Indonesian categories', () => {
-  assert.equal(
-    resolveCategoryEmoji({ name: 'Kopi Susu', icon: '🧋', type: 'EXPENSE' }),
-    '🧋'
-  );
+  assert.equal(resolveCategoryEmoji({ name: 'Kopi Susu', icon: '🧋', type: 'EXPENSE' }), '🧋');
   assert.equal(resolveCategoryEmoji({ name: 'Makanan & Minuman', type: 'EXPENSE' }), '🍽️');
   assert.equal(resolveCategoryEmoji({ name: 'Bensin Motor', type: 'EXPENSE' }), '⛽');
   assert.equal(resolveCategoryEmoji({ name: 'Gaji Bulanan', type: 'INCOME' }), '💼');

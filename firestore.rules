@@ -77,6 +77,14 @@ service cloud.firestore {
       return hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER', 'APPROVER']);
     }
 
+    function inviteDoc(inviteCode) {
+      return get(/databases/$(database)/documents/workspaceInvites/$(inviteCode)).data;
+    }
+
+    function inviteDocAfter(inviteCode) {
+      return getAfter(/databases/$(database)/documents/workspaceInvites/$(inviteCode)).data;
+    }
+
     // =========================================================
     // VALIDATION BLUEPRINTS (NO existing() / diff() INSIDE!)
     // =========================================================
@@ -132,12 +140,30 @@ service cloud.firestore {
 
     function isValidWorkspaceMember(data) {
       return data.keys().hasAll(['userId', 'workspaceId', 'displayName', 'role', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['userId', 'workspaceId', 'displayName', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'workspaceId', 'displayName', 'role', 'status', 'inviteCode', 'createdAt', 'updatedAt']) &&
         isValidId(data.userId) &&
         isValidId(data.workspaceId) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         data.role in ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'FINANCE', 'APPROVER', 'MEMBER'] &&
         data.status in ['ACTIVE', 'SUSPENDED'] &&
+        (!('inviteCode' in data) || isValidOptionalId(data.inviteCode)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceInvite(data) {
+      return data.keys().hasAll(['code', 'workspaceId', 'workspaceName', 'workspaceType', 'role', 'status', 'maxUses', 'usedCount', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'workspaceId', 'workspaceName', 'workspaceType', 'role', 'status', 'maxUses', 'usedCount', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.code) && data.code.size() >= 8 && data.code.size() <= 32 &&
+        isValidId(data.workspaceId) &&
+        data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80 &&
+        data.workspaceType in ['PERSONAL', 'FAMILY', 'BUSINESS'] &&
+        data.role in ['ADMIN', 'FINANCE', 'APPROVER', 'MEMBER'] &&
+        data.status in ['ACTIVE', 'REVOKED'] &&
+        data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 50 &&
+        data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses &&
+        isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -410,7 +436,12 @@ service cloud.firestore {
           incoming().workspaceId == existing().workspaceId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'status', 'updatedAt']);
+          (
+            isAdmin() ||
+            incoming().role == existing().role ||
+            getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(userId)).data.role == incoming().role
+          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'role', 'status', 'updatedAt']);
         allow delete: if isVerified() && isValidId(userId) && isValidId(workspaceId) && isOwner(userId);
       }
 
@@ -446,6 +477,53 @@ service cloud.firestore {
           settingId in ['daily', 'smart'] &&
           isOwner(userId);
       }
+    }
+
+    match /workspaceInvites/{inviteCode} {
+      allow get: if isVerified() && isValidId(inviteCode) && inviteCode.size() >= 8;
+      allow list: if isVerified() && resource.data.createdBy == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(inviteCode) &&
+        inviteCode.size() >= 8 &&
+        isValidWorkspaceInvite(incoming()) &&
+        (isAdmin() || isWorkspaceAdmin(incoming().workspaceId)) &&
+        incoming().code == inviteCode &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().usedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(inviteCode) &&
+        isValidWorkspaceInvite(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().workspaceName == existing().workspaceName &&
+        incoming().workspaceType == existing().workspaceType &&
+        incoming().role == existing().role &&
+        incoming().maxUses == existing().maxUses &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            (isAdmin() || isWorkspaceAdmin(existing().workspaceId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'ACTIVE' &&
+            existing().usedCount < existing().maxUses &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']) &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            existsAfter(/databases/$(database)/documents/workspaces/$(existing().workspaceId)/members/$(request.auth.uid)) &&
+            getAfter(/databases/$(database)/documents/workspaces/$(existing().workspaceId)/members/$(request.auth.uid)).data.role == existing().role &&
+            getAfter(/databases/$(database)/documents/workspaces/$(existing().workspaceId)/members/$(request.auth.uid)).data.status == 'ACTIVE'
+          )
+        );
+      allow delete: if isVerified() &&
+        isValidId(inviteCode) &&
+        (isAdmin() || isWorkspaceAdmin(existing().workspaceId));
     }
 
     match /workspaces/{workspaceId} {
@@ -494,7 +572,19 @@ service cloud.firestore {
               incoming().role == 'OWNER' &&
               getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid
             ) ||
-            hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER', 'ADMIN'])
+            hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER', 'ADMIN']) ||
+            (
+              memberId == request.auth.uid &&
+              'inviteCode' in incoming() &&
+              isValidId(incoming().inviteCode) &&
+              incoming().inviteCode.size() >= 8 &&
+              incoming().status == 'ACTIVE' &&
+              inviteDoc(incoming().inviteCode).workspaceId == workspaceId &&
+              inviteDoc(incoming().inviteCode).status == 'ACTIVE' &&
+              inviteDoc(incoming().inviteCode).role == incoming().role &&
+              inviteDoc(incoming().inviteCode).usedCount < inviteDoc(incoming().inviteCode).maxUses &&
+              inviteDocAfter(incoming().inviteCode).usedCount == inviteDoc(incoming().inviteCode).usedCount + 1
+            )
           );
         allow update: if isVerified() &&
           isValidId(workspaceId) &&
@@ -514,8 +604,10 @@ service cloud.firestore {
         allow delete: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(memberId) &&
-          hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER']) &&
-          memberId != request.auth.uid;
+          (
+            (hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER']) && memberId != request.auth.uid) ||
+            (memberId == request.auth.uid && existing().role != 'OWNER')
+          );
       }
 
       match /accounts/{accountId} {
@@ -725,7 +817,11 @@ service cloud.firestore {
           incoming().workspaceId == workspaceId &&
           incoming().userId == request.auth.uid &&
           incoming().createdAt == request.time;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(logId) &&
+          (isAdmin() || isWorkspaceAdmin(workspaceId));
       }
 
       match /goals/{goalId} {

@@ -134,10 +134,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
 
   const [submitting, setSubmitting] = useState(false);
 
-  const activeAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'ACTIVE'),
-    [accounts]
-  );
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.status === 'ACTIVE'), [accounts]);
 
   const filteredGoals = useMemo(() => {
     if (filterTab === 'ALL') return goals;
@@ -162,10 +159,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
         const rows = await fetchGoalDeposits(goalId);
         setDepositsByGoal((prev) => ({ ...prev, [goalId]: rows }));
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'Gagal memuat riwayat setoran.',
-          'error'
-        );
+        showToast(err instanceof Error ? err.message : 'Gagal memuat riwayat setoran.', 'error');
       } finally {
         setLoadingDeposits((prev) => ({ ...prev, [goalId]: false }));
       }
@@ -219,7 +213,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
     const monthlyPlanAmt = Number(formMonthlyPlan) || 0;
 
     if (targetAmt <= 0) {
-      showToast('Nominal target harus lebih dari Rp0.', 'error');
+      showToast('Nominal target harus lebih dari Rp 0.', 'error');
       return;
     }
     if (formStorageMode === 'WALLET' && !formLinkedAccountId) {
@@ -239,7 +233,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
           monthlyPlanAmount: monthlyPlanAmt,
           storageMode: formStorageMode,
           linkedAccountId: formStorageMode === 'WALLET' ? formLinkedAccountId : '',
-          linkedAccountName: formStorageMode === 'WALLET' ? linkedAcc?.name ?? '' : '',
+          linkedAccountName: formStorageMode === 'WALLET' ? (linkedAcc?.name ?? '') : '',
           targetDate: formTargetDate,
           note: formNote,
         });
@@ -281,7 +275,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
     if (!depositGoal || submitting) return;
     const amount = Number(depAmount) || 0;
     if (amount <= 0) {
-      showToast('Nominal setoran harus lebih dari Rp0.', 'error');
+      showToast('Nominal setoran harus lebih dari Rp 0.', 'error');
       return;
     }
     const sourceAcc = activeAccounts.find((a) => a.id === depSourceAccountId);
@@ -425,7 +419,8 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                 Bagaimana Target Tabungan Bekerja?
               </h2>
               <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">
-                Pilih lokasi penyimpanan dana agar pencatatan target tetap jujur terhadap total aset Anda:
+                Pilih lokasi penyimpanan dana agar pencatatan target tetap jujur terhadap total aset
+                Anda:
               </p>
             </div>
             <button
@@ -443,7 +438,9 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                 Dompet di Finance Hub
               </p>
               <p className="text-[var(--fh-text-muted)] leading-relaxed">
-                Dana disimpan di salah satu rekening/e-wallet yang terdaftar di aplikasi. Saat menyetor dari akun lain, sistem dapat otomatis mencatat Transfer internal agar saldo kedua akun tetap akurat.
+                Dana disimpan di salah satu rekening/e-wallet yang terdaftar di aplikasi. Saat
+                menyetor dari akun lain, sistem dapat otomatis mencatat Transfer internal agar saldo
+                kedua akun tetap akurat.
               </p>
             </div>
             <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-1">
@@ -452,7 +449,8 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                 Di luar App / Rekening Terpisah
               </p>
               <p className="text-[var(--fh-text-muted)] leading-relaxed">
-                Dana berada di rekening terpisah, deposito, emas, atau reksadana di luar Finance Hub. Setoran hanya memperbarui progres target tanpa mengubah saldo dompet aktif.
+                Dana berada di rekening terpisah, deposito, emas, atau reksadana di luar Finance
+                Hub. Setoran hanya memperbarui progres target tanpa mengubah saldo dompet aktif.
               </p>
             </div>
           </div>
@@ -539,10 +537,10 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
               goal.status === 'ARCHIVED'
                 ? 'neutral'
                 : stats.isCompleted
-                ? 'mint'
-                : stats.rawPct >= 60
-                ? 'electric'
-                : 'gold';
+                  ? 'mint'
+                  : stats.rawPct >= 60
+                    ? 'electric'
+                    : 'gold';
             const isExpanded = Boolean(expandedGoalIds[goal.id]);
             const deposits = depositsByGoal[goal.id] ?? [];
             const isLoadingDep = Boolean(loadingDeposits[goal.id]);
@@ -573,15 +571,15 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                             goal.status === 'COMPLETED' || stats.isCompleted
                               ? 'mint'
                               : goal.status === 'ARCHIVED'
-                              ? 'neutral'
-                              : 'electric'
+                                ? 'neutral'
+                                : 'electric'
                           }
                         >
                           {goal.status === 'ARCHIVED'
                             ? 'Diarsipkan'
                             : stats.isCompleted
-                            ? 'Tercapai'
-                            : 'Aktif'}
+                              ? 'Tercapai'
+                              : 'Aktif'}
                         </Chip>
                       </div>
                       {goal.note && (
@@ -641,9 +639,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                       {goal.storageMode === 'WALLET' ? (
                         <>
                           <Wallet className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
-                          <span>
-                            Dompet di App · {goal.linkedAccountName || 'Akun Terhubung'}
-                          </span>
+                          <span>Dompet di App · {goal.linkedAccountName || 'Akun Terhubung'}</span>
                         </>
                       ) : (
                         <>
@@ -659,7 +655,9 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                           : 'text-[var(--fh-mint)]'
                       }`}
                     >
-                      {goal.storageMode === 'WALLET' ? 'Saldo akun terhubung' : 'Pencatatan terpisah'}
+                      {goal.storageMode === 'WALLET'
+                        ? 'Saldo akun terhubung'
+                        : 'Pencatatan terpisah'}
                     </span>
                   </div>
                 </div>
@@ -722,7 +720,9 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                         ({stats.estimatedMonthsLeft} bln lagi)
                       </span>
                     ) : (
-                      <span>Atur rencana setoran bulanan untuk melihat estimasi tanggal tercapai.</span>
+                      <span>
+                        Atur rencana setoran bulanan untuk melihat estimasi tanggal tercapai.
+                      </span>
                     )}
                   </span>
                   {goal.monthlyPlanAmount > 0 && (
@@ -753,9 +753,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                     aria-expanded={isExpanded}
                     className="w-full min-h-[36px] flex items-center justify-between text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
                   >
-                    <span>
-                      Lintasan Tabungan ({goal.depositCount || deposits.length})
-                    </span>
+                    <span>Lintasan Tabungan ({goal.depositCount || deposits.length})</span>
                     {isExpanded ? (
                       <ChevronUp className="h-4 w-4 text-[var(--fh-text-muted)]" />
                     ) : (
@@ -796,9 +794,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                                 {canManageFinance && (
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setDeleteDepositTarget({ goal, deposit: dep })
-                                    }
+                                    onClick={() => setDeleteDepositTarget({ goal, deposit: dep })}
                                     aria-label="Hapus setoran"
                                     className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-[8px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
                                   >
@@ -888,7 +884,9 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                       aria-label={`Pilih warna ${swatch}`}
                       style={{ backgroundColor: swatch }}
                       className={`h-8 w-8 rounded-full cursor-pointer transition-transform ${
-                        active ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110' : 'opacity-80 hover:opacity-100'
+                        active
+                          ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110'
+                          : 'opacity-80 hover:opacity-100'
                       }`}
                     />
                   );
@@ -1096,11 +1094,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
           </div>
 
           <div className="flex justify-end gap-2.5 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setGoalModalOpen(false)}
-            >
+            <Button type="button" variant="secondary" onClick={() => setGoalModalOpen(false)}>
               Batal
             </Button>
             <Button type="submit" disabled={submitting}>
@@ -1130,9 +1124,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
                 {renderGoalIcon(depositGoal.iconKey, 'h-5 w-5')}
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-medium text-[var(--fh-text-muted)]">
-                  Setor ke
-                </p>
+                <p className="text-[11px] font-medium text-[var(--fh-text-muted)]">Setor ke</p>
                 <p className="text-sm font-bold text-[var(--fh-text)] truncate">
                   {depositGoal.name}
                 </p>
@@ -1241,11 +1233,7 @@ export function SavingsGoalsView({ onNavigateAccounts }: SavingsGoalsViewProps) 
             </div>
 
             <div className="flex justify-end gap-2.5 pt-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setDepositGoal(null)}
-              >
+              <Button type="button" variant="secondary" onClick={() => setDepositGoal(null)}>
                 Batal
               </Button>
               <Button type="submit" variant="emerald" disabled={submitting}>

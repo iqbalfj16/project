@@ -132,13 +132,9 @@ export function calculateDailyAllowance(
   const baseDailyLimit =
     override > 0 ? override : Math.floor(monthlyDiscretionaryPool / Math.max(1, daysInMonth));
 
-  const monthlyBudgetTotal =
-    override > 0 ? override * daysInMonth : monthlyDiscretionaryPool;
+  const monthlyBudgetTotal = override > 0 ? override * daysInMonth : monthlyDiscretionaryPool;
 
-  const warnThresholdPct = Math.min(
-    99,
-    Math.max(50, roundIDR(settings.warnThresholdPct || 80))
-  );
+  const warnThresholdPct = Math.min(99, Math.max(50, roundIDR(settings.warnThresholdPct || 80)));
 
   const excludedSet = new Set(settings.excludedCategoryIds ?? []);
   const spendByDay = getNetApprovedSpendByDay(transactions, excludedSet);
@@ -171,16 +167,16 @@ export function calculateDailyAllowance(
     effectiveDailyLimit > 0
       ? Math.round((spentToday / effectiveDailyLimit) * 100)
       : spentToday > 0
-      ? 100
-      : 0;
+        ? 100
+        : 0;
   const usagePct = Math.min(100, Math.max(0, rawUsagePct));
 
   const status: DailyAllowanceStatus =
     spentToday > effectiveDailyLimit || (effectiveDailyLimit === 0 && spentToday > 0)
       ? 'OVER'
       : rawUsagePct >= warnThresholdPct
-      ? 'WARNING'
-      : 'SAFE';
+        ? 'WARNING'
+        : 'SAFE';
 
   const monthlyRemainingBudget = monthlyBudgetTotal - monthlySpentTotal;
   const projectedMonthlySpend = Math.round(
@@ -195,19 +191,14 @@ export function calculateDailyAllowance(
     const spent = spendByDay.get(iso) ?? 0;
     const limitForDay = iso === todayISO ? effectiveDailyLimit : baseDailyLimit;
     const rem = limitForDay - spent;
-    const dayPct =
-      limitForDay > 0
-        ? Math.round((spent / limitForDay) * 100)
-        : spent > 0
-        ? 100
-        : 0;
+    const dayPct = limitForDay > 0 ? Math.round((spent / limitForDay) * 100) : spent > 0 ? 100 : 0;
 
     const dayStatus: DailyAllowanceStatus =
       spent > limitForDay || (limitForDay === 0 && spent > 0)
         ? 'OVER'
         : dayPct >= warnThresholdPct
-        ? 'WARNING'
-        : 'SAFE';
+          ? 'WARNING'
+          : 'SAFE';
 
     if (dayStatus === 'SAFE') {
       safeDaysLast14 += 1;
@@ -433,11 +424,7 @@ export function calculateSmartBudgetTarget(params: {
   referenceDateISO?: string;
 }): SmartBudgetTargetProjection {
   const salary = Math.max(0, roundIDR(params.monthlyNetSalary));
-  const ratios = normalizeSmartBudgetRatios(
-    params.needsPct,
-    params.wantsPct,
-    params.savingsPct
-  );
+  const ratios = normalizeSmartBudgetRatios(params.needsPct, params.wantsPct, params.savingsPct);
   const needsAmount = Math.round((salary * ratios.needsPct) / 100);
   const wantsAmount = Math.round((salary * ratios.wantsPct) / 100);
   const savingsAmount = Math.max(0, salary - needsAmount - wantsAmount);
@@ -458,34 +445,40 @@ export function calculateSmartBudgetTarget(params: {
     params.targetType === 'NONE'
       ? 0
       : params.targetType === 'CUSTOM'
-      ? Math.max(0, roundIDR(params.customGoalAmount ?? savingsAmount * (params.targetMonths ?? 12)))
-      : params.targetType === 'EMERGENCY_FUND'
-      ? recommendedGoalAmount
-      : params.targetMonths !== undefined
-      ? savingsAmount * Math.min(120, Math.max(1, Math.round(params.targetMonths)))
-      : recommendedGoalAmount;
+        ? Math.max(
+            0,
+            roundIDR(params.customGoalAmount ?? savingsAmount * (params.targetMonths ?? 12))
+          )
+        : params.targetType === 'EMERGENCY_FUND'
+          ? recommendedGoalAmount
+          : params.targetMonths !== undefined
+            ? savingsAmount * Math.min(120, Math.max(1, Math.round(params.targetMonths)))
+            : recommendedGoalAmount;
 
   const defaultMonths =
     params.targetType === 'NONE'
       ? 0
       : savingsAmount > 0 && effectiveGoalAmount > 0
-      ? Math.max(1, Math.ceil(effectiveGoalAmount / savingsAmount))
-      : 12;
+        ? Math.max(1, Math.ceil(effectiveGoalAmount / savingsAmount))
+        : 12;
 
   const monthsNeeded =
     params.targetType === 'NONE'
       ? 0
       : Math.min(
           120,
-          Math.max(1, Math.round(params.targetMonths !== undefined ? params.targetMonths : defaultMonths))
+          Math.max(
+            1,
+            Math.round(params.targetMonths !== undefined ? params.targetMonths : defaultMonths)
+          )
         );
 
   const requiredMonthlySavings =
     params.targetType === 'NONE' || monthsNeeded <= 0
       ? 0
       : params.targetType === 'EMERGENCY_FUND' || params.targetType === 'CUSTOM'
-      ? Math.ceil(effectiveGoalAmount / monthsNeeded)
-      : savingsAmount;
+        ? Math.ceil(effectiveGoalAmount / monthsNeeded)
+        : savingsAmount;
 
   const refISO = params.referenceDateISO ?? getTodayISO();
   const estimatedCompletionMonthISO = shiftMonthISO(refISO, monthsNeeded);
@@ -510,7 +503,13 @@ function getCategoryWeight(categoryName: string, jar: 'NEEDS' | 'WANTS'): number
     if (lower.includes('sewa') || lower.includes('kos') || lower.includes('hunian')) return 40;
     if (lower.includes('makan') || lower.includes('minum') || lower.includes('sembako')) return 35;
     if (lower.includes('transport') || lower.includes('bensin')) return 12;
-    if (lower.includes('listrik') || lower.includes('air') || lower.includes('tagihan') || lower.includes('utilitas')) return 8;
+    if (
+      lower.includes('listrik') ||
+      lower.includes('air') ||
+      lower.includes('tagihan') ||
+      lower.includes('utilitas')
+    )
+      return 8;
     if (lower.includes('kesehatan') || lower.includes('obat')) return 5;
     if (lower.includes('operasional') || lower.includes('bisnis')) return 20;
     return 15;
@@ -563,8 +562,8 @@ function distributeJarBudget(
     const amount = !enabled
       ? 0
       : overrides && overrides[cat.id] !== undefined
-      ? Math.max(0, roundIDR(overrides[cat.id]))
-      : autoMap.get(cat.id) ?? 0;
+        ? Math.max(0, roundIDR(overrides[cat.id]))
+        : (autoMap.get(cat.id) ?? 0);
 
     return {
       categoryId: cat.id,
@@ -597,18 +596,12 @@ export function buildSmartBudgetPlan(params: {
   disabledCategoryIds?: string[];
 }): SmartBudgetPlanSummary {
   const salary = Math.max(0, roundIDR(params.monthlyNetSalary));
-  const ratios = normalizeSmartBudgetRatios(
-    params.needsPct,
-    params.wantsPct,
-    params.savingsPct
-  );
+  const ratios = normalizeSmartBudgetRatios(params.needsPct, params.wantsPct, params.savingsPct);
   const needsAmount = Math.round((salary * ratios.needsPct) / 100);
   const wantsAmount = Math.round((salary * ratios.wantsPct) / 100);
   const savingsAmount = Math.max(0, salary - needsAmount - wantsAmount);
 
-  const expenseCategories = params.categories.filter(
-    (c) => c.isActive && c.type === 'EXPENSE'
-  );
+  const expenseCategories = params.categories.filter((c) => c.isActive && c.type === 'EXPENSE');
   const disabledSet = new Set(params.disabledCategoryIds ?? []);
 
   const needsCats: Category[] = [];
@@ -680,7 +673,7 @@ export function shiftYearMonthKey(monthKey: string, deltaMonths: number): string
   const month = Number(clean.slice(5, 7));
   const total = year * 12 + (month - 1) + Math.round(deltaMonths);
   const nextYear = Math.floor(total / 12);
-  const nextMonth = ((total % 12) + 12) % 12 + 1;
+  const nextMonth = (((total % 12) + 12) % 12) + 1;
   return `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
 }
 
@@ -700,10 +693,31 @@ export function getMonthInfo(monthKey: string, todayISO: string = getTodayISO())
   const dayNow = todayParts ? Math.min(daysInMonth, Math.max(1, todayParts.day)) : daysInMonth;
 
   const daysElapsed = isPastMonth ? daysInMonth : isFutureMonth ? 0 : dayNow;
-  const daysRemaining = isPastMonth ? 0 : isFutureMonth ? daysInMonth : Math.max(1, daysInMonth - dayNow + 1);
-  const pacePct = isPastMonth ? 100 : isFutureMonth ? 0 : Math.round((daysElapsed / Math.max(1, daysInMonth)) * 100);
+  const daysRemaining = isPastMonth
+    ? 0
+    : isFutureMonth
+      ? daysInMonth
+      : Math.max(1, daysInMonth - dayNow + 1);
+  const pacePct = isPastMonth
+    ? 100
+    : isFutureMonth
+      ? 0
+      : Math.round((daysElapsed / Math.max(1, daysInMonth)) * 100);
 
-  const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const monthNamesShort = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
   const shortM = monthNamesShort[month - 1] ?? 'Bln';
 
   return {
@@ -786,9 +800,7 @@ export function buildMonthlyBudgetCards(params: {
       const rawPct = limitAmt > 0 ? Math.round((used / limitAmt) * 100) : used > 0 ? 100 : 0;
       const pct = Math.min(100, Math.max(0, rawPct));
       const dailySafeAllowance =
-        remaining > 0 && info.daysRemaining > 0
-          ? Math.round(remaining / info.daysRemaining)
-          : 0;
+        remaining > 0 && info.daysRemaining > 0 ? Math.round(remaining / info.daysRemaining) : 0;
       const rawJar = params.categoryJars?.[b.categoryId] ?? suggestCategoryJar(b.categoryName);
       const jarLabel: 'KEBUTUHAN' | 'KEINGINAN' | 'NON_SPENDING' =
         rawJar === 'NEEDS' ? 'KEBUTUHAN' : rawJar === 'WANTS' ? 'KEINGINAN' : 'NON_SPENDING';
@@ -822,7 +834,20 @@ export function buildCategorySixMonthHistory(
   transactions: Transaction[],
   anchorMonthKey: string
 ): CategoryMonthPoint[] {
-  const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const monthNamesShort = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
   const monthKeys: string[] = [];
   for (let offset = -5; offset <= 0; offset += 1) {
     monthKeys.push(shiftYearMonthKey(anchorMonthKey, offset));
@@ -882,7 +907,11 @@ export function buildSmartBudgetJarUsage(params: {
 }): SmartBudgetJarUsageSummary {
   const { settings, categories, transactions, selectedMonthKey, extraSavingsInMonth = 0 } = params;
   const info = getMonthInfo(selectedMonthKey, params.todayISO ?? getTodayISO());
-  const ratios = normalizeSmartBudgetRatios(settings.needsPct, settings.wantsPct, settings.savingsPct);
+  const ratios = normalizeSmartBudgetRatios(
+    settings.needsPct,
+    settings.wantsPct,
+    settings.savingsPct
+  );
   const salary = Math.max(0, roundIDR(settings.monthlyNetSalary));
   const needsLimit = Math.round((salary * ratios.needsPct) / 100);
   const wantsLimit = Math.round((salary * ratios.wantsPct) / 100);
@@ -910,7 +939,7 @@ export function buildSmartBudgetJarUsage(params: {
     if (delta === 0) continue;
 
     const catName =
-      tx.categoryName || (tx.categoryId ? catNameById.get(tx.categoryId) ?? '' : '');
+      tx.categoryName || (tx.categoryId ? (catNameById.get(tx.categoryId) ?? '') : '');
     const jar =
       (tx.categoryId ? settings.categoryJars?.[tx.categoryId] : undefined) ??
       suggestCategoryJar(catName);

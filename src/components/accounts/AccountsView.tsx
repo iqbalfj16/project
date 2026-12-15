@@ -150,9 +150,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
       })
       .catch((err) => {
         if (!cancelled) {
-          setHistoryError(
-            err instanceof Error ? err.message : 'Gagal memuat seluruh mutasi akun.'
-          );
+          setHistoryError(err instanceof Error ? err.message : 'Gagal memuat seluruh mutasi akun.');
         }
       })
       .finally(() => {
@@ -352,11 +350,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
     reconcileLockRef.current = true;
     setSubmitting(true);
     try {
-      const res = await reconcileAccount(
-        reconcileAcc,
-        numericActual,
-        cleanReason
-      );
+      const res = await reconcileAccount(reconcileAcc, numericActual, cleanReason);
       showToast(
         res.adjusted
           ? `Rekonsiliasi selesai (${formatIDR(res.beforeBalance)} → ${formatIDR(
@@ -392,7 +386,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
       return;
     }
     if (!Number.isFinite(numericAmt) || numericAmt <= 0) {
-      showToast('Nominal transfer harus lebih dari Rp0.', 'error');
+      showToast('Nominal transfer harus lebih dari Rp 0.', 'error');
       return;
     }
     const fromName = activeAccounts.find((a) => a.id === trfFromId)?.name ?? 'Asal';
@@ -441,22 +435,13 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               </Button>
             )}
             {activeAccounts.length >= 2 && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={openTransferModal}
-              >
+              <Button type="button" variant="secondary" size="sm" onClick={openTransferModal}>
                 <ArrowLeftRight className="h-4 w-4" />
                 Transfer Antar Akun
               </Button>
             )}
             {canManageFinance && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setShowCreateForm((v) => !v)}
-              >
+              <Button type="button" size="sm" onClick={() => setShowCreateForm((v) => !v)}>
                 <Plus className="h-4 w-4" />
                 {showCreateForm ? 'Tutup Formulir' : 'Tambah Akun Baru'}
               </Button>
@@ -476,7 +461,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
         />
         <StatTile
           label="Akun Terbesar"
-          value={topAccount ? formatIDR(topAccount.currentBalance) : 'Rp0'}
+          value={topAccount ? formatIDR(topAccount.currentBalance) : 'Rp 0'}
           tone="electric"
           caption={topAccount ? topAccount.name : 'Belum ada akun'}
           icon={<Landmark className="h-4 w-4" strokeWidth={1.75} />}
@@ -484,9 +469,8 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
         <StatTile
           label="Rekening & E-Wallet"
           value={String(
-            activeAccounts.filter(
-              (a) => a.accountType === 'BANK' || a.accountType === 'EWALLET'
-            ).length
+            activeAccounts.filter((a) => a.accountType === 'BANK' || a.accountType === 'EWALLET')
+              .length
           )}
           caption="Akun transaksi digital"
           icon={<Smartphone className="h-4 w-4" strokeWidth={1.75} />}
@@ -627,7 +611,10 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             const isArchived = acc.status === 'ARCHIVED';
             const sharePct =
               !isArchived && totalAssets > 0
-                ? Math.max(0, Math.min(100, Math.round((Number(acc.currentBalance || 0) / totalAssets) * 100)))
+                ? Math.max(
+                    0,
+                    Math.min(100, Math.round((Number(acc.currentBalance || 0) / totalAssets) * 100))
+                  )
                 : 0;
 
             return (
@@ -648,7 +635,11 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                         <h3 className="font-display text-base font-bold text-[var(--fh-text)] truncate">
                           {acc.name}
                         </h3>
-                        {isArchived && <Chip size="sm" tone="neutral">Arsip</Chip>}
+                        {isArchived && (
+                          <Chip size="sm" tone="neutral">
+                            Arsip
+                          </Chip>
+                        )}
                       </div>
                     </div>
                     <div
@@ -904,7 +895,8 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 className={FH_INPUT_CLASS}
               />
               <p className="mt-1 text-[11px] text-[var(--fh-text-muted)]">
-                Dicatat sebagai transaksi penyesuaian berstatus audit (tidak mengubah histori transaksi lama).
+                Dicatat sebagai transaksi penyesuaian berstatus audit (tidak mengubah histori
+                transaksi lama).
               </p>
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
@@ -1096,7 +1088,8 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               </div>
             ) : deleteInfo && deleteInfo.linkedCount === 0 ? (
               <div className="rounded-[16px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] p-3.5 text-xs text-[var(--fh-mint)]">
-                Akun ini belum memiliki riwayat transaksi di ruang kerja, sehingga dapat langsung dihapus secara permanen.
+                Akun ini belum memiliki riwayat transaksi di ruang kerja, sehingga dapat langsung
+                dihapus secara permanen.
               </div>
             ) : deleteInfo && deleteInfo.linkedCount > 0 ? (
               <div className="space-y-3">
@@ -1108,12 +1101,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                         Akun ini masih terhubung dengan {deleteInfo.linkedCount} transaksi.
                       </p>
                       <p className="leading-relaxed opacity-90">
-                        Jika Anda hanya ingin menyembunyikan akun tanpa menghilangkan histori pembukuan, pilih{' '}
-                        <span className="font-semibold">Arsipkan Saja</span>.
+                        Jika Anda hanya ingin menyembunyikan akun tanpa menghilangkan histori
+                        pembukuan, pilih <span className="font-semibold">Arsipkan Saja</span>.
                       </p>
                       {deleteInfo.transferPartnerCount > 0 && (
                         <p className="leading-relaxed opacity-90">
-                          Terdapat transfer internal dengan {deleteInfo.transferPartnerCount} akun pasangan. Menghapus akun beserta transaksinya akan otomatis menyesuaikan kembali saldo akun pasangan tersebut.
+                          Terdapat transfer internal dengan {deleteInfo.transferPartnerCount} akun
+                          pasangan. Menghapus akun beserta transaksinya akan otomatis menyesuaikan
+                          kembali saldo akun pasangan tersebut.
                         </p>
                       )}
                     </div>
@@ -1129,8 +1124,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                   />
                   <span>
                     Saya mengerti dan setuju menghapus permanen akun{' '}
-                    <span className="font-semibold">&ldquo;{deleteTarget.name}&rdquo;</span> beserta seluruh{' '}
-                    <span className="font-semibold">{deleteInfo.linkedCount} transaksi terkait</span>.
+                    <span className="font-semibold">&ldquo;{deleteTarget.name}&rdquo;</span> beserta
+                    seluruh{' '}
+                    <span className="font-semibold">
+                      {deleteInfo.linkedCount} transaksi terkait
+                    </span>
+                    .
                   </span>
                 </label>
               </div>
@@ -1225,7 +1224,10 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                     (tx.type === 'ADJUSTMENT' && tx.adjustmentDirection !== 'DECREASE');
 
                   return (
-                    <div key={tx.id} className="py-3 flex items-center justify-between gap-4 text-xs">
+                    <div
+                      key={tx.id}
+                      className="py-3 flex items-center justify-between gap-4 text-xs"
+                    >
                       <div className="min-w-0">
                         <p className="font-semibold text-[var(--fh-text)] truncate">
                           {tx.description}
@@ -1235,8 +1237,8 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                           {tx.approvalStatus === 'APPROVED'
                             ? 'Tercatat di saldo'
                             : tx.approvalStatus === 'PENDING'
-                            ? 'Menunggu persetujuan'
-                            : 'Ditolak'}
+                              ? 'Menunggu persetujuan'
+                              : 'Ditolak'}
                         </p>
                         {tx.type === 'ADJUSTMENT' &&
                           tx.beforeBalance !== undefined &&
@@ -1252,8 +1254,8 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                           tx.approvalStatus !== 'APPROVED'
                             ? 'text-[var(--fh-text-muted)] line-through'
                             : isInflow
-                            ? 'text-[var(--fh-mint)]'
-                            : 'text-[var(--fh-coral)]'
+                              ? 'text-[var(--fh-mint)]'
+                              : 'text-[var(--fh-coral)]'
                         }`}
                       >
                         {isInflow ? '+' : '-'}

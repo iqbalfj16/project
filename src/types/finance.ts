@@ -2,13 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type WorkspaceType = 'PERSONAL' | 'FAMILY' | 'BUSINESS';
 
-export type UserRole =
-  | 'SUPER_ADMIN'
-  | 'OWNER'
-  | 'ADMIN'
-  | 'FINANCE'
-  | 'APPROVER'
-  | 'MEMBER';
+export type UserRole = 'SUPER_ADMIN' | 'OWNER' | 'ADMIN' | 'FINANCE' | 'APPROVER' | 'MEMBER';
 
 export type AccountType = 'BANK' | 'CASH' | 'EWALLET' | 'INVESTMENT' | 'OTHER';
 
@@ -30,13 +24,7 @@ export type BudgetPeriod = 'MONTHLY' | 'ANNUAL';
 export type ThemeMode = 'light' | 'dark';
 
 export type DateFilterPreset =
-  | 'TODAY'
-  | 'YESTERDAY'
-  | 'WEEK'
-  | 'MONTH'
-  | 'LAST_MONTH'
-  | 'YEAR'
-  | 'CUSTOM';
+  'TODAY' | 'YESTERDAY' | 'WEEK' | 'MONTH' | 'LAST_MONTH' | 'YEAR' | 'CUSTOM';
 
 export type AppPage =
   | 'dashboard'
@@ -110,18 +98,8 @@ export interface DailyAllowanceSettings {
 }
 
 export type SmartBudgetJar = 'NEEDS' | 'WANTS' | 'NON_SPENDING';
-export type SmartBudgetTargetType =
-  | 'EMERGENCY_FUND'
-  | 'VACATION'
-  | 'HOME'
-  | 'CUSTOM'
-  | 'NONE';
-export type SmartBudgetRecipeId =
-  | 'balanced'
-  | 'saver'
-  | 'urban'
-  | 'debt_free'
-  | 'custom';
+export type SmartBudgetTargetType = 'EMERGENCY_FUND' | 'VACATION' | 'HOME' | 'CUSTOM' | 'NONE';
+export type SmartBudgetRecipeId = 'balanced' | 'saver' | 'urban' | 'debt_free' | 'custom';
 
 export interface SmartBudgetCategoryAllocation {
   categoryId: string;
@@ -192,12 +170,30 @@ export interface Workspace {
   updatedAt?: Timestamp;
 }
 
+export type InviteRole = 'ADMIN' | 'FINANCE' | 'APPROVER' | 'MEMBER';
+
 export interface WorkspaceMember {
   userId: string;
   workspaceId: string;
   displayName: string;
   role: UserRole;
   status: 'ACTIVE' | 'SUSPENDED';
+  inviteCode?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface WorkspaceInvite {
+  code: string;
+  workspaceId: string;
+  workspaceName: string;
+  workspaceType: WorkspaceType;
+  role: InviteRole;
+  status: 'ACTIVE' | 'REVOKED';
+  maxUses: number;
+  usedCount: number;
+  createdBy: string;
+  createdByName: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -283,14 +279,7 @@ export interface AuditLog {
 export type GoalStorageMode = 'WALLET' | 'EXTERNAL';
 export type GoalStatus = 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
 export type GoalIconKey =
-  | 'SHIELD'
-  | 'PLANE'
-  | 'HOME'
-  | 'CAR'
-  | 'HEART'
-  | 'GRADUATION'
-  | 'WALLET'
-  | 'STAR';
+  'SHIELD' | 'PLANE' | 'HOME' | 'CAR' | 'HEART' | 'GRADUATION' | 'WALLET' | 'STAR';
 
 export interface SavingsGoal {
   id: string;

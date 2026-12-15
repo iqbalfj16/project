@@ -173,7 +173,15 @@ export function TransactionsView({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId, isDateRangeMode, hasInvalidDateOrder, dateFrom, dateTo, txMutationVersion, rangeRetryNonce]);
+  }, [
+    activeWorkspaceId,
+    isDateRangeMode,
+    hasInvalidDateOrder,
+    dateFrom,
+    dateTo,
+    txMutationVersion,
+    rangeRetryNonce,
+  ]);
 
   const handleLoadMore = useCallback(async () => {
     if (isDateRangeMode) {
@@ -256,7 +264,12 @@ export function TransactionsView({
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    if (!activeHasMore || activeLoadingMore || activeError || activeSourceTransactions.length === 0) {
+    if (
+      !activeHasMore ||
+      activeLoadingMore ||
+      activeError ||
+      activeSourceTransactions.length === 0
+    ) {
       return;
     }
 
@@ -270,7 +283,13 @@ export function TransactionsView({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeHasMore, activeLoadingMore, activeError, activeSourceTransactions.length, handleLoadMore]);
+  }, [
+    activeHasMore,
+    activeLoadingMore,
+    activeError,
+    activeSourceTransactions.length,
+    handleLoadMore,
+  ]);
 
   const accountNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -291,8 +310,8 @@ export function TransactionsView({
       const emoji = cat
         ? resolveCategoryEmoji(cat)
         : tx.categoryName
-        ? resolveCategoryEmoji({ name: tx.categoryName })
-        : '';
+          ? resolveCategoryEmoji({ name: tx.categoryName })
+          : '';
       const label = tx.categoryName || cat?.name || '';
       return label ? `${emoji ? `${emoji} ` : ''}${label}` : '';
     },
@@ -457,7 +476,7 @@ export function TransactionsView({
       `"${formatTimestampID(tx.createdAt)}"`,
       getTransactionTypeLabel(tx.type),
       accountNameMap.get(tx.accountId) ?? tx.accountId,
-      tx.toAccountId ? accountNameMap.get(tx.toAccountId) ?? tx.toAccountId : '-',
+      tx.toAccountId ? (accountNameMap.get(tx.toAccountId) ?? tx.toAccountId) : '-',
       tx.categoryName ?? '-',
       `"${tx.description.replace(/"/g, '""')}"`,
       String(tx.amount),
@@ -528,12 +547,7 @@ export function TransactionsView({
               <Download className="h-4 w-4" />
               Unduh CSV
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleOpenTransferAction}
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={handleOpenTransferAction}>
               <ArrowLeftRight className="h-4 w-4" />
               Transfer
             </Button>
@@ -577,274 +591,274 @@ export function TransactionsView({
         <RecurringTransactionsPanel />
       ) : (
         <>
-      {/* Filtered Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatTile
-          label="Jumlah Mutasi"
-          value={`${filtered.length} entri`}
-          caption={
-            isDateRangeMode
-              ? 'Hasil kueri rentang tanggal'
-              : totalTransactionsCount !== null
-              ? `${activeSourceTransactions.length} dari ${totalTransactionsCount} dimuat`
-              : `${activeSourceTransactions.length} catatan dimuat`
-          }
-          icon={<ListFilter className="h-4 w-4" strokeWidth={1.75} />}
-        />
-        <StatTile
-          label="Pemasukan Terfilter"
-          value={formatIDR(filteredSummary.income)}
-          tone="positive"
-          caption="Disetujui (non-transfer)"
-          icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />}
-        />
-        <StatTile
-          label="Pengeluaran Terfilter"
-          value={formatIDR(filteredSummary.netExpense)}
-          tone="negative"
-          caption={
-            filteredSummary.refunds > 0
-              ? `Bersih setelah refund ${formatCompactIDR(filteredSummary.refunds)}`
-              : 'Disetujui (non-transfer)'
-          }
-          icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />}
-        />
-        <StatTile
-          label="Arus Bersih Terfilter"
-          value={`${filteredSummary.netCashFlow >= 0 ? '+' : ''}${formatIDR(filteredSummary.netCashFlow)}`}
-          tone={filteredSummary.netCashFlow >= 0 ? 'default' : 'negative'}
-          caption={
-            filteredSummary.pendingCount > 0
-              ? `${filteredSummary.pendingCount} menunggu persetujuan`
-              : 'Selisih mutasi tampil'
-          }
-          icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
-        />
-      </div>
-
-      {/* Filters */}
-      <SurfaceCard padding="sm" className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="relative">
-            <Search
-              className="h-4 w-4 text-[var(--fh-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              strokeWidth={1.75}
-            />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari deskripsi, kategori, ref..."
-              className={`${FH_INPUT_CLASS} pl-10`}
-            />
-          </div>
-          <select
-            aria-label="Filter akun"
-            value={accountFilter}
-            onChange={(e) => setAccountFilter(e.target.value)}
-            className={FH_SELECT_CLASS}
-          >
-            <option value="ALL">Semua Akun</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter kategori"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className={FH_SELECT_CLASS}
-          >
-            <option value="ALL">Semua Kategori</option>
-            <option value="__NONE__">Tanpa Kategori</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {resolveCategoryEmoji(c)} {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter jenis transaksi"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as TransactionType | 'ALL')}
-            className={FH_SELECT_CLASS}
-          >
-            <option value="ALL">Semua Jenis</option>
-            <option value="INCOME">Pemasukan</option>
-            <option value="EXPENSE">Pengeluaran</option>
-            <option value="REFUND">Pengembalian Dana (Refund)</option>
-            <option value="TRANSFER">Transfer</option>
-            <option value="DEBT_PAYMENT">Pembayaran Utang</option>
-            <option value="RECEIVABLE_PAYMENT">Penerimaan Piutang</option>
-            <option value="ADJUSTMENT">Penyesuaian Saldo</option>
-          </select>
-          <select
-            aria-label="Filter status persetujuan"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'ALL')}
-            className={FH_SELECT_CLASS}
-          >
-            <option value="ALL">Semua Status</option>
-            <option value="APPROVED">Disetujui</option>
-            <option value="PENDING">Menunggu</option>
-            <option value="REJECTED">Ditolak</option>
-          </select>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--fh-border)]">
-          <div className="grid grid-cols-2 sm:flex items-center gap-2 min-w-0">
-            <input
-              type="date"
-              aria-label="Dari tanggal"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className={`${FH_INPUT_CLASS} sm:w-auto min-w-0 font-mono text-xs`}
-            />
-            <input
-              type="date"
-              aria-label="Sampai tanggal"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className={`${FH_INPUT_CLASS} sm:w-auto min-w-0 font-mono text-xs`}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {hasInvalidDateOrder && (
-              <span className="text-xs font-medium text-[var(--fh-coral)]">
-                Tanggal mulai tidak boleh melebihi tanggal akhir.
-              </span>
-            )}
-            {hasActiveFilters && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Filter
-              </Button>
-            )}
-          </div>
-        </div>
-      </SurfaceCard>
-
-      {/* Transactions List */}
-      <SurfaceCard padding="none" className="overflow-hidden">
-        {rangeLoadingInitial && filtered.length === 0 ? (
-          <TransactionsListSkeleton rows={6} />
-        ) : filtered.length === 0 ? (
-          <div className="p-5">
-            <EmptyState
-              title="Tidak ada transaksi yang sesuai"
-              description={
-                hasActiveFilters
-                  ? activeHasMore
-                    ? 'Belum ditemukan di halaman yang dimuat. Anda dapat memuat halaman lama atau mengubah filter.'
-                    : 'Ubah atau reset filter pencarian untuk melihat seluruh mutasi Anda.'
-                  : 'Belum ada transaksi yang tercatat di ruang kerja ini.'
+          {/* Filtered Summary Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <StatTile
+              label="Jumlah Mutasi"
+              value={`${filtered.length} entri`}
+              caption={
+                isDateRangeMode
+                  ? 'Hasil kueri rentang tanggal'
+                  : totalTransactionsCount !== null
+                    ? `${activeSourceTransactions.length} dari ${totalTransactionsCount} dimuat`
+                    : `${activeSourceTransactions.length} catatan dimuat`
               }
-              action={
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {activeHasMore && (
+              icon={<ListFilter className="h-4 w-4" strokeWidth={1.75} />}
+            />
+            <StatTile
+              label="Pemasukan Terfilter"
+              value={formatIDR(filteredSummary.income)}
+              tone="positive"
+              caption="Disetujui (non-transfer)"
+              icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />}
+            />
+            <StatTile
+              label="Pengeluaran Terfilter"
+              value={formatIDR(filteredSummary.netExpense)}
+              tone="negative"
+              caption={
+                filteredSummary.refunds > 0
+                  ? `Bersih setelah refund ${formatCompactIDR(filteredSummary.refunds)}`
+                  : 'Disetujui (non-transfer)'
+              }
+              icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />}
+            />
+            <StatTile
+              label="Arus Bersih Terfilter"
+              value={`${filteredSummary.netCashFlow >= 0 ? '+' : ''}${formatIDR(filteredSummary.netCashFlow)}`}
+              tone={filteredSummary.netCashFlow >= 0 ? 'default' : 'negative'}
+              caption={
+                filteredSummary.pendingCount > 0
+                  ? `${filteredSummary.pendingCount} menunggu persetujuan`
+                  : 'Selisih mutasi tampil'
+              }
+              icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
+            />
+          </div>
+
+          {/* Filters */}
+          <SurfaceCard padding="sm" className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="relative">
+                <Search
+                  className="h-4 w-4 text-[var(--fh-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.75}
+                />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Cari deskripsi, kategori, ref..."
+                  className={`${FH_INPUT_CLASS} pl-10`}
+                />
+              </div>
+              <select
+                aria-label="Filter akun"
+                value={accountFilter}
+                onChange={(e) => setAccountFilter(e.target.value)}
+                className={FH_SELECT_CLASS}
+              >
+                <option value="ALL">Semua Akun</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter kategori"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className={FH_SELECT_CLASS}
+              >
+                <option value="ALL">Semua Kategori</option>
+                <option value="__NONE__">Tanpa Kategori</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {resolveCategoryEmoji(c)} {c.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter jenis transaksi"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as TransactionType | 'ALL')}
+                className={FH_SELECT_CLASS}
+              >
+                <option value="ALL">Semua Jenis</option>
+                <option value="INCOME">Pemasukan</option>
+                <option value="EXPENSE">Pengeluaran</option>
+                <option value="REFUND">Pengembalian Dana (Refund)</option>
+                <option value="TRANSFER">Transfer</option>
+                <option value="DEBT_PAYMENT">Pembayaran Utang</option>
+                <option value="RECEIVABLE_PAYMENT">Penerimaan Piutang</option>
+                <option value="ADJUSTMENT">Penyesuaian Saldo</option>
+              </select>
+              <select
+                aria-label="Filter status persetujuan"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'ALL')}
+                className={FH_SELECT_CLASS}
+              >
+                <option value="ALL">Semua Status</option>
+                <option value="APPROVED">Disetujui</option>
+                <option value="PENDING">Menunggu</option>
+                <option value="REJECTED">Ditolak</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--fh-border)]">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 min-w-0">
+                <input
+                  type="date"
+                  aria-label="Dari tanggal"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className={`${FH_INPUT_CLASS} sm:w-auto min-w-0 font-mono text-xs`}
+                />
+                <input
+                  type="date"
+                  aria-label="Sampai tanggal"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className={`${FH_INPUT_CLASS} sm:w-auto min-w-0 font-mono text-xs`}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {hasInvalidDateOrder && (
+                  <span className="text-xs font-medium text-[var(--fh-coral)]">
+                    Tanggal mulai tidak boleh melebihi tanggal akhir.
+                  </span>
+                )}
+                {hasActiveFilters && (
+                  <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Filter
+                  </Button>
+                )}
+              </div>
+            </div>
+          </SurfaceCard>
+
+          {/* Transactions List */}
+          <SurfaceCard padding="none" className="overflow-hidden">
+            {rangeLoadingInitial && filtered.length === 0 ? (
+              <TransactionsListSkeleton rows={6} />
+            ) : filtered.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  title="Tidak ada transaksi yang sesuai"
+                  description={
+                    hasActiveFilters
+                      ? activeHasMore
+                        ? 'Belum ditemukan di halaman yang dimuat. Anda dapat memuat halaman lama atau mengubah filter.'
+                        : 'Ubah atau reset filter pencarian untuk melihat seluruh mutasi Anda.'
+                      : 'Belum ada transaksi yang tercatat di ruang kerja ini.'
+                  }
+                  action={
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {activeHasMore && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={activeLoadingMore}
+                          onClick={() => void handleLoadMore()}
+                        >
+                          {activeLoadingMore ? 'Memuat...' : 'Muat Halaman Berikutnya'}
+                        </Button>
+                      )}
+                      {hasActiveFilters ? (
+                        <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                          Reset Filter
+                        </Button>
+                      ) : (
+                        <Button type="button" size="sm" onClick={onOpenQuickAdd}>
+                          <Plus className="h-4 w-4" />
+                          Catat Transaksi Pertama
+                        </Button>
+                      )}
+                    </div>
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                <VirtualizedTransactionList
+                  items={filtered}
+                  accountNameMap={accountNameMap}
+                  formatTxCategoryLabel={formatTxCategoryLabel}
+                  getAmountDisplayMeta={getAmountDisplayMeta}
+                  canEditTx={canEditTx}
+                  canDeleteTx={canDeleteTx}
+                  onSelectTx={setSelectedTx}
+                  onEditTx={setEditingTx}
+                  onDeleteTx={setDeleteTarget}
+                />
+
+                {/* Pagination / Infinite Scroll Sentinel Footer */}
+                <div
+                  ref={sentinelRef}
+                  className="px-4 py-3.5 border-t border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                >
+                  <p className="text-xs text-[var(--fh-text-muted)]">
+                    Menampilkan{' '}
+                    <span className="font-semibold text-[var(--fh-text)]">{filtered.length}</span>{' '}
+                    transaksi ({activeSourceTransactions.length}
+                    {!isDateRangeMode && totalTransactionsCount !== null
+                      ? ` dari total ${totalTransactionsCount}`
+                      : ''}{' '}
+                    dimuat)
+                  </p>
+
+                  {activeError ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--fh-coral)]">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        {activeError}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          if (isDateRangeMode && !rangeLastDocRef.current) {
+                            setRangeRetryNonce((n) => n + 1);
+                          } else {
+                            void handleLoadMore();
+                          }
+                        }}
+                      >
+                        Coba Lagi
+                      </Button>
+                    </div>
+                  ) : activeHasMore ? (
                     <Button
                       type="button"
-                      variant="primary"
+                      variant="secondary"
                       size="sm"
                       disabled={activeLoadingMore}
                       onClick={() => void handleLoadMore()}
                     >
-                      {activeLoadingMore ? 'Memuat...' : 'Muat Halaman Berikutnya'}
-                    </Button>
-                  )}
-                  {hasActiveFilters ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
-                      Reset Filter
+                      {activeLoadingMore ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Memuat Riwayat...
+                        </>
+                      ) : (
+                        'Muat Lebih Banyak'
+                      )}
                     </Button>
                   ) : (
-                    <Button type="button" size="sm" onClick={onOpenQuickAdd}>
-                      <Plus className="h-4 w-4" />
-                      Catat Transaksi Pertama
-                    </Button>
+                    <span className="text-[11px] text-[var(--fh-text-muted)]">
+                      Seluruh transaksi yang sesuai telah dimuat.
+                    </span>
                   )}
                 </div>
-              }
-            />
-          </div>
-        ) : (
-          <>
-            <VirtualizedTransactionList
-              items={filtered}
-              accountNameMap={accountNameMap}
-              formatTxCategoryLabel={formatTxCategoryLabel}
-              getAmountDisplayMeta={getAmountDisplayMeta}
-              canEditTx={canEditTx}
-              canDeleteTx={canDeleteTx}
-              onSelectTx={setSelectedTx}
-              onEditTx={setEditingTx}
-              onDeleteTx={setDeleteTarget}
-            />
-
-            {/* Pagination / Infinite Scroll Sentinel Footer */}
-            <div
-              ref={sentinelRef}
-              className="px-4 py-3.5 border-t border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-            >
-              <p className="text-xs text-[var(--fh-text-muted)]">
-                Menampilkan{' '}
-                <span className="font-semibold text-[var(--fh-text)]">{filtered.length}</span>{' '}
-                transaksi ({activeSourceTransactions.length}
-                {!isDateRangeMode && totalTransactionsCount !== null
-                  ? ` dari total ${totalTransactionsCount}`
-                  : ''}{' '}
-                dimuat)
-              </p>
-
-              {activeError ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-[var(--fh-coral)]">
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    {activeError}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      if (isDateRangeMode && !rangeLastDocRef.current) {
-                        setRangeRetryNonce((n) => n + 1);
-                      } else {
-                        void handleLoadMore();
-                      }
-                    }}
-                  >
-                    Coba Lagi
-                  </Button>
-                </div>
-              ) : activeHasMore ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={activeLoadingMore}
-                  onClick={() => void handleLoadMore()}
-                >
-                  {activeLoadingMore ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Memuat Riwayat...
-                    </>
-                  ) : (
-                    'Muat Lebih Banyak'
-                  )}
-                </Button>
-              ) : (
-                <span className="text-[11px] text-[var(--fh-text-muted)]">
-                  Seluruh transaksi yang sesuai telah dimuat.
-                </span>
-              )}
-            </div>
-          </>
-        )}
-      </SurfaceCard>
+              </>
+            )}
+          </SurfaceCard>
         </>
       )}
 

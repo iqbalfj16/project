@@ -211,20 +211,18 @@ export function QuickTxSmartPanel({
             className="w-full rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] p-3 text-xs sm:text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
           />
           <div className="flex flex-wrap gap-1.5">
-            {[
-              'Kopi susu 28rb QRIS',
-              'Belanja harian 150rb kemarin',
-              'Gaji 5jt masuk BCA',
-            ].map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => onChangeNlInput(sample)}
-                className="px-2.5 py-1 rounded-full border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[10px] font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
-              >
-                {sample}
-              </button>
-            ))}
+            {['Kopi susu 28rb QRIS', 'Belanja harian 150rb kemarin', 'Gaji 5jt masuk BCA'].map(
+              (sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  onClick={() => onChangeNlInput(sample)}
+                  className="px-2.5 py-1 rounded-full border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[10px] font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+                >
+                  {sample}
+                </button>
+              )
+            )}
           </div>
           <Button
             type="button"
@@ -409,17 +407,17 @@ export function QuickTxSmartPanel({
                   {receiptStatus === 'warning'
                     ? 'Struk perlu diperiksa manual'
                     : receiptStatus === 'error'
-                    ? 'Pembacaan struk gagal'
-                    : 'Struk diunggah'}
+                      ? 'Pembacaan struk gagal'
+                      : 'Struk diunggah'}
                 </p>
                 <p className="text-[11px] text-[var(--fh-text-muted)]">
                   {scanningReceipt
                     ? 'Sedang diproses...'
                     : receiptStatus === 'warning'
-                    ? 'Isi nominal transaksi secara manual atau unggah ulang foto.'
-                    : receiptStatus === 'error'
-                    ? 'Silakan coba gambar lain yang lebih jelas.'
-                    : 'Hasil pembacaan sudah diterapkan ke form.'}
+                      ? 'Isi nominal transaksi secara manual atau unggah ulang foto.'
+                      : receiptStatus === 'error'
+                        ? 'Silakan coba gambar lain yang lebih jelas.'
+                        : 'Hasil pembacaan sudah diterapkan ke form.'}
                 </p>
               </div>
             </div>

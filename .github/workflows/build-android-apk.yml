@@ -36,14 +36,20 @@ jobs:
             npm install --legacy-peer-deps --no-audit --no-fund
           fi
 
+      - name: Check code formatting
+        run: npm run format:check
+
       - name: Run TypeScript type check
+        run: npm run typecheck
+
+      - name: Run ESLint code quality check
         run: npm run lint
 
       - name: Lint Firestore Security Rules
         run: npx eslint firestore.rules
 
-      - name: Run Unit Test Suite
-        run: npx tsx --test tests/budgetAndGoalsUpgrade.test.ts tests/dailyAllowanceAndSmartBudget.test.ts tests/financeHardening.test.ts tests/transactionEntry.test.ts tests/phase1Security.test.ts tests/phase2Android.test.ts
+      - name: Run Full Unit & Integration Test Suite
+        run: npm run test
 
       - name: Setup Java 21
         uses: actions/setup-java@v5

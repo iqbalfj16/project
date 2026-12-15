@@ -154,16 +154,70 @@ test('4. calculateDailyAllowance filters non-approved, transfers, adjustments, e
   };
 
   const txs: Transaction[] = [
-    makeTx({ id: 'tx_food', type: 'EXPENSE', categoryId: 'cat_food', amount: 90_000, transactionDate: '2026-12-08' }),
+    makeTx({
+      id: 'tx_food',
+      type: 'EXPENSE',
+      categoryId: 'cat_food',
+      amount: 90_000,
+      transactionDate: '2026-12-08',
+    }),
     // Duplicate ID with updated amount shouldn't double-count
-    makeTx({ id: 'tx_food', type: 'EXPENSE', categoryId: 'cat_food', amount: 90_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_debt', type: 'DEBT_PAYMENT', categoryId: 'cat_debt', amount: 30_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_refund', type: 'REFUND', categoryId: 'cat_food', amount: 20_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_rent', type: 'EXPENSE', categoryId: 'cat_fixed_rent', amount: 1_500_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_pending', type: 'EXPENSE', approvalStatus: 'PENDING', amount: 500_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_rejected', type: 'EXPENSE', approvalStatus: 'REJECTED', amount: 500_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_transfer', type: 'TRANSFER', toAccountId: 'acc_cash', amount: 1_000_000, transactionDate: '2026-12-08' }),
-    makeTx({ id: 'tx_adj', type: 'ADJUSTMENT', adjustmentDirection: 'DECREASE', amount: 250_000, transactionDate: '2026-12-08' }),
+    makeTx({
+      id: 'tx_food',
+      type: 'EXPENSE',
+      categoryId: 'cat_food',
+      amount: 90_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_debt',
+      type: 'DEBT_PAYMENT',
+      categoryId: 'cat_debt',
+      amount: 30_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_refund',
+      type: 'REFUND',
+      categoryId: 'cat_food',
+      amount: 20_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_rent',
+      type: 'EXPENSE',
+      categoryId: 'cat_fixed_rent',
+      amount: 1_500_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_pending',
+      type: 'EXPENSE',
+      approvalStatus: 'PENDING',
+      amount: 500_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_rejected',
+      type: 'EXPENSE',
+      approvalStatus: 'REJECTED',
+      amount: 500_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_transfer',
+      type: 'TRANSFER',
+      toAccountId: 'acc_cash',
+      amount: 1_000_000,
+      transactionDate: '2026-12-08',
+    }),
+    makeTx({
+      id: 'tx_adj',
+      type: 'ADJUSTMENT',
+      adjustmentDirection: 'DECREASE',
+      amount: 250_000,
+      transactionDate: '2026-12-08',
+    }),
   ];
 
   const res = calculateDailyAllowance(settings, txs, '2026-12-08');
@@ -303,10 +357,16 @@ test('8. buildSmartBudgetPlan distributes category amounts within each jar and h
 
   assert.equal(needsSum, 1_750_000);
   assert.equal(wantsSum, 1_050_000);
-  assert.equal(plan.needsAllocations.find((i) => i.categoryId === 'c_sewa')?.allocatedAmount, 750_000);
+  assert.equal(
+    plan.needsAllocations.find((i) => i.categoryId === 'c_sewa')?.allocatedAmount,
+    750_000
+  );
   assert.equal(plan.wantsAllocations.find((i) => i.categoryId === 'c_hiburan')?.enabled, false);
   assert.equal(plan.wantsAllocations.find((i) => i.categoryId === 'c_hiburan')?.allocatedAmount, 0);
-  assert.equal(plan.allEnabledLimits.some((i) => i.categoryId === 'c_pindah'), false);
+  assert.equal(
+    plan.allEnabledLimits.some((i) => i.categoryId === 'c_pindah'),
+    false
+  );
   assert.equal(plan.allEnabledLimits.length, 4);
 });
 

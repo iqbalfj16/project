@@ -1,5 +1,5 @@
-import type { RecurringFrequency, RecurringTransaction } from '../types/finance';
-import { getTodayISO, roundIDR, shiftISODate } from './formatters';
+import type { RecurringFrequency, RecurringTransaction } from '../types/finance.ts';
+import { getTodayISO, roundIDR, shiftISODate } from './formatters.ts';
 
 function daysInCalendarMonth(year: number, month1Based: number): number {
   return new Date(Date.UTC(year, month1Based, 0)).getUTCDate();

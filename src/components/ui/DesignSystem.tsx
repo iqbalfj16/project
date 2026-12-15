@@ -1,11 +1,82 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { formatCompactIDR, formatIDR } from '../../utils/formatters';
+
+export const FH_DESIGN_TOKENS = {
+  brand: {
+    name: 'FINANCE HUB',
+    subtitle: 'Manajemen Keuangan',
+    monogram: 'FH',
+  },
+  surfaces: {
+    dark: {
+      canvas: '#060B17',
+      level1: '#0B1324',
+      level2: '#101A31',
+      level3: '#162342',
+    },
+    light: {
+      canvas: '#F3F6FB',
+      level1: '#FFFFFF',
+      level2: '#FFFFFF',
+      level3: '#EEF3FA',
+    },
+  },
+  colors: {
+    primary: { dark: '#3B82F6', light: '#2563EB' },
+    champagne: { dark: '#E5C158', light: '#B48A1E' },
+    mint: { dark: '#34D399', light: '#059669' },
+    coral: { dark: '#FB7185', light: '#E11D48' },
+    amber: { dark: '#FBBF24', light: '#D97706' },
+  },
+  spacing: {
+    baseUnitPx: 4,
+    scale: [4, 8, 12, 16, 20, 24, 32, 40, 48] as const,
+  },
+  radius: {
+    xs: '8px',
+    sm: '12px',
+    md: '14px',
+    lg: '20px',
+    xl: '22px',
+    modal: '24px',
+  },
+  shadows: {
+    glow: 'var(--fh-glow)',
+    card: 'var(--fh-shadow-card)',
+    modal: 'var(--fh-shadow-modal)',
+  },
+  borders: {
+    hairline: 'var(--fh-border)',
+    strong: 'var(--fh-border-strong)',
+  },
+  typography: {
+    display: 'SF Pro Display',
+    body: 'SF Pro Text',
+    mono: 'SF Mono',
+    tabularClass: 'tabular-nums-strict',
+  },
+} as const;
+
+export const FH_CHART_THEME = {
+  palette: ['#3B82F6', '#34D399', '#E5C158', '#FB7185', '#60A5FA', '#94A3B8'] as const,
+  income: '#34D399',
+  expense: '#FB7185',
+  trend: '#3B82F6',
+  gold: '#E5C158',
+  amber: '#FBBF24',
+  gridStroke: '#94A3B8',
+  gridOpacity: 0.14,
+  tickColor: '#8B9BB4',
+  tooltipStyle: {
+    backgroundColor: 'var(--fh-surface)',
+    borderRadius: '14px',
+    border: '1px solid var(--fh-border-strong)',
+    color: 'var(--fh-text)',
+    fontSize: '12px',
+    boxShadow: 'var(--fh-shadow-modal)',
+  },
+} as const;
 
 export const FH_INPUT_CLASS =
   'w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]';
@@ -66,7 +137,6 @@ export function CountUpValue({
     const step = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / durationMs);
-      // Ease out cubic
       const eased = 1 - Math.pow(1 - progress, 3);
       const next = Math.round(startVal + (value - startVal) * eased);
       setDisplayValue(next);
@@ -85,6 +155,42 @@ export function CountUpValue({
   return <span className={`tabular-nums-strict ${className}`}>{formatter(displayValue)}</span>;
 }
 
+interface MoneyTextProps {
+  amount: number;
+  compact?: boolean;
+  showSign?: boolean;
+  tone?: 'default' | 'positive' | 'negative' | 'muted' | 'gold';
+  className?: string;
+}
+
+export function MoneyText({
+  amount,
+  compact = false,
+  showSign = false,
+  tone = 'default',
+  className = '',
+}: MoneyTextProps) {
+  const formatted = compact ? formatCompactIDR(amount) : formatIDR(amount);
+  const display = showSign && amount > 0 ? `+${formatted}` : formatted;
+
+  const toneClass =
+    tone === 'positive'
+      ? 'text-[var(--fh-mint)]'
+      : tone === 'negative'
+        ? 'text-[var(--fh-coral)]'
+        : tone === 'gold'
+          ? 'text-[var(--fh-gold)]'
+          : tone === 'muted'
+            ? 'text-[var(--fh-text-muted)]'
+            : 'text-[var(--fh-text)]';
+
+  return (
+    <span className={`font-mono tabular-nums-strict whitespace-nowrap ${toneClass} ${className}`}>
+      {display}
+    </span>
+  );
+}
+
 interface PageHeaderProps {
   title: string;
   subtitle?: string;
@@ -92,29 +198,20 @@ interface PageHeaderProps {
   className?: string;
 }
 
-export function PageHeader({
-  title,
-  subtitle,
-  actions,
-  className = '',
-}: PageHeaderProps) {
+export function PageHeader({ title, subtitle, actions, className = '' }: PageHeaderProps) {
   return (
     <div
       className={`flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 ${className}`}
     >
       <div className="min-w-0">
-        <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--fh-text)] break-words">
+        <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-balance text-[var(--fh-text)] break-words">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-0.5 text-xs text-[var(--fh-text-muted)] leading-relaxed">
-            {subtitle}
-          </p>
+          <p className="mt-0.5 text-xs text-[var(--fh-text-muted)] leading-relaxed">{subtitle}</p>
         )}
       </div>
-      {actions && (
-        <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>
-      )}
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );
 }
@@ -141,14 +238,13 @@ const CARD_VARIANT_CLASS: Record<CardVariant, string> = {
   hero: 'fh-surface-hero rounded-[24px] text-white',
   elevated:
     'bg-[var(--fh-surface-3)] border border-[var(--fh-border-strong)] shadow-[var(--fh-glow)] rounded-[22px]',
-  subtle:
-    'bg-[var(--fh-surface-1)] border border-[var(--fh-border)] rounded-[20px]',
+  subtle: 'bg-[var(--fh-surface-1)] border border-[var(--fh-border)] rounded-[20px]',
   gold: 'fh-surface-gold rounded-[22px]',
 };
 
 /**
- * Private-banking elevated container with hairline translucent border,
- * subtle 2–3% surface gradient, and soft top inner highlight.
+ * Private-banking architectural container with hairline translucent border
+ * and quiet top inner specular highlight.
  */
 export function Card({
   children,
@@ -159,12 +255,10 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`min-w-0 transition-[border-color,transform,background-color] duration-200 ${
+      className={`min-w-0 transition-[border-color,background-color] duration-200 ${
         CARD_VARIANT_CLASS[variant]
       } ${
-        interactive
-          ? 'hover:border-[var(--fh-border-strong)] cursor-pointer'
-          : ''
+        interactive ? 'hover:border-[var(--fh-border-strong)] cursor-pointer' : ''
       } ${PADDING_MAP[padding]} ${className}`}
     >
       {children}
@@ -188,12 +282,7 @@ export function SurfaceCard({
   variant = 'default',
 }: SurfaceCardProps) {
   return (
-    <Card
-      variant={variant}
-      padding={padding}
-      interactive={interactive}
-      className={className}
-    >
+    <Card variant={variant} padding={padding} interactive={interactive} className={className}>
       {children}
     </Card>
   );
@@ -206,24 +295,39 @@ interface SectionHeaderProps {
   className?: string;
 }
 
-export function SectionHeader({
-  title,
-  subtitle,
-  action,
-  className = '',
-}: SectionHeaderProps) {
+export function SectionHeader({ title, subtitle, action, className = '' }: SectionHeaderProps) {
   return (
     <div className={`flex items-start justify-between gap-3 ${className}`}>
       <div className="min-w-0">
         <h2 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-[var(--fh-text)]">
           {title}
         </h2>
-        {subtitle && (
-          <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">{subtitle}</p>
-        )}
+        {subtitle && <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
+  );
+}
+
+interface ChartCardProps {
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}
+
+export function ChartCard({ title, subtitle, action, children, className = '' }: ChartCardProps) {
+  return (
+    <Card className={className}>
+      <SectionHeader
+        title={title}
+        subtitle={subtitle}
+        action={action}
+        className="mb-4 flex-col sm:flex-row sm:items-center"
+      />
+      {children}
+    </Card>
   );
 }
 
@@ -252,32 +356,32 @@ export function StatTile({
     tone === 'positive'
       ? 'text-[var(--fh-mint)]'
       : tone === 'negative'
-      ? 'text-[var(--fh-coral)]'
-      : tone === 'warning'
-      ? 'text-[var(--fh-amber)]'
-      : tone === 'electric'
-      ? 'text-[var(--fh-accent)]'
-      : tone === 'gold'
-      ? 'text-[var(--fh-gold)]'
-      : 'text-[var(--fh-text)]';
+        ? 'text-[var(--fh-coral)]'
+        : tone === 'warning'
+          ? 'text-[var(--fh-amber)]'
+          : tone === 'electric'
+            ? 'text-[var(--fh-accent)]'
+            : tone === 'gold'
+              ? 'text-[var(--fh-gold)]'
+              : 'text-[var(--fh-text)]';
 
   const iconBgClass =
     tone === 'positive'
       ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
       : tone === 'negative'
-      ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-      : tone === 'warning'
-      ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
-      : tone === 'gold'
-      ? 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]'
-      : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
+        ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+        : tone === 'warning'
+          ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
+          : tone === 'gold'
+            ? 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]'
+            : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
 
   const deltaToneClass =
     deltaTone === 'positive'
       ? 'text-[var(--fh-mint)]'
       : deltaTone === 'negative'
-      ? 'text-[var(--fh-coral)]'
-      : 'text-[var(--fh-text-muted)]';
+        ? 'text-[var(--fh-coral)]'
+        : 'text-[var(--fh-text-muted)]';
 
   const content = (
     <>
@@ -285,7 +389,7 @@ export function StatTile({
         <span className="truncate">{label}</span>
         {icon && (
           <span
-            className={`h-8 w-8 rounded-[11px] flex items-center justify-center shrink-0 ${iconBgClass}`}
+            className={`h-8 w-8 rounded-[10px] flex items-center justify-center shrink-0 ${iconBgClass}`}
           >
             {icon}
           </span>
@@ -316,16 +420,14 @@ export function StatTile({
       <button
         type="button"
         onClick={onClick}
-        className="w-full min-w-0 min-h-[108px] text-left fh-surface-card rounded-[20px] p-4 sm:p-5 hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-all duration-150 cursor-pointer"
+        className="w-full min-w-0 min-h-[108px] text-left fh-surface-card rounded-[20px] p-4 sm:p-5 hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors duration-150 cursor-pointer"
       >
         {content}
       </button>
     );
   }
 
-  return (
-    <div className="min-w-0 fh-surface-card rounded-[20px] p-4 sm:p-5">{content}</div>
-  );
+  return <div className="min-w-0 fh-surface-card rounded-[20px] p-4 sm:p-5">{content}</div>;
 }
 
 interface ChipProps {
@@ -338,15 +440,22 @@ interface ChipProps {
   className?: string;
 }
 
-const CHIP_TONE_CLASS: Record<SemanticTone, string> = {
-  neutral:
-    'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]',
-  electric:
-    'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-blue-500/25',
+const INTERACTIVE_CHIP_TONE_CLASS: Record<SemanticTone, string> = {
+  neutral: 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]',
+  electric: 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-blue-500/25',
   mint: 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] border-emerald-500/25',
   coral: 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border-rose-500/25',
   amber: 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] border-amber-500/25',
   gold: 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] border-amber-400/30',
+};
+
+const STATIC_LABEL_TONE_CLASS: Record<SemanticTone, string> = {
+  neutral: 'bg-[var(--fh-surface-3)]/85 text-[var(--fh-text-secondary)]',
+  electric: 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]',
+  mint: 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]',
+  coral: 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]',
+  amber: 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]',
+  gold: 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]',
 };
 
 export function Chip({
@@ -358,21 +467,15 @@ export function Chip({
   onClick,
   className = '',
 }: ChipProps) {
-  const baseClass = `inline-flex items-center justify-center gap-1.5 rounded-full border font-semibold whitespace-nowrap transition-colors duration-150 ${
-    size === 'md' ? 'min-h-[44px] px-4 text-xs' : 'min-h-[30px] px-2.5 text-[11px]'
-  } ${
-    selected
-      ? 'bg-[var(--fh-accent)] text-white border-transparent'
-      : CHIP_TONE_CLASS[tone]
-  } ${className}`;
-
   if (onClick) {
+    const interactiveClass = `inline-flex items-center justify-center gap-1.5 rounded-[12px] border font-semibold whitespace-nowrap transition-colors duration-150 min-h-[44px] px-3.5 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+      selected
+        ? 'bg-[var(--fh-accent)] text-white border-transparent'
+        : `${INTERACTIVE_CHIP_TONE_CLASS[tone]} hover:border-[var(--fh-border-strong)]`
+    } ${className}`;
+
     return (
-      <button
-        type="button"
-        onClick={onClick}
-        className={`${baseClass} min-h-[44px] px-3.5 cursor-pointer hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]`}
-      >
+      <button type="button" onClick={onClick} className={interactiveClass}>
         {icon}
         {children}
       </button>
@@ -380,9 +483,59 @@ export function Chip({
   }
 
   return (
-    <span className={baseClass}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-[8px] font-semibold whitespace-nowrap ${
+        size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
+      } ${
+        selected ? 'bg-[var(--fh-accent)] text-white' : STATIC_LABEL_TONE_CLASS[tone]
+      } ${className}`}
+    >
       {icon}
       {children}
+    </span>
+  );
+}
+
+interface StatusLabelProps {
+  label: string;
+  tone?: SemanticTone;
+  icon?: ReactNode;
+  className?: string;
+}
+
+const STATUS_DOT_COLOR: Record<SemanticTone, string> = {
+  neutral: 'bg-[var(--fh-text-muted)]',
+  electric: 'bg-[var(--fh-accent)]',
+  mint: 'bg-[var(--fh-mint)]',
+  coral: 'bg-[var(--fh-coral)]',
+  amber: 'bg-[var(--fh-amber)]',
+  gold: 'bg-[var(--fh-gold)]',
+};
+
+const STATUS_TEXT_COLOR: Record<SemanticTone, string> = {
+  neutral: 'text-[var(--fh-text-secondary)]',
+  electric: 'text-[var(--fh-accent)]',
+  mint: 'text-[var(--fh-mint)]',
+  coral: 'text-[var(--fh-coral)]',
+  amber: 'text-[var(--fh-amber)]',
+  gold: 'text-[var(--fh-gold)]',
+};
+
+/**
+ * Quiet, zero-pill status indicator pairing explicit icon/marker + text label.
+ */
+export function StatusLabel({ label, tone = 'neutral', icon, className = '' }: StatusLabelProps) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap ${STATUS_TEXT_COLOR[tone]} ${className}`}
+    >
+      {icon ?? (
+        <span
+          className={`h-1.5 w-1.5 rounded-full shrink-0 ${STATUS_DOT_COLOR[tone]}`}
+          aria-hidden="true"
+        />
+      )}
+      <span>{label}</span>
     </span>
   );
 }
@@ -530,13 +683,7 @@ interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({
-  icon,
-  title,
-  description,
-  action,
-  className = '',
-}: EmptyStateProps) {
+export function EmptyState({ icon, title, description, action, className = '' }: EmptyStateProps) {
   return (
     <div
       className={`flex flex-col items-center justify-center text-center rounded-[18px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/50 px-5 py-8 ${className}`}
@@ -565,17 +712,16 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#2563EB] dark:bg-[#3B82F6] text-white hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] border border-blue-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]',
+    'bg-[#2563EB] dark:bg-[#3B82F6] text-white hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] border border-blue-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]',
   emerald:
-    'bg-[#059669] dark:bg-[#10B981] text-white hover:opacity-95 border border-emerald-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]',
-  gold:
-    'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] border border-amber-400/35 hover:bg-amber-400/20',
+    'bg-[#059669] dark:bg-[#10B981] text-white hover:bg-[#047857] dark:hover:bg-[#059669] border border-emerald-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]',
+  gold: 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] border border-amber-400/35 hover:bg-amber-400/20',
   secondary:
-    'bg-[var(--fh-surface-3)]/80 text-[var(--fh-text)] border border-[var(--fh-border-strong)] hover:bg-[var(--fh-surface-3)]',
+    'bg-[var(--fh-surface-3)]/85 text-[var(--fh-text)] border border-[var(--fh-border-strong)] hover:bg-[var(--fh-surface-3)]',
   ghost:
     'bg-transparent text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] border border-transparent',
   danger:
-    'bg-[#E11D48] dark:bg-[#F43F5E] text-white hover:opacity-95 border border-rose-400/20',
+    'bg-[#E11D48] dark:bg-[#F43F5E] text-white hover:bg-[#BE123C] dark:hover:bg-[#E11D48] border border-rose-400/20',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -593,7 +739,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-[14px] font-semibold whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-[14px] font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
     >
       {children}
     </button>
@@ -641,9 +787,9 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={`${
               fullWidth ? 'flex-1' : ''
-            } min-h-[38px] px-3 rounded-[10px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
+            } min-h-[38px] px-3 rounded-[10px] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
               active
-                ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)] shadow-xs'
+                ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)]'
                 : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] border border-transparent'
             }`}
           >
@@ -709,7 +855,7 @@ export function ModalShell({
           sheetOnMobile
             ? 'rounded-t-[24px] sm:rounded-[24px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-6'
             : 'rounded-[24px]'
-        } fh-surface-card p-5 sm:p-6 max-h-[90vh] overflow-y-auto shadow-2xl`}
+        } fh-surface-card fh-surface-modal p-5 sm:p-6 max-h-[90vh] overflow-y-auto`}
       >
         {sheetOnMobile && (
           <div className="sm:hidden w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-3.5" />
@@ -719,9 +865,7 @@ export function ModalShell({
             <h3 className="font-display text-base sm:text-lg font-bold text-[var(--fh-text)] break-words">
               {title}
             </h3>
-            {subtitle && (
-              <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">{subtitle}</p>
-            )}
+            {subtitle && <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">{subtitle}</p>}
           </div>
           <button
             type="button"
@@ -784,7 +928,7 @@ export function ConfirmDialog({
       }}
       className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-sm rounded-[22px] fh-surface-card p-6 shadow-2xl">
+      <div className="w-full max-w-sm rounded-[22px] fh-surface-card fh-surface-modal p-6">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-display text-base font-bold text-[var(--fh-text)]">{title}</h3>
           <button
@@ -797,9 +941,7 @@ export function ConfirmDialog({
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
-        <p className="mt-2 text-sm text-[var(--fh-text-muted)] leading-relaxed">
-          {description}
-        </p>
+        <p className="mt-2 text-sm text-[var(--fh-text-muted)] leading-relaxed">{description}</p>
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <Button type="button" variant="secondary" size="sm" onClick={onCancel} disabled={loading}>
             {cancelLabel}

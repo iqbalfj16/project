@@ -13,7 +13,13 @@ import {
   YAxis,
 } from 'recharts';
 import { formatCompactIDR, formatIDR } from '../../utils/formatters';
-import { Button, Card, EmptyState, SectionHeader, SegmentedControl } from '../ui/DesignSystem';
+import {
+  Button,
+  ChartCard,
+  EmptyState,
+  FH_CHART_THEME,
+  SegmentedControl,
+} from '../ui/DesignSystem';
 
 export type CashFlowChartMode = 'comparison' | 'trend';
 
@@ -36,7 +42,7 @@ interface DashboardChartsPanelProps {
   onChangeChartMode: (mode: CashFlowChartMode) => void;
   cashFlowChartData: CashFlowChartPoint[];
   expenseByCategory: ExpenseCategorySlice[];
-  chartColors: readonly string[];
+  chartColors?: readonly string[];
   onOpenQuickAdd: () => void;
 }
 
@@ -45,38 +51,32 @@ export function DashboardChartsPanel({
   onChangeChartMode,
   cashFlowChartData,
   expenseByCategory,
-  chartColors,
+  chartColors = FH_CHART_THEME.palette,
   onOpenQuickAdd,
 }: DashboardChartsPanelProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
       {/* Income vs Expense / Cash Flow Trend */}
-      <Card className="lg:col-span-2">
-        <SectionHeader
-          title={
-            chartMode === 'comparison'
-              ? 'Pemasukan vs Pengeluaran'
-              : 'Tren Arus Kas Bersih'
-          }
-          subtitle={
-            chartMode === 'comparison'
-              ? 'Perbandingan nominal disetujui (non-transfer)'
-              : 'Akumulasi arus kas bersih pada periode terpilih'
-          }
-          action={
-            <SegmentedControl
-              ariaLabel="Mode grafik arus kas"
-              value={chartMode}
-              onChange={onChangeChartMode}
-              options={[
-                { value: 'comparison', label: 'Perbandingan' },
-                { value: 'trend', label: 'Tren Arus Kas' },
-              ]}
-            />
-          }
-          className="mb-4 flex-col sm:flex-row sm:items-center"
-        />
-
+      <ChartCard
+        title={chartMode === 'comparison' ? 'Pemasukan vs Pengeluaran' : 'Tren Arus Kas Bersih'}
+        subtitle={
+          chartMode === 'comparison'
+            ? 'Perbandingan nominal disetujui (non-transfer)'
+            : 'Akumulasi arus kas bersih pada periode terpilih'
+        }
+        action={
+          <SegmentedControl
+            ariaLabel="Mode grafik arus kas"
+            value={chartMode}
+            onChange={onChangeChartMode}
+            options={[
+              { value: 'comparison', label: 'Perbandingan' },
+              { value: 'trend', label: 'Tren Arus Kas' },
+            ]}
+          />
+        }
+        className="lg:col-span-2"
+      >
         {cashFlowChartData.length === 0 ? (
           <EmptyState
             title="Belum ada data arus kas pada periode ini"
@@ -98,43 +98,37 @@ export function DashboardChartsPanel({
                 >
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke="#94A3B8"
-                    strokeOpacity={0.16}
+                    stroke={FH_CHART_THEME.gridStroke}
+                    strokeOpacity={FH_CHART_THEME.gridOpacity}
                     vertical={false}
                   />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: '#8B9BB4' }}
+                    tick={{ fontSize: 11, fill: FH_CHART_THEME.tickColor }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     tickFormatter={(v) => formatCompactIDR(Number(v))}
-                    tick={{ fontSize: 11, fill: '#8B9BB4' }}
+                    tick={{ fontSize: 11, fill: FH_CHART_THEME.tickColor }}
                     axisLine={false}
                     tickLine={false}
                     width={72}
                   />
                   <Tooltip
                     formatter={(value) => formatIDR(Number(value ?? 0))}
-                    contentStyle={{
-                      backgroundColor: 'var(--fh-surface)',
-                      borderRadius: '14px',
-                      border: '1px solid var(--fh-border-strong)',
-                      color: 'var(--fh-text)',
-                      fontSize: '12px',
-                    }}
+                    contentStyle={FH_CHART_THEME.tooltipStyle}
                   />
                   <Bar
                     dataKey="pemasukan"
                     name="Pemasukan"
-                    fill="#34D399"
+                    fill={FH_CHART_THEME.income}
                     radius={[6, 6, 0, 0]}
                   />
                   <Bar
                     dataKey="pengeluaran"
                     name="Pengeluaran"
-                    fill="#FB7185"
+                    fill={FH_CHART_THEME.expense}
                     radius={[6, 6, 0, 0]}
                   />
                 </BarChart>
@@ -145,44 +139,38 @@ export function DashboardChartsPanel({
                 >
                   <defs>
                     <linearGradient id="fhCashFlowGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
+                      <stop offset="5%" stopColor={FH_CHART_THEME.trend} stopOpacity={0.28} />
+                      <stop offset="95%" stopColor={FH_CHART_THEME.trend} stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke="#94A3B8"
-                    strokeOpacity={0.16}
+                    stroke={FH_CHART_THEME.gridStroke}
+                    strokeOpacity={FH_CHART_THEME.gridOpacity}
                     vertical={false}
                   />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: '#8B9BB4' }}
+                    tick={{ fontSize: 11, fill: FH_CHART_THEME.tickColor }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     tickFormatter={(v) => formatCompactIDR(Number(v))}
-                    tick={{ fontSize: 11, fill: '#8B9BB4' }}
+                    tick={{ fontSize: 11, fill: FH_CHART_THEME.tickColor }}
                     axisLine={false}
                     tickLine={false}
                     width={72}
                   />
                   <Tooltip
                     formatter={(value) => formatIDR(Number(value ?? 0))}
-                    contentStyle={{
-                      backgroundColor: 'var(--fh-surface)',
-                      borderRadius: '14px',
-                      border: '1px solid var(--fh-border-strong)',
-                      color: 'var(--fh-text)',
-                      fontSize: '12px',
-                    }}
+                    contentStyle={FH_CHART_THEME.tooltipStyle}
                   />
                   <Area
                     type="monotone"
                     dataKey="kumulatif"
                     name="Arus Kas Kumulatif"
-                    stroke="#3B82F6"
+                    stroke={FH_CHART_THEME.trend}
                     strokeWidth={2.5}
                     fill="url(#fhCashFlowGrad)"
                   />
@@ -191,16 +179,10 @@ export function DashboardChartsPanel({
             </ResponsiveContainer>
           </div>
         )}
-      </Card>
+      </ChartCard>
 
       {/* Expense Distribution Chart */}
-      <Card>
-        <SectionHeader
-          title="Distribusi Pengeluaran"
-          subtitle="Proporsi kategori teratas periode ini"
-          className="mb-4"
-        />
-
+      <ChartCard title="Distribusi Pengeluaran" subtitle="Proporsi kategori teratas periode ini">
         {expenseByCategory.length === 0 ? (
           <EmptyState
             title="Belum ada pengeluaran"
@@ -229,13 +211,7 @@ export function DashboardChartsPanel({
                   </Pie>
                   <Tooltip
                     formatter={(val) => formatIDR(Number(val ?? 0))}
-                    contentStyle={{
-                      backgroundColor: 'var(--fh-surface)',
-                      borderRadius: '14px',
-                      border: '1px solid var(--fh-border-strong)',
-                      color: 'var(--fh-text)',
-                      fontSize: '12px',
-                    }}
+                    contentStyle={FH_CHART_THEME.tooltipStyle}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -248,9 +224,7 @@ export function DashboardChartsPanel({
                       className="h-2.5 w-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: chartColors[idx % chartColors.length] }}
                     />
-                    <span className="truncate text-[var(--fh-text-secondary)]">
-                      {item.name}
-                    </span>
+                    <span className="truncate text-[var(--fh-text-secondary)]">{item.name}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
@@ -265,7 +239,7 @@ export function DashboardChartsPanel({
             </div>
           </div>
         )}
-      </Card>
+      </ChartCard>
     </div>
   );
 }
