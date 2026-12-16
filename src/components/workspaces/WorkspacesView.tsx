@@ -56,6 +56,13 @@ import {
 } from '../ui/DesignSystem';
 
 type AuditModuleFilter = 'ALL' | 'TRANSACTIONS' | 'ACCOUNTS' | 'BUDGETS';
+export type WorkspaceSectionFilter = 'ALL' | 'WORKSPACE' | 'AUDIT';
+
+const WORKSPACE_SECTION_OPTIONS: { value: WorkspaceSectionFilter; label: string }[] = [
+  { value: 'ALL', label: 'Semua' },
+  { value: 'WORKSPACE', label: 'Ruang Kerja & Anggota' },
+  { value: 'AUDIT', label: 'Jejak Audit' },
+];
 
 const AUDIT_FILTER_OPTIONS: { value: AuditModuleFilter; label: string }[] = [
   { value: 'ALL', label: 'Semua' },
@@ -87,7 +94,11 @@ const INVITE_ROLE_OPTIONS: { value: InviteRole; label: string; hint: string }[] 
   },
 ];
 
-export function WorkspacesView() {
+interface WorkspacesViewProps {
+  initialSection?: WorkspaceSectionFilter;
+}
+
+export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) {
   const { firebaseUser } = useAuth();
   const {
     workspaceRefs,
@@ -119,6 +130,7 @@ export function WorkspacesView() {
 
   const initialPendingInvite = useMemo(() => peekPendingInviteCode(), []);
 
+  const [sectionFilter, setSectionFilter] = useState<WorkspaceSectionFilter>(initialSection);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [type, setType] = useState<WorkspaceType>('FAMILY');
@@ -126,6 +138,10 @@ export function WorkspacesView() {
   const [approvalThreshold, setApprovalThreshold] = useState('0');
   const [auditFilter, setAuditFilter] = useState<AuditModuleFilter>('ALL');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setSectionFilter(initialSection);
+  }, [initialSection]);
 
   // Join workspace via invite state
   const [showJoinPanel, setShowJoinPanel] = useState(Boolean(initialPendingInvite));
@@ -486,6 +502,9 @@ export function WorkspacesView() {
   const selectedRoleHint =
     INVITE_ROLE_OPTIONS.find((item) => item.value === inviteRole)?.hint ?? '';
 
+  const showWorkspaceBlocks = sectionFilter === 'ALL' || sectionFilter === 'WORKSPACE';
+  const showAuditBlock = sectionFilter === 'ALL' || sectionFilter === 'AUDIT';
+
   return (
     <div className="space-y-6 sm:space-y-8">
       <PageHeader
@@ -496,19 +515,38 @@ export function WorkspacesView() {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              onClick={() => setShowJoinPanel((v) => !v)}
+              size="md"
+              onClick={() => {
+                setSectionFilter('ALL');
+                setShowJoinPanel((v) => !v);
+              }}
             >
-              <Link2 className="h-4 w-4" />
+              <Link2 className="h-4 w-4" aria-hidden="true" />
               {showJoinPanel ? 'Tutup Undangan' : 'Gabung Undangan'}
             </Button>
-            <Button type="button" size="sm" onClick={() => setShowCreate((v) => !v)}>
-              <Plus className="h-4 w-4" />
+            <Button
+              type="button"
+              size="md"
+              onClick={() => {
+                setSectionFilter('ALL');
+                setShowCreate((v) => !v);
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
               {showCreate ? 'Tutup Formulir' : 'Buat Ruang Kerja Baru'}
             </Button>
           </div>
         }
       />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          ariaLabel="Pilih tampilan bagian ruang kerja atau audit"
+          options={WORKSPACE_SECTION_OPTIONS}
+          value={sectionFilter}
+          onChange={setSectionFilter}
+        />
+      </div>
 
       {/* Real-Time Sync Status & Error Recovery Strip */}
       <SurfaceCard
@@ -517,36 +555,49 @@ export function WorkspacesView() {
       >
         <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           {workspaceSyncError ? (
-            <AlertCircle className="h-4 w-4 text-[var(--fh-coral)] shrink-0 mt-0.5 sm:mt-0" />
+            <AlertCircle
+              className="h-4 w-4 text-[var(--fh-coral)] shrink-0 mt-0.5 sm:mt-0"
+              aria-hidden="true"
+            />
           ) : (
-            <span className="h-2.5 w-2.5 rounded-full bg-[var(--fh-mint)] shrink-0 mt-1.5 sm:mt-0" />
+            <CheckCircle2
+              className="h-4 w-4 text-[var(--fh-mint)] shrink-0 mt-0.5 sm:mt-0"
+              aria-hidden="true"
+            />
           )}
-          <div className="min-w-0 text-xs">
+          <div className="min-w-0 text-xs flex flex-wrap items-center gap-2">
             {workspaceSyncError ? (
-              <p className="font-medium text-[var(--fh-coral)] break-words">{workspaceSyncError}</p>
+              <>
+                <StatusLabel label="Gangguan" tone="coral" />
+                <p className="font-medium text-[var(--fh-coral)] break-words">
+                  {workspaceSyncError}
+                </p>
+              </>
             ) : (
-              <p className="font-medium text-[var(--fh-text)]">
-                Sinkronisasi real-time aktif ·{' '}
-                <span className="text-[var(--fh-text-muted)] font-normal">
-                  {members.length} anggota terhubung di{' '}
-                  {activeWorkspace?.name ?? 'ruang kerja aktif'}
-                  {lastSyncedAt
-                    ? ` · Terakhir diperbarui ${lastSyncedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
-                    : ''}
-                </span>
-              </p>
+              <>
+                <StatusLabel label="Sinkronisasi Aktif" tone="mint" />
+                <p className="font-medium text-[var(--fh-text)]">
+                  <span className="text-[var(--fh-text-secondary)] font-normal">
+                    {members.length} anggota terhubung di{' '}
+                    {activeWorkspace?.name ?? 'ruang kerja aktif'}
+                    {lastSyncedAt
+                      ? ` · Terakhir diperbarui ${lastSyncedAt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
+                      : ''}
+                  </span>
+                </p>
+              </>
             )}
           </div>
         </div>
         <Button
           type="button"
           variant="secondary"
-          size="sm"
+          size="md"
           disabled={resyncing}
           onClick={() => void handleManualResync()}
           className="shrink-0"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${resyncing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-4 w-4 ${resyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
           {resyncing ? 'Menyinkronkan...' : 'Sinkronkan Ulang'}
         </Button>
       </SurfaceCard>
@@ -713,16 +764,16 @@ export function WorkspacesView() {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
+            <div className="flex flex-wrap justify-end gap-2.5">
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setShowCreate(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" size="sm" disabled={submitting}>
+              <Button type="submit" size="md" disabled={submitting}>
                 {submitting ? 'Membuat...' : 'Buat Ruang Kerja'}
               </Button>
             </div>
@@ -731,56 +782,62 @@ export function WorkspacesView() {
       )}
 
       {/* Workspace Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {workspaceRefs.map((ws) => {
-          const Icon = getWsIcon(ws.type);
-          const isActive = ws.workspaceId === activeWorkspaceId;
-          return (
-            <button
-              key={ws.workspaceId}
-              type="button"
-              onClick={() => void switchWorkspace(ws.workspaceId)}
-              className={`text-left rounded-[22px] p-5 transition-all cursor-pointer ${
-                isActive
-                  ? 'fh-surface-hero text-white ring-1 ring-blue-400/35'
-                  : 'fh-surface-card hover:border-[var(--fh-border-strong)]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`text-xs font-medium ${
-                    isActive ? 'text-blue-200' : 'text-[var(--fh-text-muted)]'
+      {showWorkspaceBlocks && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {workspaceRefs.map((ws) => {
+            const Icon = getWsIcon(ws.type);
+            const isActive = ws.workspaceId === activeWorkspaceId;
+            return (
+              <button
+                key={ws.workspaceId}
+                type="button"
+                onClick={() => void switchWorkspace(ws.workspaceId)}
+                className={`text-left rounded-[16px] p-5 transition-all cursor-pointer min-h-[112px] ${
+                  isActive
+                    ? 'fh-surface-hero text-white border border-[#60A5FA]/50'
+                    : 'fh-surface-card hover:border-[var(--fh-border-strong)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-xs font-medium ${
+                      isActive ? 'text-[#93C5FD]' : 'text-[var(--fh-text-muted)]'
+                    }`}
+                  >
+                    {getWorkspaceTypeLabel(ws.type)} ·{' '}
+                    {getRoleLabel(isActive ? memberRole : ws.role)}
+                  </span>
+                  {isActive ? (
+                    <CheckCircle2 className="h-4 w-4 text-[#34D399] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Icon
+                      className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+                <h3
+                  className={`mt-2 font-display text-base font-bold truncate ${
+                    isActive ? 'text-white' : 'text-[var(--fh-text)]'
                   }`}
                 >
-                  {getWorkspaceTypeLabel(ws.type)} · {getRoleLabel(isActive ? memberRole : ws.role)}
-                </span>
-                {isActive ? (
-                  <CheckCircle2 className="h-4 w-4 text-[var(--fh-mint)] shrink-0" />
-                ) : (
-                  <Icon className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0" />
-                )}
-              </div>
-              <h3
-                className={`mt-2 font-display text-base font-bold truncate ${
-                  isActive ? 'text-white' : 'text-[var(--fh-text)]'
-                }`}
-              >
-                {ws.name}
-              </h3>
-              <p
-                className={`mt-1 text-xs ${
-                  isActive ? 'text-slate-300' : 'text-[var(--fh-text-muted)]'
-                }`}
-              >
-                {isActive ? 'Ruang kerja sedang aktif' : 'Klik untuk beralih ke ruang kerja ini'}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+                  {ws.name}
+                </h3>
+                <p
+                  className={`mt-1 text-xs ${
+                    isActive ? 'text-slate-200' : 'text-[var(--fh-text-muted)]'
+                  }`}
+                >
+                  {isActive ? 'Ruang kerja sedang aktif' : 'Klik untuk beralih ke ruang kerja ini'}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Family & Team Sync Invitations (Admin / Owner) */}
-      {isWorkspaceAdmin && activeWorkspace && (
+      {showWorkspaceBlocks && isWorkspaceAdmin && activeWorkspace && (
         <SurfaceCard padding="lg">
           <SectionHeader
             title={`Undang & Sinkronisasi Anggota (${activeWorkspace.name})`}
@@ -835,18 +892,18 @@ export function WorkspacesView() {
             </div>
             <div className="sm:col-span-3">
               <Button type="submit" size="md" className="w-full" disabled={creatingInvite}>
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 {creatingInvite ? 'Membuat...' : 'Buat Kode Undangan'}
               </Button>
             </div>
           </form>
 
           {selectedRoleHint && (
-            <p className="mt-2.5 text-[11px] text-[var(--fh-text-muted)]">{selectedRoleHint}</p>
+            <p className="mt-2.5 text-xs text-[var(--fh-text-muted)]">{selectedRoleHint}</p>
           )}
 
           {myInvites.length > 0 && (
-            <div className="mt-3 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3 text-[11px] text-[var(--fh-text-secondary)] leading-relaxed space-y-1">
+            <div className="mt-3 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 text-xs text-[var(--fh-text-secondary)] leading-relaxed space-y-1">
               <p className="font-semibold text-[var(--fh-text)]">
                 Panduan sinkronisasi anggota keluarga:
               </p>
@@ -910,15 +967,15 @@ export function WorkspacesView() {
                         Terpakai {inv.usedCount} dari {inv.maxUses} kuota
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="md"
                         disabled={busy}
                         onClick={() => void handleCopyInviteCode(inv.code)}
                       >
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-4 w-4" aria-hidden="true" />
                         Salin
                       </Button>
                       {!isRevoked && (
@@ -926,22 +983,22 @@ export function WorkspacesView() {
                           <Button
                             type="button"
                             variant="primary"
-                            size="sm"
+                            size="md"
                             disabled={busy}
                             onClick={() => void handleShareInvite(inv)}
                           >
-                            <Share2 className="h-3.5 w-3.5" />
+                            <Share2 className="h-4 w-4" aria-hidden="true" />
                             Bagikan
                           </Button>
                           <Button
                             type="button"
                             variant="ghost"
-                            size="sm"
+                            size="md"
                             disabled={busy}
                             onClick={() => void handleRevokeInvite(inv.code)}
                             title="Cabut kode undangan ini"
                           >
-                            <Ban className="h-3.5 w-3.5" />
+                            <Ban className="h-4 w-4" aria-hidden="true" />
                             Cabut
                           </Button>
                         </>
@@ -952,9 +1009,9 @@ export function WorkspacesView() {
                         onClick={() => void handleDeleteInvite(inv.code)}
                         aria-label={`Hapus kode undangan ${inv.code}`}
                         title="Hapus permanen kode undangan"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -966,186 +1023,195 @@ export function WorkspacesView() {
       )}
 
       {/* Active Workspace Details: Members & Audit Trail */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-        <SurfaceCard>
-          <SectionHeader
-            title={`Anggota & Peran (${activeWorkspace?.name ?? '-'})`}
-            subtitle={`Batas persetujuan otomatis: ${
-              activeWorkspace && activeWorkspace.approvalThreshold > 0
-                ? formatIDR(activeWorkspace.approvalThreshold)
-                : 'Tanpa Batas'
-            }`}
-            action={<Shield className="h-4 w-4 text-[var(--fh-mint)]" />}
-            className="mb-4"
-          />
+      <div
+        className={`grid grid-cols-1 ${sectionFilter === 'ALL' ? 'lg:grid-cols-2' : ''} gap-5 sm:gap-6`}
+      >
+        {showWorkspaceBlocks && (
+          <SurfaceCard>
+            <SectionHeader
+              title={`Anggota & Peran (${activeWorkspace?.name ?? '-'})`}
+              subtitle={`Batas persetujuan otomatis: ${
+                activeWorkspace && activeWorkspace.approvalThreshold > 0
+                  ? formatIDR(activeWorkspace.approvalThreshold)
+                  : 'Tanpa Batas'
+              }`}
+              action={<Shield className="h-4 w-4 text-[var(--fh-mint)]" />}
+              className="mb-4"
+            />
 
-          <div className="divide-y divide-[var(--fh-border)]">
-            {members.map((m) => {
-              const isSelf = m.userId === firebaseUser?.uid;
-              const canManageTarget =
-                isOwnerOrSuperAdmin && !isSelf && m.role !== 'OWNER' && m.role !== 'SUPER_ADMIN';
-              const busyMember = updatingMemberId === m.userId;
+            <div className="divide-y divide-[var(--fh-border)]">
+              {members.map((m) => {
+                const isSelf = m.userId === firebaseUser?.uid;
+                const canManageTarget =
+                  isOwnerOrSuperAdmin && !isSelf && m.role !== 'OWNER' && m.role !== 'SUPER_ADMIN';
+                const busyMember = updatingMemberId === m.userId;
 
-              return (
-                <div
-                  key={m.userId}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[var(--fh-text)] truncate">
-                      {m.displayName} {isSelf ? '(Anda)' : ''}
-                    </p>
-                    <p className="text-[var(--fh-text-muted)]">
-                      Status: {m.status === 'ACTIVE' ? 'Aktif' : 'Ditangguhkan'}
-                    </p>
-                  </div>
-
-                  {canManageTarget ? (
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      <select
-                        aria-label={`Ubah peran untuk ${m.displayName}`}
-                        disabled={busyMember}
-                        value={m.role}
-                        onChange={(e) =>
-                          void handleMemberRoleOrStatusChange(m, {
-                            role: e.target.value as InviteRole,
-                          })
-                        }
-                        className="min-h-[36px] rounded-[10px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-2.5 text-xs text-[var(--fh-text)]"
-                      >
-                        <option value="ADMIN">Admin</option>
-                        <option value="FINANCE">Keuangan</option>
-                        <option value="APPROVER">Penyetuju</option>
-                        <option value="MEMBER">Anggota</option>
-                      </select>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={busyMember}
-                        onClick={() =>
-                          void handleMemberRoleOrStatusChange(m, {
-                            status: m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE',
-                          })
-                        }
-                      >
-                        {m.status === 'ACTIVE' ? 'Tangguhkan' : 'Aktifkan'}
-                      </Button>
-                      <button
-                        type="button"
-                        disabled={busyMember}
-                        onClick={() => setTargetRemoveMember(m)}
-                        aria-label={`Keluarkan ${m.displayName}`}
-                        title={`Keluarkan ${m.displayName}`}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
-                      >
-                        <UserMinus className="h-4 w-4" />
-                      </button>
+                return (
+                  <div
+                    key={m.userId}
+                    className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-semibold text-[var(--fh-text)] truncate">
+                        {m.displayName} {isSelf ? '(Anda)' : ''}
+                      </p>
+                      <StatusLabel
+                        label={m.status === 'ACTIVE' ? 'Aktif' : 'Ditangguhkan'}
+                        tone={m.status === 'ACTIVE' ? 'mint' : 'amber'}
+                      />
                     </div>
-                  ) : (
-                    <Chip
-                      size="sm"
-                      tone={m.role === 'OWNER' || m.role === 'SUPER_ADMIN' ? 'gold' : 'electric'}
-                    >
-                      {getRoleLabel(m.role)}
-                    </Chip>
-                  )}
-                </div>
-              );
-            })}
-          </div>
 
-          {memberRole !== 'OWNER' && activeWorkspace && (
-            <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirmLeaveOpen(true)}
-                className="text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] hover:text-[var(--fh-coral)]"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Keluar dari Ruang Kerja Ini
-              </Button>
+                    {canManageTarget ? (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <select
+                          aria-label={`Ubah peran untuk ${m.displayName}`}
+                          disabled={busyMember}
+                          value={m.role}
+                          onChange={(e) =>
+                            void handleMemberRoleOrStatusChange(m, {
+                              role: e.target.value as InviteRole,
+                            })
+                          }
+                          className="min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-xs font-medium text-[var(--fh-text)]"
+                        >
+                          <option value="ADMIN">Admin</option>
+                          <option value="FINANCE">Keuangan</option>
+                          <option value="APPROVER">Penyetuju</option>
+                          <option value="MEMBER">Anggota</option>
+                        </select>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="md"
+                          disabled={busyMember}
+                          onClick={() =>
+                            void handleMemberRoleOrStatusChange(m, {
+                              status: m.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE',
+                            })
+                          }
+                        >
+                          {m.status === 'ACTIVE' ? 'Tangguhkan' : 'Aktifkan'}
+                        </Button>
+                        <button
+                          type="button"
+                          disabled={busyMember}
+                          onClick={() => setTargetRemoveMember(m)}
+                          aria-label={`Keluarkan ${m.displayName}`}
+                          title={`Keluarkan ${m.displayName}`}
+                          className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
+                        >
+                          <UserMinus className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <Chip
+                        size="sm"
+                        tone={m.role === 'OWNER' || m.role === 'SUPER_ADMIN' ? 'gold' : 'electric'}
+                      >
+                        {getRoleLabel(m.role)}
+                      </Chip>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          )}
-        </SurfaceCard>
 
-        <SurfaceCard>
-          <SectionHeader
-            title="Jejak Audit Aktivitas"
-            subtitle={
-              auditLogs.length > 0
-                ? `${filteredLogs.length} dari ${auditLogs.length} catatan terbaru ditampilkan`
-                : 'Rekam jejak perubahan akun, anggaran, dan transaksi'
-            }
-            action={
-              isWorkspaceAdmin && auditLogs.length > 0 ? (
+            {memberRole !== 'OWNER' && activeWorkspace && (
+              <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex justify-end">
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
-                  disabled={inspectingAllLogs || clearingAllLogs}
-                  onClick={() => void handleOpenClearAllLogs()}
+                  size="md"
+                  onClick={() => setConfirmLeaveOpen(true)}
                   className="text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] hover:text-[var(--fh-coral)]"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {inspectingAllLogs ? 'Memeriksa...' : 'Hapus Semua'}
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Keluar dari Ruang Kerja Ini
                 </Button>
-              ) : undefined
-            }
-            className="mb-3"
-          />
+              </div>
+            )}
+          </SurfaceCard>
+        )}
 
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <SegmentedControl
-              ariaLabel="Filter modul audit"
-              options={AUDIT_FILTER_OPTIONS}
-              value={auditFilter}
-              onChange={setAuditFilter}
+        {showAuditBlock && (
+          <SurfaceCard>
+            <SectionHeader
+              title="Jejak Audit Aktivitas"
+              subtitle={
+                auditLogs.length > 0
+                  ? `${filteredLogs.length} dari ${auditLogs.length} catatan terbaru ditampilkan`
+                  : 'Rekam jejak perubahan akun, anggaran, dan transaksi'
+              }
+              action={
+                isWorkspaceAdmin && auditLogs.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    disabled={inspectingAllLogs || clearingAllLogs}
+                    onClick={() => void handleOpenClearAllLogs()}
+                    className="text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] hover:text-[var(--fh-coral)]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    {inspectingAllLogs ? 'Memeriksa...' : 'Hapus Semua'}
+                  </Button>
+                ) : undefined
+              }
+              className="mb-3"
             />
-          </div>
 
-          {filteredLogs.length === 0 ? (
-            <p className="text-xs text-[var(--fh-text-muted)] py-6 text-center">
-              Belum ada catatan audit pada filter ini.
-            </p>
-          ) : (
-            <div className="divide-y divide-[var(--fh-border)] max-h-80 overflow-y-auto pr-1">
-              {filteredLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="py-2.5 flex items-start justify-between gap-2.5 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-[var(--fh-text)] break-words">{log.summary}</p>
-                    <p className="text-[var(--fh-text-muted)] mt-0.5 tabular-nums-strict">
-                      {log.userName} · {log.module} · {log.action} ·{' '}
-                      {formatTimestampID(log.createdAt)}
-                    </p>
-                  </div>
-                  {isWorkspaceAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => setTargetDeleteLog(log)}
-                      aria-label={`Hapus catatan audit: ${log.summary}`}
-                      title="Hapus catatan audit ini"
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <SegmentedControl
+                ariaLabel="Filter modul audit"
+                options={AUDIT_FILTER_OPTIONS}
+                value={auditFilter}
+                onChange={setAuditFilter}
+              />
             </div>
-          )}
 
-          {!isWorkspaceAdmin && auditLogs.length > 0 && (
-            <p className="mt-3 text-[11px] text-[var(--fh-text-muted)]">
-              Penghapusan jejak audit hanya tersedia untuk Pemilik atau Admin ruang kerja.
-            </p>
-          )}
-        </SurfaceCard>
+            {filteredLogs.length === 0 ? (
+              <p className="text-xs text-[var(--fh-text-muted)] py-6 text-center">
+                Belum ada catatan audit pada filter ini.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--fh-border)] max-h-96 overflow-y-auto pr-1">
+                {filteredLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="py-3 flex items-start justify-between gap-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-[var(--fh-text)] break-words">
+                        {log.summary}
+                      </p>
+                      <p className="text-[var(--fh-text-muted)] mt-0.5 tabular-nums-strict">
+                        {log.userName} · {log.module} · {log.action} ·{' '}
+                        {formatTimestampID(log.createdAt)}
+                      </p>
+                    </div>
+                    {isWorkspaceAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setTargetDeleteLog(log)}
+                        aria-label={`Hapus catatan audit: ${log.summary}`}
+                        title="Hapus catatan audit ini"
+                        className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!isWorkspaceAdmin && auditLogs.length > 0 && (
+              <p className="mt-3 text-xs text-[var(--fh-text-muted)]">
+                Penghapusan jejak audit hanya tersedia untuk Pemilik atau Admin ruang kerja.
+              </p>
+            )}
+          </SurfaceCard>
+        )}
       </div>
 
       <ConfirmDialog

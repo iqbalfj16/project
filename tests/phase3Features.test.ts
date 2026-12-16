@@ -122,8 +122,10 @@ test('Phase 3.3: App Lock PBKDF2-SHA256 PIN hashing, lockout after 5 bad attempt
   const cfg = await enableAppLockPin(uid, '246810', {
     autoLockSeconds: 60,
     privacyScreenEnabled: true,
+    biometricEnabled: true,
   });
   assert.equal(cfg.enabled, true);
+  assert.equal(cfg.biometricEnabled, true);
 
   // 4 bad tries -> decrementing attempts
   for (let i = 1; i <= 4; i += 1) {
@@ -345,7 +347,9 @@ test('Phase 3.6: Security rules, Android privacy screen, and Phase 3 views are w
     'utf8'
   );
   assert.match(pluginJava, /public void setPrivacyScreen\(PluginCall call\)/);
-  assert.match(pluginJava, /FLAG_SECURE/);
+  assert.match(pluginJava, /clearFlags\(WindowManager\.LayoutParams\.FLAG_SECURE\)/);
+  assert.equal(pluginJava.includes('addFlags(WindowManager.LayoutParams.FLAG_SECURE)'), false);
+  assert.match(pluginJava, /BiometricPrompt/);
 
   const serverTs = fs.readFileSync(path.join(root, 'server.ts'), 'utf8');
   assert.match(serverTs, /\/api\/recurring\/evaluate/);
@@ -353,9 +357,17 @@ test('Phase 3.6: Security rules, Android privacy screen, and Phase 3 views are w
 
   const appTsx = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
   assert.match(appTsx, /AppLockGate/);
+  assert.match(appTsx, /privacyCurtainVisible/);
   assert.match(appTsx, /OnboardingModal/);
   assert.match(appTsx, /ReportsView/);
   assert.match(appTsx, /NotificationsView/);
+
+  const appLockGateTsx = fs.readFileSync(
+    path.join(root, 'src/components/auth/AppLockGate.tsx'),
+    'utf8'
+  );
+  assert.match(appLockGateTsx, /Fingerprint/);
+  assert.match(appLockGateTsx, /authenticateWithBiometric/);
 
   const profileTsx = fs.readFileSync(
     path.join(root, 'src/components/profile/ProfileSettingsView.tsx'),
@@ -364,4 +376,6 @@ test('Phase 3.6: Security rules, Android privacy screen, and Phase 3 views are w
   assert.match(profileTsx, /deleteUserAccountAndPersonalData/);
   assert.match(profileTsx, /buildEncryptedWorkspaceBackup/);
   assert.match(profileTsx, /setNativePrivacyScreen/);
+  assert.match(profileTsx, /profile-avatar-file/);
+  assert.match(profileTsx, /handleToggleBiometric/);
 });

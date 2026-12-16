@@ -5,6 +5,7 @@ import { useOnlineStatus } from '../../hooks/useNetworkAndPWA';
 import { ApiRequestError, authenticatedApiPost } from '../../lib/apiClient';
 import {
   getApiBaseUrl,
+  getSuggestedWebServerUrl,
   hasConfiguredApiBackend,
   isNativeCapacitor,
   saveCustomApiBaseUrl,
@@ -22,7 +23,7 @@ import {
   getTodayISO,
   getWorkspaceTypeLabel,
 } from '../../utils/formatters';
-import { Button, Chip, FH_INPUT_CLASS, PageHeader, SurfaceCard } from '../ui/DesignSystem';
+import { Button, FH_INPUT_CLASS, PageHeader, StatusLabel, SurfaceCard } from '../ui/DesignSystem';
 
 interface ChatMessage {
   id: string;
@@ -519,29 +520,24 @@ export function FinanceAIView() {
         title="FINANCE AI"
         subtitle={`Asisten analisis keuangan cerdas untuk ruang kerja ${workspaceSummary.workspaceName}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {isOnline && backendReady ? (
-              <Chip tone="mint" icon={<Wifi className="h-3.5 w-3.5" />}>
-                Online · Gemini AI Siap
-              </Chip>
+              <StatusLabel tone="mint" label="Online · Gemini AI Siap" />
             ) : isOnline ? (
-              <Chip tone="electric" icon={<Sparkles className="h-3.5 w-3.5" />}>
-                Online · Analisis Lokal Cerdas
-              </Chip>
+              <StatusLabel tone="electric" label="Online · Analisis Lokal Cerdas" />
             ) : (
-              <Chip tone="amber" icon={<WifiOff className="h-3.5 w-3.5" />}>
-                Offline · Analisis Lokal Cerdas
-              </Chip>
+              <StatusLabel tone="amber" label="Offline · Analisis Lokal Cerdas" />
             )}
 
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={() => setShowServerConfig((v) => !v)}
               title="Atur URL Server AI"
+              aria-expanded={showServerConfig}
             >
-              <Settings2 className="h-3.5 w-3.5" />
+              <Settings2 className="h-4 w-4" aria-hidden="true" />
               Server AI
             </Button>
           </div>
@@ -549,35 +545,81 @@ export function FinanceAIView() {
       />
 
       {showServerConfig && (
-        <SurfaceCard padding="sm">
+        <SurfaceCard padding="md">
           <form onSubmit={handleSaveServerUrl} className="space-y-3">
             <div>
-              <p className="text-xs font-semibold text-[var(--fh-text)]">
-                URL Server Gemini AI ({isNativeCapacitor() ? 'Wajib HTTPS di Android' : 'Opsional'})
-              </p>
-              <p className="text-[11px] text-[var(--fh-text-muted)] mt-0.5">
-                Kosongkan untuk memakai analisis lokal cerdas offline/online, atau isi URL backend
-                HTTPS Express Anda agar terhubung ke Gemini AI.
+              <label
+                htmlFor="ai-server-url"
+                className="text-xs font-semibold text-[var(--fh-text)] flex items-center gap-2"
+              >
+                {isOnline ? (
+                  <Wifi className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
+                ) : (
+                  <WifiOff className="h-4 w-4 text-[var(--fh-amber)]" aria-hidden="true" />
+                )}
+                <span>
+                  URL Server Gemini AI (
+                  {isNativeCapacitor() ? 'Wajib HTTPS di Android' : 'Opsional'})
+                </span>
+              </label>
+              <p className="text-xs text-[var(--fh-text-secondary)] mt-1 leading-relaxed">
+                Format: <span className="font-mono font-semibold">https://domain-anda.run.app</span>{' '}
+                (boleh ketik nama domain tanpa <span className="font-mono">https://</span>, otomatis
+                dilengkapi). Kosongkan di mode web untuk memakai server bawaan.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
-                type="url"
+                id="ai-server-url"
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={serverUrlInput}
                 onChange={(e) => {
                   setServerUrlInput(e.target.value);
                   setServerUrlError(null);
                 }}
-                placeholder="https://server-anda.run.app"
-                className={`${FH_INPUT_CLASS} flex-1 min-w-0 text-xs`}
+                placeholder="https://financehub-api.run.app"
+                className={`${FH_INPUT_CLASS} flex-1 min-w-0 font-mono text-xs`}
               />
-              <Button type="submit" size="sm">
+              <Button type="submit" size="md">
                 Simpan
               </Button>
             </div>
-            {serverUrlError && (
-              <p className="text-[11px] text-[var(--fh-coral)]">{serverUrlError}</p>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {!isNativeCapacitor() && getSuggestedWebServerUrl() && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const suggested = getSuggestedWebServerUrl();
+                    setServerUrlInput(suggested);
+                    setServerUrlError(null);
+                  }}
+                >
+                  Isi URL Aplikasi Ini
+                </Button>
+              )}
+              {serverUrlInput.trim() && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    saveCustomApiBaseUrl('');
+                    setServerUrlInput('');
+                    setServerUrlError(null);
+                    setBackendVersion((v) => v + 1);
+                  }}
+                >
+                  Gunakan Server Bawaan
+                </Button>
+              )}
+            </div>
+            {serverUrlError && <p className="text-xs text-[var(--fh-coral)]">{serverUrlError}</p>}
           </form>
         </SurfaceCard>
       )}
@@ -585,26 +627,27 @@ export function FinanceAIView() {
       {/* Live Local Summary Card (Always available offline & online) */}
       <SurfaceCard className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] text-[var(--fh-text-muted)]">Saldo Aktif</p>
+          <p className="text-xs text-[var(--fh-text-secondary)]">Saldo Aktif</p>
           <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
             {formatIDR(workspaceSummary.totalBalance)}
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-[var(--fh-text-muted)]">Pemasukan Bulan Ini</p>
+          <p className="text-xs text-[var(--fh-text-secondary)]">Pemasukan Bulan Ini</p>
           <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-mint)] break-words">
-            {formatIDR(workspaceSummary.monthIncome)}
+            +{formatIDR(workspaceSummary.monthIncome)}
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-[var(--fh-text-muted)]">Pengeluaran Bulan Ini</p>
+          <p className="text-xs text-[var(--fh-text-secondary)]">Pengeluaran Bulan Ini</p>
           <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-coral)] break-words">
-            {formatIDR(workspaceSummary.monthExpense)}
+            -{formatIDR(workspaceSummary.monthExpense)}
           </p>
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] text-[var(--fh-text-muted)]">Arus Kas Bersih</p>
+          <p className="text-xs text-[var(--fh-text-secondary)]">Arus Kas Bersih</p>
           <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
+            {workspaceSummary.netCashFlow >= 0 ? '+' : ''}
             {formatIDR(workspaceSummary.netCashFlow)}
           </p>
         </div>
@@ -614,7 +657,7 @@ export function FinanceAIView() {
         {messages.length === 0 ? (
           <div className="space-y-4 py-2">
             <div className="flex items-center gap-2 font-display text-sm font-bold text-[var(--fh-text)]">
-              <Sparkles className="h-4 w-4 text-[var(--fh-accent)] shrink-0" />
+              <Sparkles className="h-4 w-4 text-[var(--fh-accent)] shrink-0" aria-hidden="true" />
               <span>Ajukan Pertanyaan Analisis Keuangan</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -623,7 +666,7 @@ export function FinanceAIView() {
                   key={q}
                   type="button"
                   onClick={() => void askAI(q)}
-                  className="text-left rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 p-3.5 text-xs font-medium text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] transition-colors cursor-pointer"
+                  className="min-h-[48px] text-left rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 p-3.5 text-xs font-medium text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] transition-colors cursor-pointer"
                 >
                   {q}
                 </button>
@@ -638,9 +681,9 @@ export function FinanceAIView() {
                 className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[88%] sm:max-w-[85%] rounded-[18px] px-4 py-3 text-sm whitespace-pre-wrap break-words leading-relaxed ${
+                  className={`max-w-[88%] sm:max-w-[85%] rounded-[16px] px-4 py-3 text-sm whitespace-pre-wrap break-words leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[var(--fh-accent)] text-white'
+                      ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] font-medium'
                       : m.isError
                         ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-rose-500/25'
                         : 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border)]'
@@ -651,7 +694,7 @@ export function FinanceAIView() {
               </div>
             ))}
             {loading && (
-              <div className="text-xs text-[var(--fh-text-muted)]">
+              <div className="text-xs text-[var(--fh-text-secondary)]">
                 FINANCE AI sedang menganalisis data ruang kerja Anda...
               </div>
             )}
@@ -660,17 +703,18 @@ export function FinanceAIView() {
 
         <form
           onSubmit={handleSubmit}
-          className="flex gap-2 pt-3 border-t border-[var(--fh-border)]"
+          className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-[var(--fh-border)]"
         >
           <input
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
+            aria-label="Pertanyaan untuk Finance AI"
             placeholder="Tanyakan arus kas, pengeluaran, atau anggaran..."
             className={`${FH_INPUT_CLASS} flex-1 min-w-0`}
           />
-          <Button type="submit" disabled={loading || !question.trim()}>
-            <Send className="h-4 w-4" />
+          <Button type="submit" size="md" disabled={loading || !question.trim()}>
+            <Send className="h-4 w-4" aria-hidden="true" />
             <span>Kirim</span>
           </Button>
         </form>

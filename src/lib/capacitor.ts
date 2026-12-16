@@ -10,9 +10,13 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import type { ThemeMode } from '../types/finance';
-import { classifyNativeGoogleAuthError, validateApiBaseUrl } from '../utils/nativeHelpers';
+import {
+  classifyNativeGoogleAuthError,
+  getSuggestedWebServerUrl,
+  validateApiBaseUrl,
+} from '../utils/nativeHelpers';
 
-export { validateApiBaseUrl, classifyNativeGoogleAuthError };
+export { validateApiBaseUrl, classifyNativeGoogleAuthError, getSuggestedWebServerUrl };
 
 interface FinanceHubDevicePlugin {
   checkAudioPermission(): Promise<{
@@ -24,6 +28,16 @@ interface FinanceHubDevicePlugin {
   openAppSettings(): Promise<void>;
   syncSystemBars(options: { isDark: boolean }): Promise<void>;
   setPrivacyScreen(options: { enabled: boolean }): Promise<void>;
+  checkBiometricSupport(): Promise<{
+    available: boolean;
+    status: string;
+    reason?: string;
+  }>;
+  authenticateBiometric(options?: { title?: string; subtitle?: string }): Promise<{
+    authenticated: boolean;
+    cancelled?: boolean;
+    error?: string;
+  }>;
 }
 
 const FinanceHubDevice = registerPlugin<FinanceHubDevicePlugin>('FinanceHubDevice');
@@ -329,6 +343,38 @@ export function registerAndroidBackButton(onBack: () => boolean): () => void {
   };
 }
 
+export async function captureNativeAvatarPhoto(
+  mode: 'camera' | 'gallery' = 'gallery'
+): Promise<string | null> {
+  if (!isNativeCapacitor()) return null;
+  if (mode === 'camera') {
+    const current = await Camera.checkPermissions();
+    if (current.camera !== 'granted') {
+      const requested = await Camera.requestPermissions({ permissions: ['camera'] });
+      if (requested.camera !== 'granted') {
+        throw new Error('Izin kamera ditolak. Aktifkan izin kamera atau pilih foto dari galeri.');
+      }
+    }
+  }
+  try {
+    const photo = await Camera.getPhoto({
+      quality: 85,
+      width: 512,
+      allowEditing: true,
+      correctOrientation: true,
+      resultType: CameraResultType.DataUrl,
+      source: mode === 'camera' ? CameraSource.Camera : CameraSource.Photos,
+    });
+    return photo.dataUrl ?? null;
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+    if (msg.includes('cancel') || msg.includes('user cancelled')) {
+      return null;
+    }
+    throw err instanceof Error ? err : new Error('Gagal memilih foto profil.', { cause: err });
+  }
+}
+
 export async function setNativePrivacyScreen(enabled: boolean): Promise<void> {
   if (!isNativeCapacitor() || Capacitor.getPlatform() !== 'android') return;
   try {
@@ -336,6 +382,180 @@ export async function setNativePrivacyScreen(enabled: boolean): Promise<void> {
   } catch {
     // Ignore if unavailable
   }
+}
+
+export interface BiometricSupportStatus {
+  available: boolean;
+  mode: 'native' | 'webauthn' | 'unavailable';
+  reason?: string;
+}
+
+function uint8ToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToUint8(value: string): Uint8Array {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+export async function checkBiometricSupport(): Promise<BiometricSupportStatus> {
+  if (isNativeCapacitor() && Capacitor.getPlatform() === 'android') {
+    try {
+      const res = await FinanceHubDevice.checkBiometricSupport();
+      return {
+        available: Boolean(res.available),
+        mode: res.available ? 'native' : 'unavailable',
+        reason: res.reason,
+      };
+    } catch {
+      return {
+        available: false,
+        mode: 'unavailable',
+        reason: 'Sensor biometrik tidak tersedia pada perangkat ini.',
+      };
+    }
+  }
+
+  if (
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    typeof PublicKeyCredential !== 'undefined' &&
+    typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function'
+  ) {
+    try {
+      const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      return {
+        available: ok,
+        mode: ok ? 'webauthn' : 'unavailable',
+        reason: ok ? undefined : 'Perangkat ini tidak memiliki sensor sidik jari/biometrik aktif.',
+      };
+    } catch {
+      return { available: false, mode: 'unavailable' };
+    }
+  }
+
+  return {
+    available: false,
+    mode: 'unavailable',
+    reason:
+      'Sensor sidik jari hanya tersedia di perangkat Android atau browser HTTPS yang mendukung biometrik.',
+  };
+}
+
+export async function enrollWebBiometricPasskey(uid: string, displayName: string): Promise<string> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.credentials?.create ||
+    !window.crypto?.getRandomValues
+  ) {
+    throw new Error('Browser tidak mendukung aktivasi sidik jari.');
+  }
+  const challenge = new Uint8Array(32);
+  window.crypto.getRandomValues(challenge);
+  const userIdBytes = new TextEncoder().encode(uid.slice(0, 64));
+
+  const created = (await navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: 'FINANCE HUB' },
+      user: {
+        id: userIdBytes,
+        name: displayName || uid,
+        displayName: displayName || 'Pengguna FINANCE HUB',
+      },
+      pubKeyCredParams: [
+        { type: 'public-key', alg: -7 },
+        { type: 'public-key', alg: -257 },
+      ],
+      authenticatorSelection: {
+        authenticatorAttachment: 'platform',
+        userVerification: 'required',
+        residentKey: 'preferred',
+      },
+      timeout: 60_000,
+    },
+  })) as PublicKeyCredential | null;
+
+  if (!created) {
+    throw new Error('Pendaftaran sidik jari dibatalkan.');
+  }
+  return uint8ToBase64Url(new Uint8Array(created.rawId));
+}
+
+export async function authenticateWithBiometric(options?: {
+  title?: string;
+  subtitle?: string;
+  webauthnCredentialId?: string;
+}): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> {
+  if (isNativeCapacitor() && Capacitor.getPlatform() === 'android') {
+    try {
+      const res = await FinanceHubDevice.authenticateBiometric({
+        title: options?.title ?? 'Buka Kunci FINANCE HUB',
+        subtitle: options?.subtitle ?? 'Tempelkan sidik jari Anda untuk membuka aplikasi',
+      });
+      return {
+        ok: Boolean(res.authenticated),
+        cancelled: Boolean(res.cancelled),
+        error: res.error,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Verifikasi sidik jari gagal.',
+      };
+    }
+  }
+
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.credentials?.get &&
+    options?.webauthnCredentialId &&
+    window.crypto?.getRandomValues
+  ) {
+    try {
+      const challenge = new Uint8Array(32);
+      window.crypto.getRandomValues(challenge);
+      const credIdBytes = base64UrlToUint8(options.webauthnCredentialId);
+      const credIdBuffer = credIdBytes.buffer.slice(
+        credIdBytes.byteOffset,
+        credIdBytes.byteOffset + credIdBytes.byteLength
+      ) as ArrayBuffer;
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge,
+          allowCredentials: [{ type: 'public-key', id: credIdBuffer }],
+          userVerification: 'required',
+          timeout: 60_000,
+        },
+      });
+      return { ok: Boolean(assertion) };
+    } catch (err) {
+      const name = (err as { name?: string })?.name ?? '';
+      return {
+        ok: false,
+        cancelled: name === 'AbortError' || name === 'NotAllowedError',
+        error:
+          name === 'NotAllowedError'
+            ? 'Verifikasi sidik jari dibatalkan.'
+            : 'Verifikasi sidik jari gagal. Gunakan PIN 6 digit Anda.',
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    error: 'Sidik jari tidak tersedia. Silakan masukkan PIN 6 digit.',
+  };
 }
 
 export async function exportCsvFile(

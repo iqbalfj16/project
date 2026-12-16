@@ -23,12 +23,28 @@ function createFirestoreInstance(): Firestore {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 20,
+        },
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    try {
+      return initializeFirestore(
+        app,
+        {
+          experimentalForceLongPolling: true,
+          experimentalLongPollingOptions: {
+            timeoutSeconds: 20,
+          },
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
   }
 }
 
@@ -109,8 +125,13 @@ export async function testConnection(): Promise<ConnectionCheckResult> {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return { connected: true, offline: false };
   } catch (error) {
+    const code = (error as { code?: string })?.code ?? '';
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline')) {
+    if (
+      code === 'unavailable' ||
+      msg.includes('the client is offline') ||
+      msg.toLowerCase().includes('unavailable')
+    ) {
       return {
         connected: false,
         offline: true,
@@ -121,4 +142,6 @@ export async function testConnection(): Promise<ConnectionCheckResult> {
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}

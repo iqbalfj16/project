@@ -35,6 +35,7 @@ import {
   ProgressBar,
   SegmentedControl,
   StatTile,
+  StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
 
@@ -263,26 +264,26 @@ export function ReportsView() {
         title="Laporan Keuangan"
         subtitle={`Ringkasan laba rugi arus kas, rincian kategori, dan ekspor dokumen resmi ${activeWorkspace?.name ?? ''}`}
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={() => void handleExportPrintableReport()}
             >
-              <Printer className="h-4 w-4" />
+              <Printer className="h-4 w-4" aria-hidden="true" />
               Cetak / PDF
             </Button>
             <Button
               type="button"
-              size="sm"
+              size="md"
               disabled={effectiveTxs.length === 0}
               onClick={() => void handleExportCSV()}
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Ekspor CSV
             </Button>
-          </>
+          </div>
         }
       />
 
@@ -405,13 +406,13 @@ export function ReportsView() {
             <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
               Sumber Pemasukan &amp; Posisi Rekening
             </h2>
-            <p className="text-xs text-[var(--fh-text-muted)] mt-0.5">
+            <p className="text-xs text-[var(--fh-text-secondary)] mt-0.5">
               Rincian pos pendapatan serta saldo aktif saat ini
             </p>
           </div>
 
           <div className="space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-secondary)]">
               Kategori Pemasukan
             </p>
             {incomeCategories.length === 0 ? (
@@ -422,7 +423,7 @@ export function ReportsView() {
               incomeCategories.map((row) => (
                 <div
                   key={row.name}
-                  className="flex items-center justify-between text-xs py-1 border-b border-[var(--fh-border)]/70"
+                  className="flex items-center justify-between text-xs py-1.5 border-b border-[var(--fh-border)]/70"
                 >
                   <span className="font-medium text-[var(--fh-text)]">{row.name}</span>
                   <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)]">
@@ -434,17 +435,17 @@ export function ReportsView() {
           </div>
 
           <div className="space-y-2 pt-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-secondary)]">
               Saldo Rekening Aktif
             </p>
             {activeAccounts.map((acc) => (
               <div
                 key={acc.id}
-                className="flex items-center justify-between text-xs py-1 border-b border-[var(--fh-border)]/70"
+                className="flex items-center justify-between text-xs py-1.5 border-b border-[var(--fh-border)]/70"
               >
                 <span className="text-[var(--fh-text)] truncate">
                   {acc.name}{' '}
-                  <span className="text-[var(--fh-text-muted)]">
+                  <span className="text-[var(--fh-text-secondary)]">
                     · {getAccountTypeLabel(acc.accountType)}
                   </span>
                 </span>
@@ -466,33 +467,39 @@ export function ReportsView() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="border-b border-[var(--fh-border)] text-[var(--fh-text-muted)]">
-                  <th className="py-2 pr-3 font-medium">Kategori</th>
-                  <th className="py-2 px-3 font-medium text-right">Batas</th>
-                  <th className="py-2 px-3 font-medium text-right">Terpakai</th>
-                  <th className="py-2 pl-3 font-medium text-right">Sisa / Selisih</th>
+                <tr className="border-b border-[var(--fh-border)] text-[var(--fh-text-secondary)]">
+                  <th className="py-2.5 pr-3 font-semibold">Kategori</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Batas</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Terpakai</th>
+                  <th className="py-2.5 pl-3 font-semibold text-right">Sisa / Selisih</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--fh-border)]">
                 {budgetRows.map((b) => (
                   <tr key={b.id}>
-                    <td className="py-2.5 pr-3 font-medium text-[var(--fh-text)]">
-                      {b.categoryName}
+                    <td className="py-3 pr-3 font-medium text-[var(--fh-text)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{b.categoryName}</span>
+                        <StatusLabel
+                          tone={b.remaining < 0 ? 'coral' : b.pct >= 80 ? 'amber' : 'mint'}
+                          label={b.remaining < 0 ? 'Melebihi' : b.pct >= 80 ? 'Waspada' : 'Aman'}
+                        />
+                      </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums-strict">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums-strict">
                       {formatIDR(b.allocatedAmount)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums-strict">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums-strict">
                       {formatIDR(b.used)} ({b.pct}%)
                     </td>
                     <td
-                      className={`py-2.5 pl-3 text-right font-mono tabular-nums-strict font-semibold ${
+                      className={`py-3 pl-3 text-right font-mono tabular-nums-strict font-semibold ${
                         b.remaining < 0 ? 'text-[var(--fh-coral)]' : 'text-[var(--fh-mint)]'
                       }`}
                     >
                       {b.remaining < 0
                         ? `-${formatIDR(Math.abs(b.remaining))}`
-                        : formatIDR(b.remaining)}
+                        : `+${formatIDR(b.remaining)}`}
                     </td>
                   </tr>
                 ))}

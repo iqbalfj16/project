@@ -15,10 +15,12 @@ import {
   Pencil,
   PieChart,
   Plus,
+  Repeat,
   RotateCcw,
   SlidersHorizontal,
   Smile,
   Sparkles,
+  Tag,
   Target,
   Trash2,
   Wallet,
@@ -76,6 +78,7 @@ import {
   SectionHeader,
   SegmentedControl,
   StatTile,
+  StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
 
@@ -108,22 +111,25 @@ const JAR_TABS: readonly {
     id: 'NEEDS',
     label: 'Kebutuhan',
     shortDesc: 'Pengeluaran pokok wajib tiap bulan',
-    accentText: 'text-[#3B82F6]',
-    activeBorder: 'border-blue-500/45 bg-[var(--fh-accent-soft)]',
+    accentText: 'text-[#1D4ED8] dark:text-[#60A5FA]',
+    activeBorder:
+      'border-[#1D4ED8]/45 dark:border-[#60A5FA]/45 bg-[#1D4ED8]/10 dark:bg-[#60A5FA]/15',
   },
   {
     id: 'WANTS',
     label: 'Keinginan',
     shortDesc: 'Gaya hidup, hiburan & jajan fleksibel',
-    accentText: 'text-indigo-400',
-    activeBorder: 'border-indigo-500/45 bg-indigo-500/12',
+    accentText: 'text-[#B45309] dark:text-[#FBBF24]',
+    activeBorder:
+      'border-[#B45309]/45 dark:border-[#FBBF24]/45 bg-[#B45309]/10 dark:bg-[#FBBF24]/15',
   },
   {
     id: 'NON_SPENDING',
     label: 'Tabungan & Transfer',
     shortDesc: 'Pos tabungan, investasi & pindah dana',
-    accentText: 'text-[var(--fh-mint)]',
-    activeBorder: 'border-emerald-500/45 bg-[var(--fh-mint-soft)]',
+    accentText: 'text-[#047857] dark:text-[#34D399]',
+    activeBorder:
+      'border-[#047857]/45 dark:border-[#34D399]/45 bg-[#047857]/10 dark:bg-[#34D399]/15',
   },
 ];
 
@@ -737,19 +743,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
   const renderBudgetCard = (card: MonthlyBudgetCardStats) => {
     const rawBudget = budgetById.get(card.budgetId);
     const cat = categoryMap.get(card.categoryId);
-    const catEmoji = resolveCategoryEmoji({
-      name: card.categoryName,
-      icon: cat?.icon,
-      type: 'EXPENSE',
-    });
-    const catColor = cat?.color || '#3B82F6';
+    const catColor = cat?.color || '#1D4ED8';
     const statusTone = card.over ? 'coral' : card.rawPct >= 80 ? 'amber' : 'mint';
     const statusLabel = card.over ? 'Melebihi' : card.rawPct >= 80 ? 'Waspada' : 'Aman';
-    const statusTextClass = card.over
-      ? 'text-[var(--fh-coral)]'
-      : card.rawPct >= 80
-        ? 'text-[var(--fh-amber)]'
-        : 'text-[var(--fh-mint)]';
     const jarText =
       card.jarLabel === 'KEBUTUHAN'
         ? 'Kebutuhan'
@@ -768,8 +764,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
     );
 
     return (
-      <SurfaceCard key={card.budgetId} className="flex flex-col justify-between gap-3.5">
-        {/* Bank Jago Kantong-inspired Pocket Header */}
+      <SurfaceCard key={card.budgetId} className="flex flex-col justify-between gap-4">
+        {/* Pocket Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
             <ProgressRing
@@ -779,90 +775,86 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               tone={statusTone}
               ariaLabel={`Pemakaian ${card.categoryName} ${card.rawPct}%`}
             >
-              <span className="text-base leading-none" aria-hidden="true">
-                {catEmoji}
-              </span>
-              <span className="mt-0.5 font-mono text-[10px] font-bold text-[var(--fh-text)] leading-none">
+              <span className="font-mono text-xs font-bold tabular-nums-strict text-[var(--fh-text)] leading-none">
                 {card.rawPct}%
               </span>
             </ProgressRing>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span
-                  className="h-2 w-2 rounded-full shrink-0"
+                  className="h-2.5 w-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: catColor }}
+                  aria-hidden="true"
                 />
-                <h3 className="font-display text-sm sm:text-[15px] font-bold text-[var(--fh-text)] truncate">
+                <h3 className="font-display text-sm sm:text-base font-bold text-[var(--fh-text)] break-words">
                   {card.categoryName}
                 </h3>
+                <StatusLabel tone={statusTone} label={statusLabel} />
               </div>
-              <p className="mt-1 text-[11px] font-medium text-[var(--fh-text-muted)] truncate">
-                <span className={`font-semibold ${statusTextClass}`}>{statusLabel}</span>
-                {' · '}
-                <span>{jarText}</span>
-                {' · '}
-                <span>{card.period === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}</span>
+              <p className="text-xs font-medium text-[var(--fh-text-secondary)]">
+                {jarText} · {card.period === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}
               </p>
             </div>
           </div>
 
           {canManageFinance && rawBudget && (
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => openEditBudget(rawBudget)}
                 aria-label={`Edit anggaran ${card.categoryName}`}
                 title="Edit batas anggaran"
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
               >
-                <Pencil className="h-3.5 w-3.5" />
+                <Pencil className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => setArchiveBudgetTarget(rawBudget)}
                 aria-label={`Arsipkan anggaran ${card.categoryName}`}
                 title="Arsipkan pos anggaran"
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
+                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
               >
-                <Archive className="h-3.5 w-3.5" />
+                <Archive className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => setDeleteBudgetTarget(rawBudget)}
                 aria-label={`Hapus anggaran ${card.categoryName}`}
                 title="Hapus permanen pos anggaran"
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}
         </div>
 
-        {/* Clean Pocket Breakdown */}
-        <div className="grid grid-cols-3 gap-2 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 px-3 py-2.5 text-xs">
+        {/* Pocket Breakdown */}
+        <div className="grid grid-cols-3 gap-2 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/75 px-3.5 py-3 text-xs">
           <div className="min-w-0">
-            <p className="text-[10px] text-[var(--fh-text-muted)]">Terpakai</p>
-            <p className="mt-0.5 font-mono font-bold tabular-nums-strict text-[var(--fh-text)] truncate">
+            <p className="text-xs text-[var(--fh-text-secondary)]">Terpakai</p>
+            <p className="mt-1 font-mono font-bold tabular-nums-strict text-[var(--fh-text)] truncate">
               {formatCompactIDR(card.used)}
             </p>
           </div>
           <div className="min-w-0 text-center">
-            <p className="text-[10px] text-[var(--fh-text-muted)]">Batas Kantong</p>
-            <p className="mt-0.5 font-mono font-semibold tabular-nums-strict text-[var(--fh-text-secondary)] truncate">
+            <p className="text-xs text-[var(--fh-text-secondary)]">Batas</p>
+            <p className="mt-1 font-mono font-semibold tabular-nums-strict text-[var(--fh-text-secondary)] truncate">
               {formatCompactIDR(card.allocatedAmount)}
             </p>
           </div>
           <div className="min-w-0 text-right">
-            <p className="text-[10px] text-[var(--fh-text-muted)]">
+            <p className="text-xs text-[var(--fh-text-secondary)]">
               {card.over ? 'Lewat' : 'Tersedia'}
             </p>
             <p
-              className={`mt-0.5 font-mono font-bold tabular-nums-strict truncate ${
+              className={`mt-1 font-mono font-bold tabular-nums-strict truncate ${
                 card.over ? 'text-[var(--fh-coral)]' : 'text-[var(--fh-mint)]'
               }`}
             >
+              {card.over ? '-' : '+'}
               {formatCompactIDR(Math.abs(card.remaining))}
             </p>
           </div>
@@ -870,9 +862,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
 
         {/* Pace comparison bar */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-[var(--fh-text-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-text-secondary)]">
             <span>Laju pengeluaran</span>
-            <span className="font-mono font-semibold text-[var(--fh-text-secondary)]">
+            <span className="font-mono font-semibold tabular-nums-strict text-[var(--fh-text)]">
               {monthInfo.pacePct}% waktu berjalan
             </span>
           </div>
@@ -892,8 +884,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               </div>
             )}
           </div>
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-[var(--fh-text-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--fh-text-secondary)]">
               {monthInfo.isPastMonth
                 ? 'Periode selesai'
                 : monthInfo.isFutureMonth
@@ -918,22 +910,22 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
             type="button"
             onClick={() => toggleCategoryHistory(card.budgetId)}
             aria-expanded={isHistoryOpen}
-            className="w-full min-h-[34px] flex items-center justify-between text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+            className="w-full min-h-[48px] px-2 rounded-[12px] flex items-center justify-between text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-1)] cursor-pointer transition-colors"
           >
-            <span className="inline-flex items-center gap-1.5">
-              <BarChart3 className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
+            <span className="inline-flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
               Riwayat 6 Bulan
             </span>
             {isHistoryOpen ? (
-              <ChevronUp className="h-4 w-4 text-[var(--fh-text-muted)]" />
+              <ChevronUp className="h-4 w-4 text-[var(--fh-text-muted)]" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-[var(--fh-text-muted)]" />
+              <ChevronDown className="h-4 w-4 text-[var(--fh-text-muted)]" aria-hidden="true" />
             )}
           </button>
 
           {isHistoryOpen && (
-            <div className="mt-3 pt-2 rounded-[14px] bg-[var(--fh-surface-1)]/70 border border-[var(--fh-border)] px-3 py-3">
-              <div className="grid grid-cols-6 gap-2 items-end h-24">
+            <div className="mt-2 rounded-[16px] bg-[var(--fh-surface-1)]/75 border border-[var(--fh-border)] px-3 py-3">
+              <div className="grid grid-cols-6 gap-2 items-end h-28">
                 {sixMonthPoints.map((pt) => {
                   const heightPct =
                     pt.spent > 0
@@ -946,13 +938,13 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                       key={pt.monthKey}
                       className="flex flex-col items-center justify-end h-full gap-1 min-w-0"
                     >
-                      <span className="text-[9px] font-mono text-[var(--fh-text-muted)] truncate max-w-full">
+                      <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-text-secondary)] truncate max-w-full">
                         {pt.spent > 0 ? formatCompactIDR(pt.spent).replace(/^Rp\s*/, '') : '0'}
                       </span>
                       <div className="w-full flex-1 flex items-end justify-center">
                         <div
                           style={{ height: `${heightPct}%` }}
-                          className={`w-full max-w-[22px] rounded-t-[6px] transition-all ${
+                          className={`w-full max-w-[24px] rounded-t-[6px] transition-all ${
                             isOverLimit
                               ? 'bg-[var(--fh-coral)]'
                               : isAnchor
@@ -963,10 +955,10 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         />
                       </div>
                       <span
-                        className={`text-[10px] font-medium ${
+                        className={`text-xs font-medium ${
                           isAnchor
                             ? 'text-[var(--fh-accent)] font-bold'
-                            : 'text-[var(--fh-text-muted)]'
+                            : 'text-[var(--fh-text-secondary)]'
                         }`}
                       >
                         {pt.shortLabel}
@@ -975,8 +967,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   );
                 })}
               </div>
-              <p className="mt-2 text-[10px] text-[var(--fh-text-muted)] text-center">
-                Batas saat ini: <span className="font-mono">{formatIDR(card.allocatedAmount)}</span>
+              <p className="mt-2.5 text-xs text-[var(--fh-text-secondary)] text-center">
+                Batas saat ini:{' '}
+                <span className="font-mono tabular-nums-strict">
+                  {formatIDR(card.allocatedAmount)}
+                </span>
               </p>
             </div>
           )}
@@ -988,39 +983,28 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
   return (
     <div className="space-y-6 sm:space-y-7">
       <PageHeader
-        title="Anggaran & Kategori"
-        subtitle="Atur kantong pengeluaran, kelola 3 toples Smart Budget, dan sesuaikan kategori dengan ikon pilihan"
+        title="Rencana · Anggaran & Smart Budget"
+        subtitle="Atur kantong pengeluaran, kelola 3 toples Smart Budget, dan sesuaikan kategori"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {onNavigate && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate('goals')}
-              >
-                <Target className="h-4 w-4 text-[var(--fh-mint)]" />
-                Target Tabungan ({activeGoalsCount})
-              </Button>
-            )}
             <Button
               type="button"
               variant="primary"
-              size="sm"
+              size="md"
               onClick={() => setSmartBudgetOpen(true)}
             >
-              <Wand2 className="h-4 w-4" />
+              <Wand2 className="h-4 w-4" aria-hidden="true" />
               {smartBudgetSettings ? 'Atur Smart Budget' : 'Buka Smart Budget'}
             </Button>
             {canManageFinance && categories.length === 0 && (
               <Button
                 type="button"
                 variant="emerald"
-                size="sm"
+                size="md"
                 disabled={submitting}
                 onClick={() => void handleSeedCategories()}
               >
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
                 Isi Kategori Standar Indonesia
               </Button>
             )}
@@ -1028,15 +1012,48 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
         }
       />
 
+      {/* Rencana Section Switcher */}
+      {onNavigate && (
+        <nav
+          aria-label="Navigasi bagian Rencana"
+          className="flex flex-wrap items-center gap-2 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)] p-1.5"
+        >
+          <button
+            type="button"
+            aria-current="page"
+            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] cursor-default"
+          >
+            <PieChart className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Anggaran &amp; Smart Budget</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('goals')}
+            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+          >
+            <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Target Tabungan ({activeGoalsCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('bills')}
+            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+          >
+            <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Transaksi Berulang</span>
+          </button>
+        </nav>
+      )}
+
       {/* Interactive Month Selector Bar */}
       <SurfaceCard padding="sm" className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => setSelectedMonthKey((prev) => shiftYearMonthKey(prev, -1))}
           aria-label="Bulan sebelumnya"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] cursor-pointer"
+          className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] cursor-pointer"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </button>
 
         <div className="text-center min-w-0">
@@ -1057,7 +1074,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   : 'Mendatang'}
             </Chip>
           </div>
-          <p className="mt-0.5 text-[11px] text-[var(--fh-text-muted)]">
+          <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] tabular-nums-strict">
             {monthInfo.rangeLabel}
             {historyLoading ? ' · menyinkronkan...' : ''}
           </p>
@@ -1067,22 +1084,22 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           type="button"
           onClick={() => setSelectedMonthKey((prev) => shiftYearMonthKey(prev, 1))}
           aria-label="Bulan berikutnya"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] cursor-pointer"
+          className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] cursor-pointer"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </button>
       </SurfaceCard>
 
-      {/* Smart Budget 3-Jar Visual Card (Bank Jago Kantong + Interactive Per-Jar Editor) */}
+      {/* Smart Budget 3-Jar Visual Card */}
       {smartBudgetSettings && jarUsage ? (
         hideSmartJars ? (
           <SurfaceCard padding="sm" className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-[var(--fh-text-secondary)]">
-              <Wand2 className="h-4 w-4 text-[var(--fh-accent)]" />
+              <Wand2 className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
               <span>
                 Smart Budget aktif ({smartBudgetSettings.needsPct}/{smartBudgetSettings.wantsPct}/
                 {smartBudgetSettings.savingsPct}) · Sisa Kebutuhan{' '}
-                <strong className="font-mono text-[var(--fh-text)]">
+                <strong className="font-mono tabular-nums-strict text-[var(--fh-text)]">
                   {formatCompactIDR(jarUsage.needsRemaining)}
                 </strong>
               </span>
@@ -1090,11 +1107,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
             <div className="flex items-center gap-2">
               <Button
                 type="button"
-                size="sm"
+                size="md"
                 variant="ghost"
                 onClick={() => setHideSmartJars(false)}
               >
-                <Eye className="h-3.5 w-3.5" />
+                <Eye className="h-4 w-4" aria-hidden="true" />
                 Tampilkan Smart Budget
               </Button>
             </div>
@@ -1105,14 +1122,14 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <Wand2 className="h-4 w-4 text-[var(--fh-accent)] shrink-0" />
+                  <Wand2 className="h-4 w-4 text-[var(--fh-accent)] shrink-0" aria-hidden="true" />
                   <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
                     Smart Budget · 3 Toples
                   </h2>
                 </div>
-                <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">
+                <p className="mt-1 text-xs text-[var(--fh-text-secondary)]">
                   Gaji{' '}
-                  <span className="font-mono font-semibold text-[var(--fh-text-secondary)]">
+                  <span className="font-mono font-semibold tabular-nums-strict text-[var(--fh-text)]">
                     {formatCompactIDR(smartBudgetSettings.monthlyNetSalary)}/bln
                   </span>{' '}
                   ·{' '}
@@ -1129,40 +1146,26 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 <button
                   type="button"
                   onClick={() => openJarEditor('NEEDS')}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-accent)] cursor-pointer"
+                  className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-accent)] cursor-pointer"
                 >
-                  <Pencil className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
+                  <Pencil className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
                   Edit Isi Toples
                 </button>
                 <button
                   type="button"
                   onClick={() => setSmartBudgetOpen(true)}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-[12px] border border-blue-500/30 bg-[var(--fh-accent-soft)] px-3 text-xs font-mono font-bold text-[var(--fh-accent)] hover:opacity-90 cursor-pointer"
+                  aria-label={`Ubah rasio Smart Budget ${smartBudgetSettings.needsPct}/${smartBudgetSettings.wantsPct}/${smartBudgetSettings.savingsPct}`}
+                  className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-accent)]/30 bg-[var(--fh-accent-soft)] px-3.5 text-xs font-mono font-bold tabular-nums-strict text-[var(--fh-accent)] hover:opacity-90 cursor-pointer"
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                   {smartBudgetSettings.needsPct}/{smartBudgetSettings.wantsPct}/
                   {smartBudgetSettings.savingsPct}
                 </button>
-                {onNavigate && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('goals')}
-                    aria-label="Buka halaman Target Tabungan"
-                    className="relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-mint)] hover:border-emerald-500/40 cursor-pointer"
-                  >
-                    <Target className="h-4 w-4" />
-                    {activeGoalsCount > 0 && (
-                      <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[var(--fh-mint)] text-slate-950 text-[9px] font-mono font-bold flex items-center justify-center">
-                        {activeGoalsCount}
-                      </span>
-                    )}
-                  </button>
-                )}
               </div>
             </div>
 
             {/* 3 Liquid Tank Visualization */}
-            <div className="rounded-[20px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/75 p-4 sm:p-5">
+            <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/75 p-4 sm:p-5">
               <div className="grid grid-cols-12 gap-3 sm:gap-4 items-end">
                 {/* KEBUTUHAN JAR */}
                 <button
@@ -1171,11 +1174,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   aria-label="Edit isi toples Kebutuhan"
                   className="col-span-5 flex flex-col items-center group cursor-pointer focus:outline-none"
                 >
-                  <div className="w-16 h-2 rounded-full bg-[#3B82F6] mb-1 shadow-sm opacity-90 group-hover:scale-105 transition-transform" />
-                  <div className="relative w-full h-32 sm:h-36 rounded-[18px] border border-blue-400/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-blue-400/75 transition-colors">
+                  <div className="w-16 h-2 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] mb-1 shadow-sm opacity-90 group-hover:scale-105 transition-transform" />
+                  <div className="relative w-full h-32 sm:h-36 rounded-[16px] border border-[#1D4ED8]/35 dark:border-[#60A5FA]/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-[#1D4ED8]/75 transition-colors">
                     <div
                       style={{ height: `${jarUsage.needsFillPct}%` }}
-                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-[#3B82F6]/85 transition-[height] duration-500 ease-out"
+                      className="absolute left-1 right-1 bottom-1 rounded-[12px] bg-[#1D4ED8]/85 dark:bg-[#60A5FA]/85 transition-[height] duration-500 ease-out"
                     />
                     {jarUsage.pacePct > 0 && jarUsage.pacePct < 100 && (
                       <div
@@ -1193,11 +1196,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   aria-label="Edit isi toples Keinginan"
                   className="col-span-4 flex flex-col items-center group cursor-pointer focus:outline-none"
                 >
-                  <div className="w-14 h-2 rounded-full bg-[#818CF8] mb-1 shadow-sm opacity-90 group-hover:scale-105 transition-transform" />
-                  <div className="relative w-full h-32 sm:h-36 rounded-[18px] border border-indigo-400/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-indigo-400/75 transition-colors">
+                  <div className="w-14 h-2 rounded-full bg-[#B45309] dark:bg-[#FBBF24] mb-1 shadow-sm opacity-90 group-hover:scale-105 transition-transform" />
+                  <div className="relative w-full h-32 sm:h-36 rounded-[16px] border border-[#B45309]/35 dark:border-[#FBBF24]/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-[#B45309]/75 transition-colors">
                     <div
                       style={{ height: `${jarUsage.wantsFillPct}%` }}
-                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-[#6366F1]/85 transition-[height] duration-500 ease-out"
+                      className="absolute left-1 right-1 bottom-1 rounded-[12px] bg-[#B45309]/85 dark:bg-[#FBBF24]/85 transition-[height] duration-500 ease-out"
                     />
                     {jarUsage.pacePct > 0 && jarUsage.pacePct < 100 && (
                       <div
@@ -1215,11 +1218,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   aria-label="Edit isi toples Tabungan"
                   className="col-span-3 flex flex-col items-center group cursor-pointer focus:outline-none"
                 >
-                  <div className="w-10 h-2 rounded-full bg-[var(--fh-mint)] mb-1 shadow-sm opacity-90 group-hover:scale-105 transition-transform" />
-                  <div className="relative w-full h-32 sm:h-36 rounded-[18px] border border-emerald-400/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-emerald-400/75 transition-colors">
+                  <div className="w-10 h-2 rounded-full bg-[#047857] dark:bg-[#34D399] mb-1 shadow-sm opacity-90 group-hover:scale-105 transition-transform" />
+                  <div className="relative w-full h-32 sm:h-36 rounded-[16px] border border-[#047857]/35 dark:border-[#34D399]/35 bg-[var(--fh-surface-2)] overflow-hidden p-1 group-hover:border-[#047857]/75 transition-colors">
                     <div
                       style={{ height: `${jarUsage.savingsFillPct}%` }}
-                      className="absolute left-1 right-1 bottom-1 rounded-[13px] bg-[var(--fh-mint)]/85 transition-[height] duration-500 ease-out"
+                      className="absolute left-1 right-1 bottom-1 rounded-[12px] bg-[#047857]/85 dark:bg-[#34D399]/85 transition-[height] duration-500 ease-out"
                     />
                     {jarUsage.pacePct > 0 && jarUsage.pacePct < 100 && (
                       <div
@@ -1235,72 +1238,72 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               <div className="mt-2 h-2 w-full rounded-full bg-[var(--fh-surface-3)]" />
 
               {/* Jar Metrics & Direct Edit Actions */}
-              <div className="mt-3 grid grid-cols-12 gap-2 sm:gap-4 text-center">
-                <div className="col-span-5 min-w-0 flex flex-col items-center">
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+                <div className="min-w-0 flex flex-col items-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3">
                   <p className="text-xs font-bold text-[var(--fh-text)]">Kebutuhan</p>
-                  <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-[var(--fh-text)] truncate max-w-full">
+                  <p className="mt-1 font-mono text-sm font-bold tabular-nums-strict text-[var(--fh-text)] truncate max-w-full">
                     {formatCompactIDR(jarUsage.needsRemaining)}
                   </p>
-                  <p className="text-[10px] font-mono text-[var(--fh-mint)] truncate max-w-full">
+                  <p className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)] truncate max-w-full">
                     {formatCompactIDR(jarUsage.needsDailySafe)}/hari
                   </p>
-                  <p className="mt-0.5 text-[10px] text-[var(--fh-text-muted)] truncate max-w-full">
+                  <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] truncate max-w-full">
                     Terpakai {formatCompactIDR(jarUsage.needsSpent)} · {jarCategoryCounts.NEEDS} kat
                   </p>
                   <button
                     type="button"
                     onClick={() => openJarEditor('NEEDS')}
-                    className="mt-1.5 inline-flex items-center gap-1 rounded-[9px] border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1 text-[10px] font-semibold text-[var(--fh-accent)] hover:border-blue-500/40 cursor-pointer"
+                    className="mt-2.5 w-full min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3 text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:border-[var(--fh-accent)] cursor-pointer"
                   >
-                    <Pencil className="h-2.5 w-2.5" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit Isi
                   </button>
                 </div>
 
-                <div className="col-span-4 min-w-0 flex flex-col items-center">
+                <div className="min-w-0 flex flex-col items-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3">
                   <p className="text-xs font-bold text-[var(--fh-text)]">Keinginan</p>
-                  <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-[var(--fh-text)] truncate max-w-full">
+                  <p className="mt-1 font-mono text-sm font-bold tabular-nums-strict text-[var(--fh-text)] truncate max-w-full">
                     {formatCompactIDR(jarUsage.wantsRemaining)}
                   </p>
-                  <p className="text-[10px] font-mono text-[var(--fh-mint)] truncate max-w-full">
+                  <p className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)] truncate max-w-full">
                     {formatCompactIDR(jarUsage.wantsDailySafe)}/hari
                   </p>
-                  <p className="mt-0.5 text-[10px] text-[var(--fh-text-muted)] truncate max-w-full">
+                  <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] truncate max-w-full">
                     Terpakai {formatCompactIDR(jarUsage.wantsSpent)} · {jarCategoryCounts.WANTS} kat
                   </p>
                   <button
                     type="button"
                     onClick={() => openJarEditor('WANTS')}
-                    className="mt-1.5 inline-flex items-center gap-1 rounded-[9px] border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1 text-[10px] font-semibold text-indigo-400 hover:border-indigo-500/40 cursor-pointer"
+                    className="mt-2.5 w-full min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3 text-xs font-semibold text-[#B45309] dark:text-[#FBBF24] hover:border-[var(--fh-amber)] cursor-pointer"
                   >
-                    <Pencil className="h-2.5 w-2.5" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit Isi
                   </button>
                 </div>
 
-                <div className="col-span-3 min-w-0 flex flex-col items-center">
+                <div className="min-w-0 flex flex-col items-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-3">
                   <p className="text-xs font-bold text-[var(--fh-text)]">Tabungan</p>
-                  <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-[var(--fh-text)] truncate max-w-full">
+                  <p className="mt-1 font-mono text-sm font-bold tabular-nums-strict text-[var(--fh-text)] truncate max-w-full">
                     {formatCompactIDR(jarUsage.savingsCollected)}
                   </p>
-                  <p className="text-[10px] font-mono text-[var(--fh-amber)] truncate max-w-full">
+                  <p className="text-xs font-mono tabular-nums-strict text-[#B45309] dark:text-[#FBBF24] truncate max-w-full">
                     dari {formatCompactIDR(jarUsage.savingsTarget)}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-[var(--fh-text-muted)] truncate max-w-full">
+                  <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] truncate max-w-full">
                     {jarCategoryCounts.NON_SPENDING} pos
                   </p>
                   <button
                     type="button"
                     onClick={() => openJarEditor('NON_SPENDING')}
-                    className="mt-1.5 inline-flex items-center gap-1 rounded-[9px] border border-[var(--fh-border)] bg-[var(--fh-surface)] px-2.5 py-1 text-[10px] font-semibold text-[var(--fh-mint)] hover:border-emerald-500/40 cursor-pointer"
+                    className="mt-2.5 w-full min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3 text-xs font-semibold text-[#047857] dark:text-[#34D399] hover:border-[var(--fh-mint)] cursor-pointer"
                   >
-                    <Pencil className="h-2.5 w-2.5" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Edit Isi
                   </button>
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--fh-text-muted)]">
+              <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-text-secondary)]">
                 <span className="inline-flex items-center gap-2">
                   <span className="inline-block w-5 border-t-2 border-dashed border-[var(--fh-text-secondary)]" />
                   <span>
@@ -1311,9 +1314,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 <button
                   type="button"
                   onClick={() => setHideSmartJars(true)}
-                  className="inline-flex items-center gap-1 font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+                  className="min-h-[48px] px-3 rounded-[12px] inline-flex items-center gap-1.5 font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface)] cursor-pointer"
                 >
-                  <EyeOff className="h-3.5 w-3.5" />
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
                   Sembunyikan Smart Budget
                 </button>
               </div>
@@ -1321,17 +1324,17 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           </SurfaceCard>
         )
       ) : (
-        <SurfaceCard className="border-blue-500/25 bg-[var(--fh-surface-2)]">
+        <SurfaceCard className="border-[#1D4ED8]/25 bg-[var(--fh-surface-2)]">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
               <div className="inline-flex items-center gap-2 text-xs font-bold text-[var(--fh-accent)]">
-                <Wand2 className="h-4 w-4" />
+                <Wand2 className="h-4 w-4" aria-hidden="true" />
                 <span>Smart Budget · Pembagian 3 Toples</span>
               </div>
               <p className="text-sm font-bold text-[var(--fh-text)]">
-                Bagi gaji bulanan otomatis ke Kebutuhan, Keinginan & Tabungan
+                Bagi gaji bulanan otomatis ke Kebutuhan, Keinginan &amp; Tabungan
               </p>
-              <p className="text-xs text-[var(--fh-text-muted)]">
+              <p className="text-xs text-[var(--fh-text-secondary)]">
                 Panduan 5 langkah (Gaji → Sortir → Bagi → Target → Struk) untuk langsung memasang
                 batas anggaran per kategori dan visual 3 toples.
               </p>
@@ -1339,11 +1342,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
             <Button
               type="button"
               variant="primary"
-              size="sm"
+              size="md"
               onClick={() => setSmartBudgetOpen(true)}
               className="shrink-0"
             >
-              <Wand2 className="h-3.5 w-3.5" />
+              <Wand2 className="h-4 w-4" aria-hidden="true" />
               Mulai Smart Budget
             </Button>
           </div>
@@ -1354,13 +1357,13 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
       <Card variant="hero" padding="lg" className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-300">
+            <p className="text-xs font-bold uppercase tracking-[0.08em] text-slate-300">
               KESEHATAN ANGGARAN KESELURUHAN
             </p>
             <p className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-white tabular-nums-strict">
               {budgetTotals.overallPct}%
             </p>
-            <p className="mt-1 text-xs font-mono text-slate-300">
+            <p className="mt-1 text-xs font-mono tabular-nums-strict text-slate-300">
               {formatIDR(budgetTotals.totalUsed)} dari {formatIDR(budgetTotals.totalAllocated)}
             </p>
           </div>
@@ -1391,9 +1394,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               />
             )}
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-300">
+          <div className="mt-2 flex items-center justify-between text-xs text-slate-300">
             <span>{monthRangeBounds.startLabel}</span>
-            <span className="font-medium text-slate-200">▲ Hari ini ({monthInfo.pacePct}%)</span>
+            <span className="font-medium text-slate-200 tabular-nums-strict">
+              ▲ Hari ini ({monthInfo.pacePct}%)
+            </span>
             <span>{monthRangeBounds.endLabel}</span>
           </div>
         </div>
@@ -1450,25 +1455,25 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   type="button"
                   onClick={() => setViewMode('grid')}
                   aria-label="Tampilan kartu"
-                  className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[9px] cursor-pointer transition-colors ${
+                  className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] cursor-pointer transition-colors ${
                     viewMode === 'grid'
                       ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] shadow-xs'
                       : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
                   }`}
                 >
-                  <LayoutGrid className="h-4 w-4" />
+                  <LayoutGrid className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('list')}
                   aria-label="Tampilan daftar"
-                  className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[9px] cursor-pointer transition-colors ${
+                  className={`min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] cursor-pointer transition-colors ${
                     viewMode === 'list'
                       ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] shadow-xs'
                       : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
                   }`}
                 >
-                  <List className="h-4 w-4" />
+                  <List className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -1499,16 +1504,16 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 type="button"
                 onClick={() => setShowArchivedBudgets((v) => !v)}
                 aria-expanded={showArchivedBudgets}
-                className="w-full min-h-[38px] flex items-center justify-between text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+                className="w-full min-h-[48px] px-2 rounded-[12px] flex items-center justify-between text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-1)] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
-                  <Archive className="h-4 w-4 text-[var(--fh-text-muted)]" />
+                  <Archive className="h-4 w-4 text-[var(--fh-text-muted)]" aria-hidden="true" />
                   Kantong Anggaran Diarsipkan ({archivedBudgets.length})
                 </span>
                 {showArchivedBudgets ? (
-                  <ChevronUp className="h-4 w-4 text-[var(--fh-text-muted)]" />
+                  <ChevronUp className="h-4 w-4 text-[var(--fh-text-muted)]" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-4 w-4 text-[var(--fh-text-muted)]" />
+                  <ChevronDown className="h-4 w-4 text-[var(--fh-text-muted)]" aria-hidden="true" />
                 )}
               </button>
 
@@ -1516,25 +1521,27 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--fh-border)]">
                   {archivedBudgets.map((b) => {
                     const cat = categoryMap.get(b.categoryId);
-                    const emoji = resolveCategoryEmoji({
-                      name: b.categoryName,
-                      icon: cat?.icon,
-                      type: 'EXPENSE',
-                    });
+                    const catColor = cat?.color || '#1D4ED8';
                     return (
                       <div
                         key={b.id}
-                        className="flex items-center justify-between gap-2 rounded-[14px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/60 px-3 py-2.5"
+                        className="flex items-center justify-between gap-2 rounded-[16px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/60 px-3.5 py-3"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="h-9 w-9 rounded-[11px] bg-[var(--fh-surface-2)] border border-[var(--fh-border)] flex items-center justify-center text-base shrink-0">
-                            {emoji}
+                          <span
+                            style={{
+                              backgroundColor: `${catColor}1F`,
+                              color: catColor,
+                            }}
+                            className="h-10 w-10 rounded-[12px] border border-[var(--fh-border)] flex items-center justify-center shrink-0"
+                          >
+                            <Tag className="h-4 w-4" aria-hidden="true" />
                           </span>
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
                               {b.categoryName}
                             </p>
-                            <p className="text-[11px] font-mono text-[var(--fh-text-muted)] truncate">
+                            <p className="text-xs font-mono tabular-nums-strict text-[var(--fh-text-secondary)] truncate">
                               {formatCompactIDR(b.allocatedAmount)} ·{' '}
                               {b.period === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}
                             </p>
@@ -1548,9 +1555,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                               onClick={() => void handleRestoreBudget(b)}
                               title="Aktifkan kembali anggaran"
                               aria-label={`Aktifkan kembali anggaran ${b.categoryName}`}
-                              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-mint)] hover:bg-[var(--fh-mint-soft)] cursor-pointer"
+                              className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-mint)] hover:bg-[var(--fh-mint-soft)] cursor-pointer"
                             >
-                              <RotateCcw className="h-3.5 w-3.5" />
+                              <RotateCcw className="h-4 w-4" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
@@ -1558,9 +1565,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                               onClick={() => setDeleteBudgetTarget(b)}
                               title="Hapus permanen anggaran"
                               aria-label={`Hapus permanen anggaran ${b.categoryName}`}
-                              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                              className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </div>
                         )}
@@ -1581,10 +1588,14 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 subtitle="Pilih kategori pengeluaran & batas nominal"
               />
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="budget-create-category"
+                  className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+                >
                   Kategori Pengeluaran
                 </label>
                 <select
+                  id="budget-create-category"
                   required
                   value={budgetCategoryId}
                   onChange={(e) => setBudgetCategoryId(e.target.value)}
@@ -1593,16 +1604,20 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   <option value="">Pilih kategori</option>
                   {expenseCategories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {resolveCategoryEmoji(c)} {c.name}
+                      {c.name}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="budget-create-period"
+                  className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+                >
                   Periode
                 </label>
                 <select
+                  id="budget-create-period"
                   value={budgetPeriod}
                   onChange={(e) => setBudgetPeriod(e.target.value as BudgetPeriod)}
                   className={FH_SELECT_CLASS}
@@ -1612,17 +1627,21 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 </select>
               </div>
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="budget-create-amount"
+                    className="block text-xs font-medium text-[var(--fh-text-secondary)]"
+                  >
                     Alokasi Anggaran (IDR)
                   </label>
                   {Number(allocatedAmount) > 0 && (
-                    <span className="text-[11px] font-mono text-[var(--fh-mint)]">
+                    <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)]">
                       {formatCompactIDR(Number(allocatedAmount))}
                     </span>
                   )}
                 </div>
                 <input
+                  id="budget-create-amount"
                   type="number"
                   inputMode="numeric"
                   min={0}
@@ -1635,10 +1654,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               </div>
               <Button
                 type="submit"
+                size="md"
                 disabled={submitting || expenseCategories.length === 0}
                 className="w-full"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 {submitting ? 'Menyimpan...' : 'Simpan Kantong Anggaran'}
               </Button>
             </form>
@@ -1646,7 +1666,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
         )}
       </div>
 
-      {/* Categories Section (Bank Jago Kantong Style with Emoji Picker + Edit + Archive + Permanent Delete) */}
+      {/* Categories Section */}
       <SurfaceCard className="space-y-5">
         <div className="flex flex-col gap-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -1655,7 +1675,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                 <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
                   Kategori Keuangan ({activeCategories.length})
                 </h2>
-                <p className="text-xs text-[var(--fh-text-muted)]">
+                <p className="text-xs text-[var(--fh-text-secondary)]">
                   Sesuaikan ikon, warna kantong, nonaktifkan sementara, atau hapus kategori kustom
                   secara permanen
                 </p>
@@ -1682,10 +1702,10 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                     backgroundColor: `${catColor}20`,
                     borderColor: `${catColor}55`,
                   }}
-                  className="h-11 min-w-[44px] px-2.5 rounded-[12px] border flex items-center justify-center gap-1 text-lg shrink-0 cursor-pointer hover:opacity-90"
+                  className="min-h-[48px] min-w-[48px] px-3 rounded-[12px] border flex items-center justify-center gap-1.5 text-lg shrink-0 cursor-pointer hover:opacity-90"
                 >
                   <span>{catIcon || '📦'}</span>
-                  <Smile className="h-3.5 w-3.5 text-[var(--fh-text-muted)]" />
+                  <Smile className="h-4 w-4 text-[var(--fh-text-muted)]" aria-hidden="true" />
                 </button>
                 <input
                   type="text"
@@ -1693,10 +1713,12 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                   maxLength={60}
                   value={catName}
                   onChange={(e) => setCatName(e.target.value)}
+                  aria-label="Nama kategori baru"
                   placeholder="Nama kategori baru"
                   className={`${FH_INPUT_CLASS} flex-1 min-w-[160px] sm:w-44 text-xs`}
                 />
                 <select
+                  aria-label="Jenis kategori baru"
                   value={catType}
                   onChange={(e) => {
                     const nextType = e.target.value as CategoryType;
@@ -1704,13 +1726,13 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                     if (catIcon === '🍽️' && nextType === 'INCOME') setCatIcon('💼');
                     if (catIcon === '💼' && nextType === 'EXPENSE') setCatIcon('🍽️');
                   }}
-                  className={`${FH_SELECT_CLASS} w-full sm:w-36 text-xs`}
+                  className={`${FH_SELECT_CLASS} w-full sm:w-40 text-xs`}
                 >
                   <option value="EXPENSE">Pengeluaran</option>
                   <option value="INCOME">Pemasukan</option>
                 </select>
-                <Button type="submit" size="sm" disabled={submitting} className="shrink-0">
-                  <Plus className="h-3.5 w-3.5" />
+                <Button type="submit" size="md" disabled={submitting} className="shrink-0">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Tambah
                 </Button>
               </form>
@@ -1719,22 +1741,26 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
 
           {/* Inline Emoji & Color Picker Tray for New Category */}
           {canManageFinance && addIconPickerOpen && (
-            <div className="rounded-[18px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/85 p-4 space-y-3">
+            <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/85 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-[var(--fh-text)]">
                   Pilih Ikon / Emot &amp; Warna Kategori Baru
                 </p>
                 <div className="flex items-center gap-2">
-                  <label className="text-[11px] text-[var(--fh-text-muted)]">
+                  <label
+                    htmlFor="cat-custom-emoji"
+                    className="text-xs text-[var(--fh-text-secondary)]"
+                  >
                     Ketik emot sendiri:
                   </label>
                   <input
+                    id="cat-custom-emoji"
                     type="text"
                     maxLength={8}
                     value={catIcon}
                     onChange={(e) => setCatIcon(e.target.value)}
                     placeholder="🍽️"
-                    className="h-9 w-16 rounded-[10px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-center text-base text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
+                    className="min-h-[48px] w-16 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-center text-base text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
                   />
                 </div>
               </div>
@@ -1746,9 +1772,10 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                     type="button"
                     onClick={() => setCatIcon(preset.emoji)}
                     title={preset.label}
-                    className={`h-10 rounded-[11px] border text-lg flex items-center justify-center cursor-pointer transition-all ${
+                    aria-label={`Pilih ikon ${preset.label}`}
+                    className={`min-h-[48px] rounded-[12px] border text-lg flex items-center justify-center cursor-pointer transition-all ${
                       catIcon === preset.emoji
-                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] scale-105'
+                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                         : 'border-[var(--fh-border)] bg-[var(--fh-surface)] hover:border-[var(--fh-border-strong)]'
                     }`}
                   >
@@ -1758,30 +1785,34 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-[var(--fh-text-muted)] mr-1">Warna:</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-[var(--fh-text-secondary)] mr-1">Warna:</span>
                   {CATEGORY_COLOR_PRESETS.map((hex) => (
                     <button
                       key={hex}
                       type="button"
                       onClick={() => setCatColor(hex)}
-                      style={{ backgroundColor: hex }}
                       aria-label={`Pilih warna ${hex}`}
-                      className={`h-7 w-7 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
-                        catColor === hex
-                          ? 'ring-2 ring-offset-2 ring-[var(--fh-accent)] scale-110'
-                          : ''
-                      }`}
+                      className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] cursor-pointer hover:bg-[var(--fh-surface-3)] transition-colors"
                     >
-                      {catColor === hex && (
-                        <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />
-                      )}
+                      <span
+                        style={{ backgroundColor: hex }}
+                        className={`h-7 w-7 rounded-full flex items-center justify-center transition-transform ${
+                          catColor === hex
+                            ? 'ring-2 ring-offset-2 ring-[var(--fh-accent)] scale-110'
+                            : ''
+                        }`}
+                      >
+                        {catColor === hex && (
+                          <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />
+                        )}
+                      </span>
                     </button>
                   ))}
                 </div>
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="ghost"
                   onClick={() => setAddIconPickerOpen(false)}
                 >
@@ -1800,7 +1831,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {activeCategories.map((cat) => {
-              const accentColor = cat.color || '#3B82F6';
+              const accentColor = cat.color || '#1D4ED8';
               const emoji = resolveCategoryEmoji(cat);
               const assignedJar =
                 cat.type === 'EXPENSE'
@@ -1826,7 +1857,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         backgroundColor: `${accentColor}1E`,
                         borderColor: `${accentColor}45`,
                       }}
-                      className="h-10 w-10 rounded-[13px] border flex items-center justify-center text-lg leading-none shrink-0"
+                      className="h-11 w-11 rounded-[12px] border flex items-center justify-center text-lg leading-none shrink-0"
                     >
                       {emoji}
                     </span>
@@ -1834,12 +1865,12 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                       <p className="text-sm font-semibold text-[var(--fh-text)] truncate">
                         {cat.name}
                       </p>
-                      <p className="text-[11px] font-medium text-[var(--fh-text-muted)] truncate">
+                      <p className="text-xs font-medium text-[var(--fh-text-secondary)] truncate">
                         <span
                           className={
                             cat.type === 'INCOME'
                               ? 'text-[var(--fh-mint)] font-semibold'
-                              : 'text-[var(--fh-text-muted)]'
+                              : 'text-[var(--fh-text-secondary)]'
                           }
                         >
                           {cat.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'}
@@ -1856,9 +1887,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         onClick={() => openEditCategory(cat)}
                         aria-label={`Edit kategori ${cat.name}`}
                         title="Edit nama, ikon & warna"
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -1866,9 +1897,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         onClick={() => void handleToggleCategoryActive(cat)}
                         aria-label={`Nonaktifkan kategori ${cat.name}`}
                         title="Arsipkan / Nonaktifkan sementara"
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
                       >
-                        <EyeOff className="h-3.5 w-3.5" />
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -1876,9 +1907,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         onClick={() => void openDeleteCategoryDialog(cat)}
                         aria-label={`Hapus kategori ${cat.name}`}
                         title="Hapus permanen kategori"
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   )}
@@ -1890,20 +1921,20 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
 
         {inactiveCategories.length > 0 && (
           <div className="pt-4 border-t border-[var(--fh-border)]">
-            <h3 className="text-xs font-semibold text-[var(--fh-text-muted)] mb-3">
+            <h3 className="text-xs font-semibold text-[var(--fh-text-secondary)] mb-3">
               Kategori Dinonaktifkan ({inactiveCategories.length})
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {inactiveCategories.map((cat) => (
                 <div
                   key={cat.id}
-                  className="flex items-center justify-between gap-2 rounded-[14px] border border-dashed border-[var(--fh-border-strong)] px-3.5 py-2 opacity-80"
+                  className="flex items-center justify-between gap-2 rounded-[16px] border border-dashed border-[var(--fh-border-strong)] px-3.5 py-2.5 opacity-85"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-base leading-none shrink-0">
                       {resolveCategoryEmoji(cat)}
                     </span>
-                    <p className="text-xs font-medium text-[var(--fh-text-muted)] truncate">
+                    <p className="text-xs font-medium text-[var(--fh-text-secondary)] truncate">
                       {cat.name}
                     </p>
                   </div>
@@ -1913,9 +1944,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleToggleCategoryActive(cat)}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] px-2.5 text-[11px] font-semibold text-[var(--fh-mint)] hover:bg-[var(--fh-mint-soft)] cursor-pointer"
+                        className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] px-3 text-xs font-semibold text-[var(--fh-mint)] hover:bg-[var(--fh-mint-soft)] cursor-pointer"
                       >
-                        <Eye className="h-3.5 w-3.5" />
+                        <Eye className="h-4 w-4" aria-hidden="true" />
                         Aktifkan
                       </button>
                       <button
@@ -1924,9 +1955,9 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                         onClick={() => void openDeleteCategoryDialog(cat)}
                         aria-label={`Hapus permanen kategori ${cat.name}`}
                         title="Hapus permanen kategori"
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   )}

@@ -18,7 +18,7 @@ import {
   saveNotificationState,
   type NotificationReadState,
 } from '../../utils/notificationEngine';
-import { Button, EmptyState, PageHeader, SurfaceCard } from '../ui/DesignSystem';
+import { Button, EmptyState, PageHeader, StatusLabel, SurfaceCard } from '../ui/DesignSystem';
 
 interface NotificationsViewProps {
   onNavigate: (page: AppPage) => void;
@@ -138,13 +138,13 @@ export function NotificationsView({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {unreadCount > 0 && (
-              <Button type="button" variant="secondary" size="sm" onClick={markAllRead}>
-                <CheckCheck className="h-4 w-4" />
+              <Button type="button" variant="secondary" size="md" onClick={markAllRead}>
+                <CheckCheck className="h-4 w-4" aria-hidden="true" />
                 Tandai Semua Dibaca
               </Button>
             )}
             {readState.dismissedIds.length > 0 && (
-              <Button type="button" variant="ghost" size="sm" onClick={resetDismissed}>
+              <Button type="button" variant="ghost" size="md" onClick={resetDismissed}>
                 Tampilkan Tersembunyi
               </Button>
             )}
@@ -181,28 +181,28 @@ export function NotificationsView({
               <SurfaceCard
                 key={notif.id}
                 padding="md"
-                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-opacity ${
-                  isRead ? 'opacity-75' : ''
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                  isRead ? 'bg-[var(--fh-surface-1)]/80' : ''
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div
                     className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${iconBoxClass}`}
                   >
-                    <SeverityIcon className="h-5 w-5" strokeWidth={1.75} />
+                    <SeverityIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-display text-sm font-bold text-[var(--fh-text)]">
                         {notif.title}
                       </h3>
-                      {!isRead && (
-                        <span className="text-[11px] font-semibold text-[var(--fh-accent)]">
-                          · Baru
-                        </span>
+                      {!isRead ? (
+                        <StatusLabel tone="electric" label="Baru" />
+                      ) : (
+                        <StatusLabel tone="neutral" label="Dibaca" />
                       )}
                     </div>
-                    <p className="text-xs text-[var(--fh-text-muted)] mt-0.5 leading-relaxed">
+                    <p className="text-xs text-[var(--fh-text-secondary)] mt-1 leading-relaxed">
                       {notif.message}
                     </p>
                   </div>
@@ -212,22 +212,22 @@ export function NotificationsView({
                   <Button
                     type="button"
                     variant={isRead ? 'secondary' : 'primary'}
-                    size="sm"
+                    size="md"
                     onClick={() => {
                       markAsRead(notif.id);
                       onNavigate(notif.targetPage);
                     }}
                   >
                     {notif.actionLabel}
-                    <ChevronRight className="h-3.5 w-3.5" />
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
                   <button
                     type="button"
                     onClick={() => dismissOne(notif.id)}
-                    aria-label="Sembunyikan notifikasi"
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                    aria-label={`Sembunyikan notifikasi: ${notif.title}`}
+                    className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </SurfaceCard>

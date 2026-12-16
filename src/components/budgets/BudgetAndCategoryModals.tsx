@@ -91,10 +91,14 @@ export function BudgetAndCategoryModals({
       >
         <form onSubmit={onSubmitBudgetEdit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="edit-budget-period"
+              className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Periode
             </label>
             <select
+              id="edit-budget-period"
               value={editBudgetPeriod}
               onChange={(e) => onChangeEditBudgetPeriod(e.target.value as BudgetPeriod)}
               className={FH_SELECT_CLASS}
@@ -104,17 +108,21 @@ export function BudgetAndCategoryModals({
             </select>
           </div>
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+            <div className="flex items-center justify-between mb-1.5">
+              <label
+                htmlFor="edit-budget-amount"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+              >
                 Alokasi Anggaran (IDR)
               </label>
               {Number(editBudgetAmount) >= 0 && (
-                <span className="text-[11px] font-mono text-[var(--fh-mint)]">
+                <span className="text-xs font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)]">
                   {formatIDR(Number(editBudgetAmount) || 0)}
                 </span>
               )}
             </div>
             <input
+              id="edit-budget-amount"
               type="number"
               inputMode="numeric"
               min={0}
@@ -125,10 +133,10 @@ export function BudgetAndCategoryModals({
             />
           </div>
           <div className="flex justify-end gap-2.5 pt-2">
-            <Button type="button" variant="secondary" size="sm" onClick={onCloseEditingBudget}>
+            <Button type="button" variant="secondary" size="md" onClick={onCloseEditingBudget}>
               Batal
             </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
+            <Button type="submit" size="md" disabled={submitting}>
               {submitting ? 'Menyimpan...' : 'Simpan'}
             </Button>
           </div>
@@ -171,17 +179,20 @@ export function BudgetAndCategoryModals({
         onConfirm={onConfirmDeleteBudget}
       />
 
-      {/* Edit Category Modal (Name, Type, Emoji/Icon Picker, Color) */}
+      {/* Edit Category Modal (Name, Type, Icon/Emoji Picker, Color) */}
       <ModalShell
         open={Boolean(editingCat)}
         onClose={onCloseEditingCat}
         title="Edit Kategori"
-        subtitle="Sesuaikan nama, ikon/emot, dan warna kantong kategori"
+        subtitle="Sesuaikan nama, ikon, dan warna kantong kategori"
         maxWidth="sm"
       >
         <form onSubmit={onSubmitCategoryEdit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="edit-cat-name"
+              className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Ikon &amp; Nama Kategori
             </label>
             <div className="flex items-center gap-2">
@@ -190,10 +201,11 @@ export function BudgetAndCategoryModals({
                 maxLength={8}
                 value={editCatIcon}
                 onChange={(e) => onChangeEditCatIcon(e.target.value)}
-                aria-label="Ikon emoji kategori"
-                className="h-11 w-14 text-center text-lg rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] shrink-0"
+                aria-label="Ikon kategori"
+                className="min-h-[48px] w-14 text-center text-lg rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] shrink-0"
               />
               <input
+                id="edit-cat-name"
                 type="text"
                 required
                 maxLength={60}
@@ -205,19 +217,20 @@ export function BudgetAndCategoryModals({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
-              Pilih Ikon / Emot Cepat
-            </label>
-            <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
+            <p className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5">
+              Pilih Ikon Cepat
+            </p>
+            <div className="grid grid-cols-6 gap-1.5">
               {CATEGORY_ICON_PRESETS.map((preset) => (
                 <button
                   key={preset.emoji}
                   type="button"
                   onClick={() => onChangeEditCatIcon(preset.emoji)}
+                  aria-label={`Pilih ikon ${preset.label}`}
                   title={preset.label}
-                  className={`h-9 rounded-[10px] border text-base flex items-center justify-center cursor-pointer transition-all ${
+                  className={`min-h-[48px] rounded-[12px] border text-base flex items-center justify-center cursor-pointer transition-all ${
                     editCatIcon === preset.emoji
-                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] scale-105'
+                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
                   }`}
                 >
@@ -227,12 +240,16 @@ export function BudgetAndCategoryModals({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="edit-cat-type"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5"
+              >
                 Jenis
               </label>
               <select
+                id="edit-cat-type"
                 value={editCatType}
                 onChange={(e) => onChangeEditCatType(e.target.value as CategoryType)}
                 className={FH_SELECT_CLASS}
@@ -242,15 +259,19 @@ export function BudgetAndCategoryModals({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="edit-cat-color"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5"
+              >
                 Warna Kantong
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
+                  id="edit-cat-color"
                   type="color"
                   value={editCatColor}
                   onChange={(e) => onChangeEditCatColor(e.target.value)}
-                  className="w-12 h-[44px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-1 cursor-pointer shrink-0"
+                  className="w-12 min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-1 cursor-pointer shrink-0"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {CATEGORY_COLOR_PRESETS.slice(0, 6).map((hex) => (
@@ -259,10 +280,10 @@ export function BudgetAndCategoryModals({
                       type="button"
                       onClick={() => onChangeEditCatColor(hex)}
                       style={{ backgroundColor: hex }}
-                      aria-label={`Warna ${hex}`}
-                      className={`h-6 w-6 rounded-full cursor-pointer ${
+                      aria-label={`Pilih warna ${hex}`}
+                      className={`min-h-[48px] min-w-[48px] rounded-[12px] cursor-pointer ${
                         editCatColor.toLowerCase() === hex.toLowerCase()
-                          ? 'ring-2 ring-offset-1 ring-[var(--fh-accent)]'
+                          ? 'ring-2 ring-offset-2 ring-[var(--fh-accent)]'
                           : ''
                       }`}
                     />
@@ -272,10 +293,10 @@ export function BudgetAndCategoryModals({
             </div>
           </div>
           <div className="flex justify-end gap-2.5 pt-2">
-            <Button type="button" variant="secondary" size="sm" onClick={onCloseEditingCat}>
+            <Button type="button" variant="secondary" size="md" onClick={onCloseEditingCat}>
               Batal
             </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
+            <Button type="submit" size="md" disabled={submitting}>
               {submitting ? 'Menyimpan...' : 'Simpan'}
             </Button>
           </div>

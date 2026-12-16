@@ -365,8 +365,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     phone?: string;
   }) => {
     if (!auth.currentUser) throw new Error('Sesi pengguna tidak aktif.');
+    const authProfilePatch: { displayName?: string; photoURL?: string | null } = {};
     if (updates.displayName) {
-      await updateProfile(auth.currentUser, { displayName: updates.displayName.trim() });
+      authProfilePatch.displayName = updates.displayName.trim();
+    }
+    if (updates.photoURL !== undefined) {
+      const trimmedUrl = updates.photoURL.trim();
+      if (!trimmedUrl) {
+        authProfilePatch.photoURL = null;
+      } else if (/^https?:\/\//i.test(trimmedUrl)) {
+        authProfilePatch.photoURL = trimmedUrl;
+      }
+    }
+    if (Object.keys(authProfilePatch).length > 0) {
+      await updateProfile(auth.currentUser, authProfilePatch);
     }
     await updateUserProfileData(auth.currentUser.uid, updates);
   };

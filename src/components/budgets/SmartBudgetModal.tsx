@@ -12,6 +12,7 @@ import {
   Search,
   Sliders,
   Sparkles,
+  Tag,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -43,7 +44,6 @@ import {
   getTodayISO,
   roundIDR,
 } from '../../utils/formatters';
-import { resolveCategoryEmoji } from '../../utils/categoryVisuals';
 import { useToast } from '../ToastProvider';
 import { Button, Chip, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
 
@@ -86,24 +86,24 @@ const JAR_OPTIONS: readonly {
     title: 'Kebutuhan',
     subtitle: 'wajib tiap bulan',
     accentClass:
-      'border-blue-500/45 bg-blue-500/10 text-blue-500 dark:text-blue-400 hover:bg-blue-500/15',
-    dotClass: 'bg-[#3B82F6]',
+      'border-[#1D4ED8]/45 bg-[#1D4ED8]/10 text-[#1D4ED8] dark:border-[#60A5FA]/45 dark:bg-[#60A5FA]/10 dark:text-[#60A5FA] hover:opacity-90',
+    dotClass: 'bg-[#1D4ED8] dark:bg-[#60A5FA]',
   },
   {
     id: 'WANTS',
     title: 'Keinginan',
     subtitle: 'boleh ditunda',
     accentClass:
-      'border-indigo-500/45 bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 hover:bg-indigo-500/15',
-    dotClass: 'bg-indigo-400',
+      'border-[#B45309]/45 bg-[#B45309]/10 text-[#B45309] dark:border-[#FBBF24]/45 dark:bg-[#FBBF24]/10 dark:text-[#FBBF24] hover:opacity-90',
+    dotClass: 'bg-[#B45309] dark:bg-[#FBBF24]',
   },
   {
     id: 'NON_SPENDING',
     title: 'Bukan belanja',
     subtitle: 'cuma pindah uang',
     accentClass:
-      'border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/60 text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]',
-    dotClass: 'bg-slate-400',
+      'border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] hover:opacity-90',
+    dotClass: 'bg-[var(--fh-mint)]',
   },
 ];
 
@@ -452,7 +452,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
         await addGoal({
           name: effectiveTargetName,
           iconKey: iconMap[targetType],
-          color: '#10B981',
+          color: '#047857',
           targetAmount: projection.effectiveGoalAmount,
           currentAmount: 0,
           monthlyPlanAmount: projection.requiredMonthlySavings,
@@ -509,7 +509,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
     >
       <div className="space-y-5">
         {/* 5-step progress track */}
-        <div className="flex items-center justify-between gap-1 px-1">
+        <div className="flex items-center justify-between gap-1 px-1 overflow-x-auto">
           {STEP_META.map((item, idx) => {
             const isActive = item.step === step;
             const isDone = item.step < step;
@@ -518,22 +518,23 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 <button
                   type="button"
                   onClick={() => setStep(item.step)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-all cursor-pointer shrink-0 ${
+                  aria-label={`Langkah ${item.step}: ${item.label}`}
+                  className={`min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] px-3 text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                     isActive
-                      ? 'bg-[var(--fh-accent)] text-white shadow-sm'
+                      ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
                       : isDone
                         ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                        : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
+                        : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)]'
                   }`}
                 >
-                  <span className="h-4 w-4 rounded-full flex items-center justify-center text-[10px] font-bold bg-black/15">
-                    {isDone ? <Check className="h-2.5 w-2.5" /> : item.step}
+                  <span className="h-5 w-5 rounded-[8px] flex items-center justify-center text-xs font-bold bg-black/15">
+                    {isDone ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : item.step}
                   </span>
                   <span className="hidden sm:inline">{item.shortLabel}</span>
                 </button>
                 {idx < STEP_META.length - 1 && (
                   <div
-                    className={`h-[2px] flex-1 mx-1.5 rounded-full ${
+                    className={`h-[2px] flex-1 mx-1 rounded-full ${
                       isDone ? 'bg-[var(--fh-accent)]' : 'bg-[var(--fh-border-strong)]'
                     }`}
                   />
@@ -550,20 +551,20 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
               <h4 className="font-display text-lg sm:text-xl font-bold text-[var(--fh-text)]">
                 Berapa yang masuk tiap bulan?
               </h4>
-              <p className="mt-1 text-xs text-[var(--fh-text-muted)]">
+              <p className="mt-1 text-xs text-[var(--fh-text-secondary)]">
                 Gaji bersih setelah potongan. Kira-kira juga boleh, nanti bisa diubah.
               </p>
             </div>
 
-            <div className="rounded-[20px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-5 text-center space-y-3">
+            <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-5 text-center space-y-3">
               <div className="mx-auto h-12 w-12 rounded-[16px] bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] flex items-center justify-center">
-                <Banknote className="h-6 w-6" />
+                <Banknote className="h-6 w-6" aria-hidden="true" />
               </div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--fh-text-muted)]">
+              <p className="text-xs font-bold text-[var(--fh-text-secondary)]">
                 Gaji Bersih Sebulan
               </p>
               <div className="mx-auto max-w-xs relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--fh-text-muted)]">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--fh-text-secondary)]">
                   Rp
                 </span>
                 <input
@@ -576,7 +577,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                   aria-label="Gaji bersih sebulan"
                 />
               </div>
-              <p className="text-xs text-[var(--fh-text-muted)]">
+              <p className="text-xs text-[var(--fh-text-secondary)]">
                 Sekitar{' '}
                 <strong className="text-[var(--fh-text)] font-mono tabular-nums-strict">
                   {formatCompactIDR(Math.round(monthlyNetSalary / 30))}
@@ -584,11 +585,11 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 per hari
               </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                 {[3_500_000, 5_000_000, 7_500_000, 10_000_000].map((preset) => (
                   <Chip
                     key={preset}
-                    size="sm"
+                    size="md"
                     selected={monthlyNetSalary === preset}
                     tone="neutral"
                     onClick={() => setSalaryInput(String(preset))}
@@ -600,16 +601,16 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
             </div>
 
             {detectedMonthlyIncome > 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-3)]/40 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-4 py-3 text-xs">
                 <span className="text-[var(--fh-text-secondary)]">
                   Pemasukan tercatat bulan ini:{' '}
-                  <strong className="font-mono text-[var(--fh-mint)]">
+                  <strong className="font-mono text-[var(--fh-mint)] tabular-nums-strict">
                     {formatIDR(detectedMonthlyIncome)}
                   </strong>
                 </span>
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="secondary"
                   onClick={() => setSalaryInput(String(detectedMonthlyIncome))}
                 >
@@ -617,7 +618,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 </Button>
               </div>
             ) : (
-              <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-3)]/40 px-4 py-3 text-xs text-[var(--fh-text-muted)] leading-relaxed">
+              <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-4 py-3 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
                 Belum ada sumber pemasukan atau transaksi masuk di bulan ini. Isi kira-kira dulu,
                 nanti bisa diubah kapan saja dari kartu Smart Budget.
               </div>
@@ -634,7 +635,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                   ? `${currentSortCategory.name} masuk toples mana?`
                   : 'Kelompokkan kategori ke 3 toples'}
               </h4>
-              <p className="mt-1 text-xs text-[var(--fh-text-muted)]">
+              <p className="mt-1 text-xs text-[var(--fh-text-secondary)]">
                 {currentSortCategory
                   ? `Ketuk salah satu toples di bawah (${unreviewedCategories.length} tersisa untuk dikonfirmasi).`
                   : 'Semua kategori sudah dikelompokkan. Cek daftar di bawah jika ada yang ingin dipindahkan.'}
@@ -642,23 +643,23 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
             </div>
 
             {activeExpenseCategories.length === 0 ? (
-              <div className="rounded-[18px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-6 text-center space-y-3">
+              <div className="rounded-[16px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-6 text-center space-y-3">
                 <p className="text-sm font-semibold text-[var(--fh-text)]">
                   Belum ada kategori pengeluaran aktif
                 </p>
-                <p className="text-xs text-[var(--fh-text-muted)]">
+                <p className="text-xs text-[var(--fh-text-secondary)]">
                   Tambahkan kategori terlebih dahulu agar Smart Budget bisa membagi batas
                   pengeluaran per kategori.
                 </p>
                 {canManageFinance && (
                   <Button
                     type="button"
-                    size="sm"
+                    size="md"
                     variant="emerald"
                     disabled={saving}
                     onClick={() => void handleSeedCategoriesInline()}
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
                     Isi Kategori Standar Indonesia
                   </Button>
                 )}
@@ -666,7 +667,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
             ) : (
               <>
                 {/* 3 Jar selector cards */}
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {JAR_OPTIONS.map((jar) => {
                     const count = jarBuckets[jar.id].length;
                     return (
@@ -675,20 +676,20 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                         type="button"
                         onClick={() => handleAssignFocusJar(jar.id)}
                         disabled={!currentSortCategory}
-                        className={`rounded-[16px] border p-3 text-center transition-all ${
+                        className={`min-h-[48px] rounded-[16px] border p-3.5 text-center transition-all ${
                           currentSortCategory ? 'cursor-pointer active:scale-[0.98]' : 'opacity-90'
                         } ${jar.accentClass}`}
                       >
                         <div className="flex items-center justify-center gap-1.5">
-                          <span className={`h-2 w-2 rounded-full ${jar.dotClass}`} />
+                          <span className={`h-2.5 w-2.5 rounded-full ${jar.dotClass}`} />
                           <span className="text-xs sm:text-sm font-bold text-[var(--fh-text)]">
                             {jar.title}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[10px] text-[var(--fh-text-muted)]">
+                        <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
                           {jar.subtitle}
                         </p>
-                        <p className="mt-2 text-xs font-mono font-semibold text-[var(--fh-text)]">
+                        <p className="mt-1.5 text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict">
                           {count} kategori
                         </p>
                       </button>
@@ -700,14 +701,14 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 {currentSortCategory && (
                   <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-4 py-3 flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-[11px] font-semibold text-[var(--fh-text-muted)]">
+                      <p className="text-xs font-semibold text-[var(--fh-text-secondary)]">
                         Belum dikonfirmasi · {unreviewedCategories.length}
                       </p>
                       <p className="mt-0.5 text-sm font-bold text-[var(--fh-text)]">
                         {currentSortCategory.name}
                       </p>
                     </div>
-                    <div className="text-[11px] text-[var(--fh-accent)] font-semibold">
+                    <div className="text-xs text-[var(--fh-accent)] font-semibold">
                       Saran:{' '}
                       {
                         JAR_OPTIONS.find(
@@ -720,19 +721,23 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
 
                 {/* Search + accordion list */}
                 <div className="relative">
-                  <Search className="h-4 w-4 text-[var(--fh-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search
+                    className="h-4 w-4 text-[var(--fh-text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
                   <input
                     type="text"
                     value={jarSearch}
                     onChange={(e) => setJarSearch(e.target.value)}
+                    aria-label="Cari kategori dalam toples"
                     placeholder="Cari kategori..."
                     className={`${FH_INPUT_CLASS} pl-10 text-xs`}
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] text-[var(--fh-text-muted)] px-1">
-                    <span className="font-bold uppercase tracking-[0.06em]">Isi Tiap Toples</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-text-secondary)] px-1">
+                    <span className="font-bold">Isi Tiap Toples</span>
                     <span>{activeExpenseCategories.length} kategori · ketuk untuk memindahkan</span>
                   </div>
 
@@ -742,65 +747,65 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                     return (
                       <div
                         key={jar.id}
-                        className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] overflow-hidden"
+                        className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] overflow-hidden"
                       >
                         <button
                           type="button"
                           onClick={() =>
                             setExpandedJar((prev) => (prev === jar.id ? null : jar.id))
                           }
-                          className="w-full flex items-center justify-between px-3.5 py-2.5 text-left cursor-pointer hover:bg-[var(--fh-surface-3)]/40"
+                          className="w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 text-left cursor-pointer hover:bg-[var(--fh-surface-3)]/40"
                         >
                           <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text)]">
-                            <span className={`h-2 w-2 rounded-full ${jar.dotClass}`} />
+                            <span className={`h-2.5 w-2.5 rounded-full ${jar.dotClass}`} />
                             Di {jar.title}
                           </span>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--fh-text-muted)]">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--fh-text-secondary)] tabular-nums-strict">
                             {jarBuckets[jar.id].length}
                             {isOpen ? (
-                              <ChevronUp className="h-3.5 w-3.5" />
+                              <ChevronUp className="h-4 w-4" aria-hidden="true" />
                             ) : (
-                              <ChevronDown className="h-3.5 w-3.5" />
+                              <ChevronDown className="h-4 w-4" aria-hidden="true" />
                             )}
                           </span>
                         </button>
                         {isOpen && (
-                          <div className="px-3.5 pb-3 pt-1 flex flex-wrap gap-1.5 border-t border-[var(--fh-border)]">
+                          <div className="px-3.5 pb-3 pt-2 flex flex-wrap gap-2 border-t border-[var(--fh-border)]">
                             {list.length === 0 ? (
-                              <span className="text-[11px] text-[var(--fh-text-muted)] py-1">
+                              <span className="text-xs text-[var(--fh-text-secondary)] py-1">
                                 Tidak ada kategori di toples ini.
                               </span>
                             ) : (
                               list.map((cat) => {
                                 const isEditingThis = editingCatId === cat.id;
                                 return (
-                                  <div key={cat.id} className="inline-flex flex-col gap-1">
+                                  <div key={cat.id} className="inline-flex flex-col gap-1.5">
                                     <button
                                       type="button"
                                       onClick={() =>
                                         setEditingCatId((prev) => (prev === cat.id ? null : cat.id))
                                       }
-                                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                                      className={`min-h-[48px] inline-flex items-center gap-2 rounded-[12px] border px-3.5 text-xs font-semibold cursor-pointer transition-colors ${
                                         isEditingThis
                                           ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                                          : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)]'
+                                          : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text)] hover:border-[var(--fh-accent)]'
                                       }`}
                                     >
-                                      <span>{resolveCategoryEmoji(cat)}</span>
+                                      <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                       <span>{cat.name}</span>
                                     </button>
                                     {isEditingThis && (
-                                      <div className="flex items-center gap-1 bg-[var(--fh-surface-2)] border border-[var(--fh-border-strong)] rounded-xl p-1 shadow-md">
+                                      <div className="flex flex-wrap items-center gap-1.5 bg-[var(--fh-surface-2)] border border-[var(--fh-border-strong)] rounded-[12px] p-1.5">
                                         {JAR_OPTIONS.map((dest) => (
                                           <button
                                             key={dest.id}
                                             type="button"
                                             onClick={() => handleReassignCategory(cat.id, dest.id)}
-                                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold cursor-pointer ${
+                                            className={`min-h-[48px] px-3 rounded-[12px] text-xs font-semibold cursor-pointer ${
                                               (categoryJars[cat.id] ??
                                                 suggestCategoryJar(cat.name)) === dest.id
-                                                ? 'bg-[var(--fh-accent)] text-white'
-                                                : 'text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)]'
+                                                ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+                                                : 'text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]'
                                             }`}
                                           >
                                             {dest.title}
@@ -830,57 +835,54 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
               <h4 className="font-display text-lg sm:text-xl font-bold text-[var(--fh-text)]">
                 Gajinya mau dibagi seperti apa?
               </h4>
-              <p className="mt-1 text-xs text-[var(--fh-text-muted)]">
+              <p className="mt-1 text-xs text-[var(--fh-text-secondary)]">
                 Geser proporsi tiap pos di bawah, atau mulai dari salah satu resep.
               </p>
             </div>
 
-            <div className="rounded-[18px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--fh-text-muted)]">
+            <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
+              <div className="flex items-center justify-between text-xs font-bold text-[var(--fh-text-secondary)]">
                 <span>Rencana</span>
-                <span className="font-mono text-[var(--fh-text)]">
+                <span className="font-mono text-[var(--fh-text)] tabular-nums-strict">
                   {formatCompactIDR(monthlyNetSalary)}
                 </span>
               </div>
 
               {/* Proportional 3-jar bar */}
               <div>
-                <div className="h-11 w-full rounded-[14px] overflow-hidden flex border border-[var(--fh-border-strong)]">
+                <div className="h-12 w-full rounded-[12px] overflow-hidden flex border border-[var(--fh-border-strong)]">
                   <div
                     style={{ width: `${needsPct}%` }}
-                    className="bg-[#2563EB] text-white flex flex-col justify-center px-2.5 transition-all duration-200 overflow-hidden"
+                    className="bg-[#1D4ED8] text-white flex flex-col justify-center px-2.5 transition-all duration-200 overflow-hidden"
                   >
-                    {needsPct >= 18 && (
-                      <>
-                        <span className="text-xs font-bold leading-none">{needsPct}%</span>
-                        <span className="text-[10px] opacity-85 truncate">Kebutuhan</span>
-                      </>
+                    {needsPct >= 20 && (
+                      <span className="text-xs font-bold leading-tight truncate">
+                        {needsPct}% Kebutuhan
+                      </span>
                     )}
                   </div>
                   <div
                     style={{ width: `${wantsPct}%` }}
-                    className="bg-[#6366F1] text-white flex flex-col justify-center px-2.5 transition-all duration-200 overflow-hidden"
+                    className="bg-[#B45309] text-white flex flex-col justify-center px-2.5 transition-all duration-200 overflow-hidden"
                   >
-                    {wantsPct >= 15 && (
-                      <>
-                        <span className="text-xs font-bold leading-none">{wantsPct}%</span>
-                        <span className="text-[10px] opacity-85 truncate">Keinginan</span>
-                      </>
+                    {wantsPct >= 20 && (
+                      <span className="text-xs font-bold leading-tight truncate">
+                        {wantsPct}% Keinginan
+                      </span>
                     )}
                   </div>
                   <div
                     style={{ width: `${savingsPct}%` }}
-                    className="bg-[#10B981] text-white flex flex-col justify-center px-2.5 transition-all duration-200 overflow-hidden"
+                    className="bg-[#047857] text-white flex flex-col justify-center px-2.5 transition-all duration-200 overflow-hidden"
                   >
-                    {savingsPct >= 12 && (
-                      <>
-                        <span className="text-xs font-bold leading-none">{savingsPct}%</span>
-                        <span className="text-[10px] opacity-85 truncate">Tabungan</span>
-                      </>
+                    {savingsPct >= 18 && (
+                      <span className="text-xs font-bold leading-tight truncate">
+                        {savingsPct}% Tabungan
+                      </span>
                     )}
                   </div>
                 </div>
-                <div className="mt-1 flex justify-between text-[10px] font-mono text-[var(--fh-text-muted)]">
+                <div className="mt-1.5 flex justify-between text-xs font-mono text-[var(--fh-text-muted)] tabular-nums-strict">
                   <span>0%</span>
                   <span>25%</span>
                   <span>50%</span>
@@ -894,7 +896,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="inline-flex items-center gap-2 font-semibold text-[var(--fh-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA]" />
                       Kebutuhan · {needsPct}%
                     </span>
                     <span className="font-mono font-bold tabular-nums-strict text-[var(--fh-text)]">
@@ -909,7 +911,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                     value={needsPct}
                     onChange={(e) => handleChangeNeedsPct(Number(e.target.value))}
                     aria-label="Persentase Kebutuhan"
-                    className="w-full accent-[#2563EB] cursor-pointer"
+                    className="w-full min-h-[48px] accent-[#1D4ED8] cursor-pointer"
                   />
                 </div>
 
@@ -917,10 +919,10 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                   <div className="flex items-center justify-between text-xs">
                     <div>
                       <span className="inline-flex items-center gap-2 font-semibold text-[var(--fh-text)]">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#6366F1]" />
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#B45309] dark:bg-[#FBBF24]" />
                         Keinginan · {wantsPct}%
                       </span>
-                      <p className="pl-4.5 text-[11px] text-[var(--fh-text-muted)]">
+                      <p className="pl-4.5 text-xs text-[var(--fh-text-secondary)]">
                         Sekitar {formatCompactIDR(Math.round(plan.wantsAmount / 30))} per hari
                       </p>
                     </div>
@@ -936,17 +938,17 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                     value={wantsPct}
                     onChange={(e) => handleChangeWantsPct(Number(e.target.value))}
                     aria-label="Persentase Keinginan"
-                    className="w-full accent-[#6366F1] cursor-pointer"
+                    className="w-full min-h-[48px] accent-[#B45309] cursor-pointer"
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-[var(--fh-border)]">
+                <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--fh-border)]">
                   <div>
                     <span className="inline-flex items-center gap-2 font-semibold text-[var(--fh-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#10B981]" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#047857] dark:bg-[#34D399]" />
                       Tabungan · {savingsPct}%
                     </span>
-                    <p className="pl-4.5 text-[11px] text-[var(--fh-text-muted)]">
+                    <p className="pl-4.5 text-xs text-[var(--fh-text-secondary)]">
                       Mengalir ke {targetType === 'NONE' ? 'Tabungan Umum' : targetName}
                     </p>
                   </div>
@@ -959,11 +961,11 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
 
             {/* Resep */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-[var(--fh-text-muted)] px-1">
-                <span className="font-bold uppercase tracking-[0.06em]">Resep</span>
+              <div className="flex items-center justify-between text-xs text-[var(--fh-text-secondary)] px-1">
+                <span className="font-bold">Resep Pembagian</span>
                 <span>Ketuk untuk memakai</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {SMART_BUDGET_RECIPES.map((recipe) => {
                   const active = recipeId === recipe.id;
                   return (
@@ -971,22 +973,22 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                       key={recipe.id}
                       type="button"
                       onClick={() => handleSelectRecipe(recipe.id)}
-                      className={`rounded-[14px] border p-3 text-left transition-all cursor-pointer ${
+                      className={`min-h-[48px] rounded-[12px] border p-3 text-left transition-all cursor-pointer ${
                         active
                           ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                           : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
                       }`}
                     >
-                      <div className="h-1.5 w-full rounded-full overflow-hidden flex mb-2">
-                        <span style={{ width: `${recipe.needsPct}%` }} className="bg-[#2563EB]" />
-                        <span style={{ width: `${recipe.wantsPct}%` }} className="bg-[#6366F1]" />
-                        <span style={{ width: `${recipe.savingsPct}%` }} className="bg-[#10B981]" />
+                      <div className="h-2 w-full rounded-full overflow-hidden flex mb-2">
+                        <span style={{ width: `${recipe.needsPct}%` }} className="bg-[#1D4ED8]" />
+                        <span style={{ width: `${recipe.wantsPct}%` }} className="bg-[#B45309]" />
+                        <span style={{ width: `${recipe.savingsPct}%` }} className="bg-[#047857]" />
                       </div>
                       <p className="text-xs font-bold text-[var(--fh-text)]">{recipe.name}</p>
-                      <p className="text-[11px] font-mono font-semibold text-[var(--fh-accent)]">
+                      <p className="text-xs font-mono font-semibold text-[var(--fh-accent)] tabular-nums-strict">
                         {recipe.needsPct}/{recipe.wantsPct}/{recipe.savingsPct}
                       </p>
-                      <p className="mt-1 text-[10px] text-[var(--fh-text-muted)] leading-snug">
+                      <p className="mt-1 text-xs text-[var(--fh-text-secondary)] leading-snug">
                         {recipe.description}
                       </p>
                     </button>
@@ -1004,7 +1006,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
               <h4 className="font-display text-lg sm:text-xl font-bold text-[var(--fh-text)]">
                 Tabungannya mau dibawa ke mana?
               </h4>
-              <p className="mt-1 text-xs text-[var(--fh-text-muted)]">
+              <p className="mt-1 text-xs text-[var(--fh-text-secondary)]">
                 Pilih satu target. Geser jumlah bulan jika ingin mempercepat pencapaian.
               </p>
             </div>
@@ -1015,39 +1017,39 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 onClick={() => {
                   if (targetType === 'NONE') handleSelectTargetType('EMERGENCY_FUND');
                 }}
-                className={`rounded-[16px] border p-3.5 text-left transition-all cursor-pointer ${
+                className={`min-h-[48px] rounded-[16px] border p-3.5 text-left transition-all cursor-pointer ${
                   targetType !== 'NONE'
                     ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                     : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
                 }`}
               >
                 <p className="text-xs font-bold text-[var(--fh-text)]">+ Target baru</p>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">Dibuat otomatis</p>
+                <p className="text-xs text-[var(--fh-text-secondary)]">Dibuat otomatis</p>
               </button>
               <button
                 type="button"
                 onClick={() => setTargetType('NONE')}
-                className={`rounded-[16px] border p-3.5 text-left transition-all cursor-pointer ${
+                className={`min-h-[48px] rounded-[16px] border p-3.5 text-left transition-all cursor-pointer ${
                   targetType === 'NONE'
                     ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                     : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
                 }`}
               >
                 <p className="text-xs font-bold text-[var(--fh-text)]">Belum ada</p>
-                <p className="text-[11px] text-[var(--fh-text-muted)]">Tabungan umum</p>
+                <p className="text-xs text-[var(--fh-text-secondary)]">Tabungan umum</p>
               </button>
             </div>
 
             {targetType !== 'NONE' ? (
-              <div className="rounded-[18px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
+              <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
                 {/* Timeline slider */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fh-text-muted)]">
-                      <Flag className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fh-text-secondary)]">
+                      <Flag className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
                       Durasi target
                     </span>
-                    <span className="rounded-lg bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] px-2.5 py-0.5 font-mono text-xs font-bold">
+                    <span className="rounded-[12px] bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] px-2.5 py-1 font-mono text-xs font-bold tabular-nums-strict">
                       {projection.monthsNeeded} bln
                     </span>
                   </div>
@@ -1059,7 +1061,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                     value={targetMonths}
                     onChange={(e) => setTargetMonths(Number(e.target.value))}
                     aria-label="Durasi target dalam bulan"
-                    className="w-full accent-[#10B981] cursor-pointer"
+                    className="w-full min-h-[48px] accent-[#047857] cursor-pointer"
                   />
                 </div>
 
@@ -1068,7 +1070,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                     <p className="font-display text-xl sm:text-2xl font-bold text-[var(--fh-text)]">
                       {projection.estimatedCompletionLabel}
                     </p>
-                    <p className="text-xs text-[var(--fh-text-muted)]">
+                    <p className="text-xs text-[var(--fh-text-secondary)]">
                       {formatDurationID(projection.monthsNeeded)} · {targetName}
                     </p>
                   </div>
@@ -1076,18 +1078,16 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                     <p className="font-mono text-sm font-bold text-[var(--fh-mint)] tabular-nums-strict">
                       {formatCompactIDR(projection.requiredMonthlySavings)}/bln
                     </p>
-                    <p className="text-[11px] font-mono text-[var(--fh-text-muted)]">
+                    <p className="text-xs font-mono text-[var(--fh-text-secondary)] tabular-nums-strict">
                       target {formatCompactIDR(projection.effectiveGoalAmount)}
                     </p>
                   </div>
                 </div>
 
-                {/* Target type pills */}
+                {/* Target type chips */}
                 <div className="space-y-2 pt-2 border-t border-[var(--fh-border)]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-[var(--fh-text-muted)]">
-                    Jenis Target
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <p className="text-xs font-bold text-[var(--fh-text-secondary)]">Jenis Target</p>
+                  <div className="flex flex-wrap gap-2">
                     {TARGET_TYPES.map((item) => (
                       <Chip
                         key={item.type}
@@ -1105,10 +1105,14 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 {targetType === 'CUSTOM' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
-                      <label className="block text-[11px] font-medium text-[var(--fh-text-muted)] mb-1">
+                      <label
+                        htmlFor="sb-custom-name"
+                        className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                      >
                         Nama Target
                       </label>
                       <input
+                        id="sb-custom-name"
                         type="text"
                         maxLength={80}
                         value={targetName}
@@ -1118,10 +1122,14 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-[var(--fh-text-muted)] mb-1">
+                      <label
+                        htmlFor="sb-custom-amount"
+                        className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                      >
                         Nominal Target (IDR)
                       </label>
                       <input
+                        id="sb-custom-amount"
                         type="number"
                         inputMode="numeric"
                         min={0}
@@ -1140,23 +1148,23 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 </div>
 
                 {canManageFinance && activeWorkspaceId && (
-                  <label className="flex items-center gap-2.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)]/60 px-3.5 py-2.5 text-xs text-[var(--fh-text)] cursor-pointer">
+                  <label className="min-h-[48px] flex items-center gap-3 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)] px-3.5 py-2.5 text-xs text-[var(--fh-text)] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={syncToGoals}
                       onChange={(e) => setSyncToGoals(e.target.checked)}
-                      className="h-4 w-4 rounded accent-[#10B981] cursor-pointer"
+                      className="h-5 w-5 rounded accent-[#047857] cursor-pointer shrink-0"
                     />
                     <span>Buat juga di menu Target Tabungan (jika belum ada)</span>
                   </label>
                 )}
               </div>
             ) : (
-              <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-5 text-center space-y-1.5">
+              <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-5 text-center space-y-1.5">
                 <p className="text-sm font-bold text-[var(--fh-text)]">Tabungan Umum Fleksibel</p>
-                <p className="text-xs text-[var(--fh-text-muted)]">
+                <p className="text-xs text-[var(--fh-text-secondary)]">
                   Porsi tabungan sebesar{' '}
-                  <strong className="font-mono text-[var(--fh-mint)]">
+                  <strong className="font-mono text-[var(--fh-mint)] tabular-nums-strict">
                     {formatIDR(plan.savingsAmount)}/bln
                   </strong>{' '}
                   disimpan tanpa mengunci target spesifik.
@@ -1170,12 +1178,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
         {step === 5 && (
           <div className="space-y-4">
             <div className="text-center">
-              <p className="text-xs font-mono font-semibold text-[var(--fh-text-muted)]">
+              <p className="text-xs font-mono font-semibold text-[var(--fh-text-secondary)] tabular-nums-strict">
                 {formatMonthYearID(todayISO.slice(0, 7))} · {needsPct}/{wantsPct}/{savingsPct}
               </p>
             </div>
 
-            <div className="rounded-[18px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
+            <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-4">
               <div className="flex items-center justify-between text-xs pb-3 border-b border-[var(--fh-border)]">
                 <span className="font-semibold text-[var(--fh-text-secondary)]">Gaji masuk</span>
                 <span className="font-mono font-bold text-sm text-[var(--fh-text)] tabular-nums-strict">
@@ -1185,14 +1193,16 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
 
               {/* KEBUTUHAN */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="uppercase tracking-[0.06em] text-[#3B82F6]">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-[#1D4ED8] dark:text-[#60A5FA]">
                     Kebutuhan · {needsPct}%
                   </span>
-                  <span className="font-mono text-[#3B82F6]">{formatIDR(plan.needsAmount)}</span>
+                  <span className="font-mono text-[#1D4ED8] dark:text-[#60A5FA] tabular-nums-strict">
+                    {formatIDR(plan.needsAmount)}
+                  </span>
                 </div>
                 {plan.needsAllocations.length === 0 ? (
-                  <p className="text-xs text-[var(--fh-text-muted)] italic">
+                  <p className="text-xs text-[var(--fh-text-secondary)]">
                     Tidak ada kategori kebutuhan yang dipilih.
                   </p>
                 ) : (
@@ -1202,12 +1212,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                         key={item.categoryId}
                         className="flex items-center justify-between gap-3 py-1"
                       >
-                        <label className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer">
+                        <label className="min-h-[48px] inline-flex items-center gap-3 min-w-0 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={item.enabled}
                             onChange={() => handleToggleCategoryLimit(item.categoryId)}
-                            className="h-4 w-4 rounded accent-[#2563EB] cursor-pointer"
+                            className="h-5 w-5 rounded accent-[#1D4ED8] cursor-pointer shrink-0"
                           />
                           <div className="min-w-0">
                             <p
@@ -1219,7 +1229,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                             >
                               {item.categoryName}
                             </p>
-                            <p className="text-[10px] text-[var(--fh-text-muted)]">
+                            <p className="text-xs text-[var(--fh-text-secondary)]">
                               {amountOverrides[item.categoryId] !== undefined
                                 ? 'disesuaikan'
                                 : 'perkiraan awal'}
@@ -1237,7 +1247,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                               handleOverrideCategoryAmount(item.categoryId, e.target.value)
                             }
                             aria-label={`Batas anggaran ${item.categoryName}`}
-                            className="w-full rounded-lg border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-2.5 py-1.5 text-right text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict disabled:opacity-45"
+                            className="min-h-[48px] w-full rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-2.5 text-right text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict disabled:opacity-45"
                           />
                         </div>
                       </div>
@@ -1248,14 +1258,14 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
 
               {/* KEINGINAN */}
               <div className="space-y-2 pt-3 border-t border-[var(--fh-border)]">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="uppercase tracking-[0.06em] text-indigo-400">
-                    Keinginan · {wantsPct}%
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-[var(--fh-amber)]">Keinginan · {wantsPct}%</span>
+                  <span className="font-mono text-[var(--fh-amber)] tabular-nums-strict">
+                    {formatIDR(plan.wantsAmount)}
                   </span>
-                  <span className="font-mono text-indigo-400">{formatIDR(plan.wantsAmount)}</span>
                 </div>
                 {plan.wantsAllocations.length === 0 ? (
-                  <p className="text-xs text-[var(--fh-text-muted)] italic">
+                  <p className="text-xs text-[var(--fh-text-secondary)]">
                     Tidak ada kategori keinginan yang dipilih.
                   </p>
                 ) : (
@@ -1265,12 +1275,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                         key={item.categoryId}
                         className="flex items-center justify-between gap-3 py-1"
                       >
-                        <label className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer">
+                        <label className="min-h-[48px] inline-flex items-center gap-3 min-w-0 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={item.enabled}
                             onChange={() => handleToggleCategoryLimit(item.categoryId)}
-                            className="h-4 w-4 rounded accent-indigo-500 cursor-pointer"
+                            className="h-5 w-5 rounded accent-[#B45309] cursor-pointer shrink-0"
                           />
                           <div className="min-w-0">
                             <p
@@ -1282,7 +1292,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                             >
                               {item.categoryName}
                             </p>
-                            <p className="text-[10px] text-[var(--fh-text-muted)]">
+                            <p className="text-xs text-[var(--fh-text-secondary)]">
                               {amountOverrides[item.categoryId] !== undefined
                                 ? 'disesuaikan'
                                 : 'perkiraan awal'}
@@ -1300,7 +1310,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                               handleOverrideCategoryAmount(item.categoryId, e.target.value)
                             }
                             aria-label={`Batas anggaran ${item.categoryName}`}
-                            className="w-full rounded-lg border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-2.5 py-1.5 text-right text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict disabled:opacity-45"
+                            className="min-h-[48px] w-full rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-2.5 text-right text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict disabled:opacity-45"
                           />
                         </div>
                       </div>
@@ -1311,27 +1321,25 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
 
               {/* TABUNGAN */}
               <div className="space-y-1.5 pt-3 border-t border-[var(--fh-border)]">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="uppercase tracking-[0.06em] text-[var(--fh-mint)]">
-                    Tabungan · {savingsPct}%
-                  </span>
-                  <span className="font-mono text-[var(--fh-mint)]">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-[var(--fh-mint)]">Tabungan · {savingsPct}%</span>
+                  <span className="font-mono text-[var(--fh-mint)] tabular-nums-strict">
                     {formatIDR(plan.savingsAmount)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-[var(--fh-text-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Flag className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
+                    <Flag className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
                     {targetType === 'NONE' ? 'Tabungan Umum' : `${targetName} (baru)`}
                   </span>
-                  <span className="font-mono font-semibold text-[var(--fh-text)]">
+                  <span className="font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict">
                     {formatIDR(plan.savingsAmount)}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-3 border-t border-[var(--fh-border-strong)] text-xs font-semibold">
-                <span className="text-[var(--fh-text-muted)]">
+                <span className="text-[var(--fh-text-secondary)]">
                   Total teralokasi ({plan.allEnabledLimits.length} kategori + tabungan)
                 </span>
                 <span className="font-mono text-[var(--fh-text)] tabular-nums-strict">
@@ -1341,7 +1349,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
             </div>
 
             {!canManageFinance && (
-              <p className="text-[11px] text-[var(--fh-amber)] text-center">
+              <p className="text-xs text-[var(--fh-amber)] text-center">
                 Peran Anda di workspace ini hanya dapat menyimpan rasio Smart Budget pribadi tanpa
                 mengubah batas anggaran tim.
               </p>
@@ -1357,15 +1365,17 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 <Button
                   type="button"
                   variant="secondary"
+                  size="md"
                   onClick={() => setStep((s) => (s - 1) as WizardStep)}
                   aria-label="Langkah sebelumnya"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 </Button>
               )}
               <Button
                 type="button"
                 variant="primary"
+                size="md"
                 className="flex-1"
                 onClick={() => setStep((s) => (s + 1) as WizardStep)}
               >
@@ -1373,7 +1383,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 {step === 2 && 'Lanjut ke bagi'}
                 {step === 3 && 'Lanjut ke target'}
                 {step === 4 && 'Lanjut ke struk'}
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           ) : (
@@ -1382,20 +1392,22 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 <Button
                   type="button"
                   variant="secondary"
+                  size="md"
                   disabled={saving}
                   onClick={() => setStep(4)}
                   aria-label="Kembali ke target"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
                   variant="primary"
+                  size="md"
                   className="flex-1"
                   disabled={saving}
                   onClick={() => void handleSubmit(true)}
                 >
-                  <Receipt className="h-4 w-4" />
+                  <Receipt className="h-4 w-4" aria-hidden="true" />
                   {saving
                     ? 'Menyimpan...'
                     : canManageFinance && plan.allEnabledLimits.length > 0
@@ -1407,7 +1419,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSubmit(false)}
-                className="w-full py-2 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[48px] rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer disabled:opacity-50"
               >
                 Simpan rasio saja, tanpa batas kategori
               </button>
@@ -1423,9 +1435,9 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
  * Compact icon header helper kept internal for clarity.
  */
 export function SmartBudgetStepIcon({ step }: { step: WizardStep }) {
-  if (step === 1) return <Wallet className="h-3.5 w-3.5" />;
-  if (step === 2) return <Layers className="h-3.5 w-3.5" />;
-  if (step === 3) return <Sliders className="h-3.5 w-3.5" />;
-  if (step === 4) return <Flag className="h-3.5 w-3.5" />;
-  return <Receipt className="h-3.5 w-3.5" />;
+  if (step === 1) return <Wallet className="h-4 w-4" aria-hidden="true" />;
+  if (step === 2) return <Layers className="h-4 w-4" aria-hidden="true" />;
+  if (step === 3) return <Sliders className="h-4 w-4" aria-hidden="true" />;
+  if (step === 4) return <Flag className="h-4 w-4" aria-hidden="true" />;
+  return <Receipt className="h-4 w-4" aria-hidden="true" />;
 }

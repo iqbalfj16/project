@@ -3,22 +3,29 @@ import {
   ArrowLeftRight,
   Bell,
   Building2,
+  Check,
   CheckSquare,
   ChevronDown,
+  ChevronRight,
+  Download,
   FileBarChart2,
+  Grid2x2,
+  History,
   Home,
   LayoutDashboard,
+  Lock,
   LogOut,
-  Menu,
   Moon,
   PieChart,
   Plus,
+  Repeat,
   Search,
   Sparkles,
   Sun,
   Target,
   User as UserIcon,
   Wallet,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -27,13 +34,17 @@ import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { registerAndroidBackButton } from '../../lib/capacitor';
 import type { AppPage } from '../../types/finance';
 import { getRoleLabel, getWorkspaceTypeLabel } from '../../utils/formatters';
+import { useResolvedProfilePhoto } from '../../utils/profileAvatar';
 import { AppUpdateBanner, OfflineBanner, PWAInstallButton } from '../pwa/PWAInstallButton';
 import { ConfirmDialog } from '../ui/DesignSystem';
 import { GlobalSearchModal } from './GlobalSearchModal';
 
+export type SubFocusKey = 'anggaran' | 'smart-budget' | 'profil' | 'keamanan' | 'backup' | null;
+
 interface AppShellProps {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
+  onSubFocusChange?: (subFocus: SubFocusKey) => void;
   onOpenQuickAdd: () => void;
   unreadNotificationsCount?: number;
   hasOverlayOpen?: boolean;
@@ -42,10 +53,15 @@ interface AppShellProps {
 }
 
 interface NavItem {
+  key: string;
   id: AppPage;
   label: string;
+  description: string;
   icon: typeof LayoutDashboard;
   badgeCount?: number;
+  badgeText?: string;
+  subFocus?: Exclude<SubFocusKey, null>;
+  matchPages?: AppPage[];
 }
 
 interface NavSection {
@@ -53,9 +69,33 @@ interface NavSection {
   items: NavItem[];
 }
 
+const RENCANA_PAGES: readonly AppPage[] = [
+  'budgets',
+  'categories',
+  'goals',
+  'bills',
+  'installments',
+];
+const LAINNYA_PAGES: readonly AppPage[] = [
+  'accounts',
+  'reports',
+  'finance-ai',
+  'approvals',
+  'notifications',
+  'workspaces',
+  'audit-trail',
+  'users',
+  'debts',
+  'receivables',
+  'assets',
+  'documents',
+  'profile',
+];
+
 export function AppShell({
   activePage,
   onNavigate,
+  onSubFocusChange,
   onOpenQuickAdd,
   unreadNotificationsCount = 0,
   hasOverlayOpen = false,
@@ -63,6 +103,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { userProfile, firebaseUser, logout } = useAuth();
+  const resolvedPhotoUrl = useResolvedProfilePhoto(firebaseUser?.uid, userProfile?.photoURL);
   const { theme, toggleTheme } = useTheme();
   const {
     workspaceRefs,
@@ -74,10 +115,20 @@ export function AppShell({
   } = useWorkspace();
 
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [rencanaMenuOpen, setRencanaMenuOpen] = useState(false);
+  const [lainnyaMenuOpen, setLainnyaMenuOpen] = useState(false);
+  const [subFocus, setSubFocus] = useState<SubFocusKey>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const wsDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Clear sub-focus highlight when navigating to a distinct primary route
+  useEffect(() => {
+    if (activePage !== 'budgets' && activePage !== 'profile') {
+      setSubFocus(null);
+      onSubFocusChange?.(null);
+    }
+  }, [activePage, onSubFocusChange]);
 
   // Close workspace dropdown on outside click or Escape
   useEffect(() => {
@@ -97,6 +148,19 @@ export function AppShell({
       window.removeEventListener('keydown', onEscape);
     };
   }, [wsDropdownOpen]);
+
+  // Close Rencana / Lainnya sheets on Escape
+  useEffect(() => {
+    if (!rencanaMenuOpen && !lainnyaMenuOpen) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRencanaMenuOpen(false);
+        setLainnyaMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [rencanaMenuOpen, lainnyaMenuOpen]);
 
   // Global keyboard shortcut Cmd/Ctrl + K for quick search
   useEffect(() => {
@@ -120,8 +184,12 @@ export function AppShell({
         setSearchOpen(false);
         return true;
       }
-      if (mobileMenuOpen) {
-        setMobileMenuOpen(false);
+      if (rencanaMenuOpen) {
+        setRencanaMenuOpen(false);
+        return true;
+      }
+      if (lainnyaMenuOpen) {
+        setLainnyaMenuOpen(false);
         return true;
       }
       if (wsDropdownOpen) {
@@ -141,7 +209,8 @@ export function AppShell({
   }, [
     confirmLogout,
     searchOpen,
-    mobileMenuOpen,
+    rencanaMenuOpen,
+    lainnyaMenuOpen,
     wsDropdownOpen,
     hasOverlayOpen,
     onDismissOverlay,
@@ -150,66 +219,219 @@ export function AppShell({
   ]);
 
   const pendingCount = transactions.filter((t) => t.approvalStatus === 'PENDING').length;
+  const totalAttentionCount = pendingCount + unreadNotificationsCount;
 
-  const navSections: NavSection[] = [
+  const rencanaItems: NavItem[] = [
     {
-      title: 'Ringkasan & Analitik',
-      items: [
-        { id: 'dashboard', label: 'Ringkasan', icon: LayoutDashboard },
-        { id: 'reports', label: 'Laporan Keuangan', icon: FileBarChart2 },
-        { id: 'finance-ai', label: 'Finance AI', icon: Sparkles },
-      ],
+      key: 'rencana-anggaran',
+      id: 'budgets',
+      label: 'Anggaran',
+      description: 'Batas pengeluaran bulanan, tahunan, dan kategori',
+      icon: PieChart,
+      subFocus: 'anggaran',
+      matchPages: ['budgets', 'categories'],
     },
     {
-      title: 'Operasional Keuangan',
+      key: 'rencana-smart-budget',
+      id: 'budgets',
+      label: 'Smart Budget',
+      description: 'Atur alokasi rasio pos kebutuhan dan tabungan',
+      icon: Wand2,
+      subFocus: 'smart-budget',
+    },
+    {
+      key: 'rencana-target',
+      id: 'goals',
+      label: 'Target Tabungan',
+      description: 'Pantau progres dana darurat dan impian keluarga',
+      icon: Target,
+    },
+    {
+      key: 'rencana-berulang',
+      id: 'bills',
+      label: 'Transaksi Berulang',
+      description: 'Kelola tagihan rutin dan pemasukan terjadwal',
+      icon: Repeat,
+      matchPages: ['bills', 'installments'],
+    },
+  ];
+
+  const lainnyaSections: NavSection[] = [
+    {
+      title: 'Keuangan & Analitik',
       items: [
-        { id: 'transactions', label: 'Transaksi', icon: ArrowLeftRight },
-        { id: 'accounts', label: 'Akun Keuangan', icon: Wallet },
-        { id: 'budgets', label: 'Anggaran & Kategori', icon: PieChart },
-        { id: 'goals', label: 'Target Tabungan', icon: Target },
         {
+          key: 'lainnya-akun',
+          id: 'accounts',
+          label: 'Akun Keuangan',
+          description: 'Rekening bank, dompet digital, kas, dan saldo awal',
+          icon: Wallet,
+        },
+        {
+          key: 'lainnya-laporan',
+          id: 'reports',
+          label: 'Laporan Keuangan',
+          description: 'Arus kas, ringkasan kategori, dan ekspor PDF/CSV',
+          icon: FileBarChart2,
+        },
+        {
+          key: 'lainnya-finance-ai',
+          id: 'finance-ai',
+          label: 'Finance AI',
+          description: 'Asisten analisis keuangan dan tanya jawab data',
+          icon: Sparkles,
+        },
+        {
+          key: 'lainnya-persetujuan',
           id: 'approvals',
           label: 'Persetujuan',
+          description: 'Tinjau pengajuan transaksi anggota ruang kerja',
           icon: CheckSquare,
           badgeCount: pendingCount > 0 ? pendingCount : undefined,
+          badgeText: pendingCount > 0 ? `${pendingCount} menunggu` : undefined,
+        },
+        {
+          key: 'lainnya-notifikasi',
+          id: 'notifications',
+          label: 'Notifikasi',
+          description: 'Peringatan anggaran, tagihan jatuh tempo, dan info',
+          icon: Bell,
+          badgeCount: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+          badgeText: unreadNotificationsCount > 0 ? `${unreadNotificationsCount} baru` : undefined,
         },
       ],
     },
     {
-      title: 'Ruang Kerja & Akun',
+      title: 'Ruang Kerja & Audit',
       items: [
         {
-          id: 'notifications',
-          label: 'Notifikasi',
-          icon: Bell,
-          badgeCount: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+          key: 'lainnya-ruang-kerja',
+          id: 'workspaces',
+          label: 'Ruang Kerja',
+          description: 'Sinkronisasi keluarga, undangan, dan hak akses anggota',
+          icon: Building2,
+          matchPages: ['workspaces', 'users'],
         },
-        { id: 'workspaces', label: 'Ruang Kerja', icon: Building2 },
-        { id: 'profile', label: 'Profil & Keamanan', icon: UserIcon },
+        {
+          key: 'lainnya-audit',
+          id: 'audit-trail',
+          label: 'Jejak Audit',
+          description: 'Riwayat aktivitas perubahan data ruang kerja',
+          icon: History,
+        },
+      ],
+    },
+    {
+      title: 'Profil, Keamanan & Data',
+      items: [
+        {
+          key: 'lainnya-profil',
+          id: 'profile',
+          label: 'Profil',
+          description: 'Nama tampilan, tema aplikasi, dan panduan awal',
+          icon: UserIcon,
+          subFocus: 'profil',
+        },
+        {
+          key: 'lainnya-keamanan',
+          id: 'profile',
+          label: 'Keamanan',
+          description: 'Kunci PIN, sidik jari, layar privasi, dan sandi akun',
+          icon: Lock,
+          subFocus: 'keamanan',
+        },
+        {
+          key: 'lainnya-backup',
+          id: 'profile',
+          label: 'Backup & Pulihkan',
+          description: 'Ekspor cadangan terenkripsi dan pemulihan data',
+          icon: Download,
+          subFocus: 'backup',
+        },
       ],
     },
   ];
 
-  const allNavItems = navSections.flatMap((section) => section.items);
+  const desktopSections: NavSection[] = [
+    {
+      title: 'Utama',
+      items: [
+        {
+          key: 'utama-beranda',
+          id: 'dashboard',
+          label: 'Beranda',
+          description: 'Ringkasan saldo dan aktivitas terkini',
+          icon: LayoutDashboard,
+        },
+        {
+          key: 'utama-transaksi',
+          id: 'transactions',
+          label: 'Transaksi',
+          description: 'Buku kas masuk, keluar, dan transfer',
+          icon: ArrowLeftRight,
+          matchPages: ['transactions', 'add-transaction'],
+        },
+      ],
+    },
+    {
+      title: 'Rencana',
+      items: rencanaItems,
+    },
+    ...lainnyaSections,
+  ];
 
-  const currentNavLabel = allNavItems.find((n) => n.id === activePage)?.label ?? 'Ringkasan';
+  const allNavItems = desktopSections.flatMap((section) => section.items);
+
+  const isNavItemActive = (item: NavItem): boolean => {
+    const matched = item.matchPages ? item.matchPages.includes(activePage) : activePage === item.id;
+    if (!matched) return false;
+    if (item.subFocus) {
+      if (subFocus) return subFocus === item.subFocus;
+      return item.subFocus === 'anggaran' || item.subFocus === 'profil';
+    }
+    return true;
+  };
+
+  const currentNavLabel =
+    allNavItems.find((item) => isNavItemActive(item))?.label ??
+    (activePage === 'categories'
+      ? 'Anggaran'
+      : activePage === 'installments'
+        ? 'Transaksi Berulang'
+        : activePage === 'audit-trail'
+          ? 'Jejak Audit'
+          : 'Beranda');
+
+  const isBerandaActive = activePage === 'dashboard';
+  const isTransaksiActive = activePage === 'transactions' || activePage === 'add-transaction';
+  const isRencanaActive = RENCANA_PAGES.includes(activePage);
+  const isLainnyaActive = LAINNYA_PAGES.includes(activePage);
+
+  const handleSelectNavItem = (item: NavItem) => {
+    const nextFocus = item.subFocus ?? null;
+    setSubFocus(nextFocus);
+    onSubFocusChange?.(nextFocus);
+    setRencanaMenuOpen(false);
+    setLainnyaMenuOpen(false);
+    onNavigate(item.id);
+  };
 
   const displayName = userProfile?.displayName || firebaseUser?.displayName || 'Pengguna';
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[var(--fh-bg)] text-[var(--fh-text)] flex">
       {/* Desktop Sidebar */}
-      <aside className="fh-no-print hidden md:flex md:w-64 lg:w-68 flex-col border-r border-[var(--fh-border)] bg-[var(--fh-surface-1)] shrink-0 sticky top-0 h-screen">
+      <aside className="fh-no-print hidden md:flex md:w-68 lg:w-72 flex-col border-r border-[var(--fh-border)] bg-[var(--fh-surface-1)] shrink-0 sticky top-0 h-screen">
         {/* Brand */}
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-[var(--fh-border)] shrink-0">
-          <div className="h-9 w-9 rounded-[12px] bg-[#0B1324] dark:bg-[#162342] border border-[#E5C158]/40 flex items-center justify-center text-[#E5C158] font-display text-xs font-bold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] shrink-0">
+        <div className="min-h-[64px] px-5 py-3 flex items-center gap-3 border-b border-[var(--fh-border)] shrink-0">
+          <div className="h-10 w-10 rounded-[12px] bg-[#111A2E] border border-[#60A5FA]/35 flex items-center justify-center text-[#60A5FA] font-display text-xs font-bold tracking-tight shrink-0">
             FH
           </div>
           <div className="min-w-0">
             <span className="font-display text-sm font-bold tracking-tight text-[var(--fh-text)] whitespace-nowrap block">
               FINANCE HUB
             </span>
-            <span className="text-[10px] font-medium tracking-wider uppercase text-[var(--fh-text-muted)] block">
+            <span className="text-xs font-medium text-[var(--fh-text-muted)] block truncate">
               Manajemen Keuangan
             </span>
           </div>
@@ -220,23 +442,25 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setWsDropdownOpen((v) => !v)}
-            className="w-full min-h-[48px] flex items-center justify-between gap-2 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3 py-2 text-left hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
+            aria-expanded={wsDropdownOpen}
+            aria-label={`Ruang kerja aktif ${activeWorkspace?.name ?? 'Memuat'}, ketuk untuk mengganti`}
+            className="w-full min-h-[48px] flex items-center justify-between gap-2 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] px-3 py-2 text-left hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="h-8 w-8 rounded-[10px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
                 {activeWorkspace?.type === 'FAMILY' ? (
-                  <Home className="h-4 w-4" strokeWidth={1.75} />
+                  <Home className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 ) : activeWorkspace?.type === 'BUSINESS' ? (
-                  <Building2 className="h-4 w-4" strokeWidth={1.75} />
+                  <Building2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 ) : (
-                  <UserIcon className="h-4 w-4" strokeWidth={1.75} />
+                  <UserIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
                   {activeWorkspace?.name ?? 'Memuat Ruang Kerja...'}
                 </p>
-                <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
+                <p className="text-xs text-[var(--fh-text-muted)] truncate">
                   {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'IDR'} ·{' '}
                   {getRoleLabel(memberRole)}
                 </p>
@@ -247,12 +471,13 @@ export function AppShell({
                 wsDropdownOpen ? 'rotate-180' : ''
               }`}
               strokeWidth={1.75}
+              aria-hidden="true"
             />
           </button>
 
           {wsDropdownOpen && (
-            <div className="absolute left-4 right-4 top-[calc(100%-4px)] z-40 rounded-[16px] fh-surface-card fh-surface-modal p-1.5">
-              <div className="max-h-56 overflow-y-auto space-y-0.5">
+            <div className="absolute left-4 right-4 top-[calc(100%-4px)] z-40 rounded-[16px] fh-surface-card fh-surface-modal p-2">
+              <div className="max-h-60 overflow-y-auto space-y-1">
                 {workspaceRefs.map((ws) => {
                   const isActive = ws.workspaceId === activeWorkspaceId;
                   return (
@@ -263,43 +488,60 @@ export function AppShell({
                         setWsDropdownOpen(false);
                         await switchWorkspace(ws.workspaceId);
                       }}
-                      className={`w-full min-h-[44px] flex items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                      className={`w-full min-h-[48px] flex items-center justify-between gap-2.5 rounded-[12px] px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[var(--fh-accent)] text-white'
+                          ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
                           : 'text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
                       }`}
                     >
-                      {ws.type === 'FAMILY' ? (
-                        <Home className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                      ) : ws.type === 'BUSINESS' ? (
-                        <Building2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                      ) : (
-                        <UserIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold truncate">{ws.name}</p>
-                        <p
-                          className={`text-[10px] truncate ${
-                            isActive ? 'text-white/80' : 'text-[var(--fh-text-muted)]'
-                          }`}
-                        >
-                          {getWorkspaceTypeLabel(ws.type)} · {getRoleLabel(ws.role)}
-                        </p>
-                      </div>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {ws.type === 'FAMILY' ? (
+                          <Home
+                            className="h-4 w-4 shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        ) : ws.type === 'BUSINESS' ? (
+                          <Building2
+                            className="h-4 w-4 shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <UserIcon
+                            className="h-4 w-4 shrink-0"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold truncate">{ws.name}</span>
+                          <span
+                            className={`block text-xs truncate ${
+                              isActive
+                                ? 'text-white/85 dark:text-[#0A1020]/80'
+                                : 'text-[var(--fh-text-muted)]'
+                            }`}
+                          >
+                            {getWorkspaceTypeLabel(ws.type)} · {getRoleLabel(ws.role)}
+                          </span>
+                        </span>
+                      </span>
+                      {isActive && <Check className="h-4 w-4 shrink-0" strokeWidth={2.2} />}
                     </button>
                   );
                 })}
               </div>
-              <div className="mt-1 pt-1 border-t border-[var(--fh-border)]">
+              <div className="mt-1.5 pt-1.5 border-t border-[var(--fh-border)]">
                 <button
                   type="button"
                   onClick={() => {
                     setWsDropdownOpen(false);
                     onNavigate('workspaces');
                   }}
-                  className="w-full min-h-[40px] flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)] cursor-pointer"
+                  className="w-full min-h-[48px] flex items-center gap-2 rounded-[12px] px-3 py-2 text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)] cursor-pointer"
                 >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   Kelola / Buat Ruang Kerja
                 </button>
               </div>
@@ -309,25 +551,26 @@ export function AppShell({
 
         {/* Grouped Navigation Links */}
         <nav aria-label="Navigasi utama" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {navSections.map((section) => (
+          {desktopSections.map((section) => (
             <div key={section.title}>
-              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+              <p className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                 {section.title}
               </p>
               <div className="space-y-1">
                 {section.items.map((item) => {
                   const Icon = item.icon;
-                  const isActive = activePage === item.id;
+                  const isActive = isNavItemActive(item);
                   const isGoldAccent = item.id === 'finance-ai';
                   return (
                     <button
-                      key={item.id}
+                      key={item.key}
                       type="button"
-                      onClick={() => onNavigate(item.id)}
-                      className={`relative w-full min-h-[44px] flex items-center justify-between gap-3 rounded-[14px] px-3.5 text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
+                      onClick={() => handleSelectNavItem(item)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`relative w-full min-h-[48px] flex items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
                         isActive
-                          ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border border-blue-500/25 font-semibold'
-                          : 'text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]/70 hover:text-[var(--fh-text)] border border-transparent'
+                          ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border border-[#1D4ED8]/25 dark:border-[#60A5FA]/35 font-bold'
+                          : 'text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]/70 hover:text-[var(--fh-text)] border border-transparent font-medium'
                       }`}
                     >
                       {isActive && (
@@ -345,12 +588,13 @@ export function AppShell({
                                 ? 'text-[var(--fh-gold)]'
                                 : 'text-[var(--fh-text-muted)]'
                           }`}
-                          strokeWidth={isActive ? 2 : 1.75}
+                          strokeWidth={isActive ? 2.2 : 1.75}
+                          aria-hidden="true"
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.badgeCount !== undefined && (
-                        <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] text-[11px] font-mono tabular-nums-strict font-semibold flex items-center justify-center">
+                        <span className="min-w-[24px] min-h-[24px] px-2 rounded-[8px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] text-xs tabular-nums-strict font-semibold flex items-center justify-center shrink-0">
                           {item.badgeCount}
                         </span>
                       )}
@@ -369,12 +613,17 @@ export function AppShell({
         <div className="p-4 border-t border-[var(--fh-border)] flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => onNavigate('profile')}
-            className="min-h-[44px] flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 cursor-pointer"
+            onClick={() => {
+              setSubFocus('profil');
+              onSubFocusChange?.('profil');
+              onNavigate('profile');
+            }}
+            aria-label={`Buka profil ${displayName}`}
+            className="min-h-[48px] flex-1 flex items-center gap-2.5 min-w-0 rounded-[12px] px-1.5 text-left hover:bg-[var(--fh-surface-3)]/60 cursor-pointer"
           >
-            {userProfile?.photoURL ? (
+            {resolvedPhotoUrl ? (
               <img
-                src={userProfile.photoURL}
+                src={resolvedPhotoUrl}
                 alt={displayName}
                 referrerPolicy="no-referrer"
                 className="h-9 w-9 rounded-full object-cover shrink-0 border border-[var(--fh-border-strong)]"
@@ -386,7 +635,7 @@ export function AppShell({
             )}
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[var(--fh-text)] truncate">{displayName}</p>
-              <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
+              <p className="text-xs text-[var(--fh-text-muted)] truncate">
                 {getRoleLabel(memberRole)}
               </p>
             </div>
@@ -395,21 +644,21 @@ export function AppShell({
             type="button"
             onClick={() => setConfirmLogout(true)}
             aria-label="Keluar dari akun"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
+            className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer shrink-0"
           >
-            <LogOut className="h-4 w-4" strokeWidth={1.75} />
+            <LogOut className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </aside>
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar (Clean 3-zone header with Android edge-to-edge safe-area support) */}
+        {/* Top Bar (Clean 3-zone header; mobile omits Catat button because + Catat lives in bottom bar) */}
         <header className="fh-no-print sticky top-0 z-30 pt-safe fh-glass-panel border-b border-[var(--fh-border)]">
-          <div className="h-14 md:h-16 px-4 md:px-8 flex items-center justify-between gap-3">
+          <div className="min-h-[60px] md:min-h-[64px] px-4 md:px-8 py-2 flex items-center justify-between gap-2.5">
             {/* Zone 1: Brand / Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="md:hidden h-8 w-8 rounded-[10px] bg-[#0B1324] dark:bg-[#162342] border border-[#E5C158]/40 text-[#E5C158] font-display text-[11px] font-bold flex items-center justify-center shrink-0">
+              <span className="md:hidden h-9 w-9 rounded-[12px] bg-[#111A2E] border border-[#60A5FA]/35 text-[#60A5FA] font-display text-xs font-bold flex items-center justify-center shrink-0">
                 FH
               </span>
               <div className="min-w-0">
@@ -420,52 +669,63 @@ export function AppShell({
                   <span className="hidden sm:inline" aria-hidden="true">
                     /
                   </span>
-                  <span className="font-display font-semibold text-[var(--fh-text)] text-sm truncate">
+                  <span className="font-display font-bold text-[var(--fh-text)] text-sm sm:text-base truncate">
                     {currentNavLabel}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Zone 2: Quick Search Trigger */}
+            {/* Zone 2: Desktop / Tablet Quick Search Trigger */}
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Cari transaksi, akun, atau anggaran"
-              className="hidden sm:flex items-center justify-between gap-3 min-h-[40px] w-full max-w-xs rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)]/80 px-3.5 text-xs text-[var(--fh-text-muted)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
+              className="hidden sm:flex items-center justify-between gap-3 min-h-[48px] w-full max-w-xs rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)]/90 px-3.5 text-xs text-[var(--fh-text-muted)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span className="truncate">Cari transaksi atau akun...</span>
               </span>
-              <span className="hidden lg:inline text-[10px] font-mono text-[var(--fh-text-muted)] shrink-0">
+              <span className="hidden lg:inline text-xs font-medium text-[var(--fh-text-muted)] shrink-0">
                 Ctrl+K
               </span>
             </button>
 
-            {/* Zone 3: Primary Actions */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Zone 3: Header Utility Actions (Catat button strictly hidden on mobile) */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                aria-label="Pencarian cepat"
-                className="sm:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] transition-colors cursor-pointer"
+                aria-label="Cari transaksi, akun, atau anggaran"
+                className="sm:hidden min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
               >
-                <Search className="h-4 w-4" strokeWidth={1.75} />
+                <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('notifications')}
-                aria-label="Pusat Notifikasi"
-                className={`relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border transition-colors cursor-pointer ${
+                onClick={() => {
+                  setRencanaMenuOpen(false);
+                  setLainnyaMenuOpen(false);
+                  onNavigate('notifications');
+                }}
+                aria-label={
+                  unreadNotificationsCount > 0
+                    ? `Pusat notifikasi, ${unreadNotificationsCount} belum dibaca`
+                    : 'Pusat notifikasi'
+                }
+                className={`relative min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
                   activePage === 'notifications'
-                    ? 'border-blue-500/35 bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                    ? 'border-[#1D4ED8]/35 dark:border-[#60A5FA]/40 bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
                     : 'border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)]'
                 }`}
               >
-                <Bell className="h-4 w-4" strokeWidth={1.75} />
+                <Bell className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--fh-amber)] text-slate-950 text-[10px] font-mono font-bold flex items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 min-w-[20px] min-h-[20px] px-1 rounded-full bg-[#B45309] text-white dark:bg-[#FBBF24] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold flex items-center justify-center"
+                  >
                     {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
                   </span>
                 )}
@@ -474,149 +734,271 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
+                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
               >
                 {theme === 'dark' ? (
-                  <Sun className="h-4 w-4 text-[var(--fh-gold)]" strokeWidth={1.75} />
+                  <Sun
+                    className="h-4 w-4 text-[var(--fh-gold)]"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Moon className="h-4 w-4" strokeWidth={1.75} />
+                  <Moon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={onOpenQuickAdd}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-[14px] bg-[#2563EB] dark:bg-[#3B82F6] px-3.5 md:px-4 text-xs font-semibold text-white border border-blue-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden md:inline-flex min-h-[48px] items-center gap-2 rounded-[12px] bg-[#1D4ED8] text-white hover:bg-[#1E40AF] dark:bg-[#60A5FA] dark:text-[#0A1020] dark:hover:bg-[#93C5FD] px-4 text-sm font-semibold border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer"
               >
-                <Plus className="h-4 w-4" strokeWidth={2} />
-                <span className="hidden sm:inline">Catat Transaksi</span>
-                <span className="sm:hidden">Catat</span>
+                <Plus className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
+                <span>Catat Transaksi</span>
               </button>
             </div>
           </div>
         </header>
 
         {/* Main Content Viewport */}
-        <main className="flex-1 px-4 py-5 md:p-8 pb-24 md:pb-10 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 py-5 md:p-8 pb-28 md:pb-10 max-w-7xl w-full mx-auto">
           <OfflineBanner />
           <AppUpdateBanner />
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation: Beranda, Transaksi, + Catat, Rencana, Lainnya */}
       <nav
         aria-label="Navigasi seluler"
         className="fh-no-print md:hidden fixed bottom-0 left-0 right-0 z-40 fh-glass-panel border-t border-[var(--fh-border)] pb-safe"
       >
-        <div className="grid grid-cols-5 h-16 items-center">
+        <div className="grid grid-cols-5 items-stretch min-h-[68px] px-1.5 py-1.5 gap-1">
           <button
             type="button"
-            onClick={() => onNavigate('dashboard')}
-            className={`flex flex-col items-center justify-center min-h-[48px] h-full gap-1 text-[10px] font-medium cursor-pointer ${
-              activePage === 'dashboard'
-                ? 'text-[var(--fh-accent)] font-semibold'
-                : 'text-[var(--fh-text-muted)]'
+            onClick={() => {
+              setRencanaMenuOpen(false);
+              setLainnyaMenuOpen(false);
+              onNavigate('dashboard');
+            }}
+            aria-current={isBerandaActive ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+              isBerandaActive && !rencanaMenuOpen && !lainnyaMenuOpen
+                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
+                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
             }`}
           >
             <LayoutDashboard
-              className="h-5 w-5"
-              strokeWidth={activePage === 'dashboard' ? 2.1 : 1.75}
+              className="h-5 w-5 shrink-0"
+              strokeWidth={isBerandaActive ? 2.2 : 1.75}
+              aria-hidden="true"
             />
-            <span>Beranda</span>
+            <span className="truncate max-w-full">Beranda</span>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigate('transactions')}
-            className={`flex flex-col items-center justify-center min-h-[48px] h-full gap-1 text-[10px] font-medium cursor-pointer ${
-              activePage === 'transactions'
-                ? 'text-[var(--fh-accent)] font-semibold'
-                : 'text-[var(--fh-text-muted)]'
+            onClick={() => {
+              setRencanaMenuOpen(false);
+              setLainnyaMenuOpen(false);
+              onNavigate('transactions');
+            }}
+            aria-current={isTransaksiActive ? 'page' : undefined}
+            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+              isTransaksiActive && !rencanaMenuOpen && !lainnyaMenuOpen
+                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
+                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
             }`}
           >
             <ArrowLeftRight
-              className="h-5 w-5"
-              strokeWidth={activePage === 'transactions' ? 2.1 : 1.75}
+              className="h-5 w-5 shrink-0"
+              strokeWidth={isTransaksiActive ? 2.2 : 1.75}
+              aria-hidden="true"
             />
-            <span>Transaksi</span>
+            <span className="truncate max-w-full">Transaksi</span>
           </button>
 
           <button
             type="button"
-            onClick={onOpenQuickAdd}
+            onClick={() => {
+              setRencanaMenuOpen(false);
+              setLainnyaMenuOpen(false);
+              onOpenQuickAdd();
+            }}
             aria-label="Catat transaksi baru"
-            className="flex flex-col items-center justify-center min-h-[48px] h-full cursor-pointer"
+            aria-haspopup="dialog"
+            className="flex flex-col items-center justify-center min-h-[52px] px-1 py-1 rounded-[12px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
           >
-            <span className="h-11 w-11 rounded-[15px] bg-[#2563EB] dark:bg-[#3B82F6] text-white flex items-center justify-center border border-blue-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] active:scale-95 transition-transform">
-              <Plus className="h-5 w-5" strokeWidth={2.2} />
+            <span className="min-h-[48px] w-full max-w-[68px] rounded-[12px] bg-[#1D4ED8] dark:bg-[#60A5FA] text-white dark:text-[#0A1020] flex flex-col items-center justify-center gap-0.5 px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] active:scale-95 transition-transform">
+              <Plus className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+              <span className="text-xs font-bold leading-none">Catat</span>
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigate('accounts')}
-            className={`flex flex-col items-center justify-center min-h-[48px] h-full gap-1 text-[10px] font-medium cursor-pointer ${
-              activePage === 'accounts'
-                ? 'text-[var(--fh-accent)] font-semibold'
-                : 'text-[var(--fh-text-muted)]'
+            onClick={() => {
+              setLainnyaMenuOpen(false);
+              setRencanaMenuOpen((v) => !v);
+            }}
+            aria-expanded={rencanaMenuOpen}
+            aria-haspopup="dialog"
+            aria-label="Menu Rencana: Anggaran, Smart Budget, Target, dan Berulang"
+            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+              isRencanaActive || rencanaMenuOpen
+                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
+                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
             }`}
           >
-            <Wallet className="h-5 w-5" strokeWidth={activePage === 'accounts' ? 2.1 : 1.75} />
-            <span>Akun</span>
+            <PieChart
+              className="h-5 w-5 shrink-0"
+              strokeWidth={isRencanaActive || rencanaMenuOpen ? 2.2 : 1.75}
+              aria-hidden="true"
+            />
+            <span className="truncate max-w-full">Rencana</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className={`relative flex flex-col items-center justify-center min-h-[48px] h-full gap-1 text-[10px] font-medium cursor-pointer ${
-              [
-                'budgets',
-                'categories',
-                'goals',
-                'approvals',
-                'reports',
-                'notifications',
-                'finance-ai',
-                'workspaces',
-                'audit-trail',
-                'users',
-                'profile',
-              ].includes(activePage)
-                ? 'text-[var(--fh-accent)] font-semibold'
-                : 'text-[var(--fh-text-muted)]'
+            onClick={() => {
+              setRencanaMenuOpen(false);
+              setLainnyaMenuOpen((v) => !v);
+            }}
+            aria-expanded={lainnyaMenuOpen}
+            aria-haspopup="dialog"
+            aria-label={
+              totalAttentionCount > 0
+                ? `Menu Lainnya, ${totalAttentionCount} pemberitahuan menunggu`
+                : 'Menu Lainnya: Akun, Laporan, Finance AI, Ruang Kerja, Audit, Profil, Keamanan, dan Backup'
+            }
+            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+              isLainnyaActive || lainnyaMenuOpen
+                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
+                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
             }`}
           >
-            <span className="relative">
-              <Menu className="h-5 w-5" strokeWidth={1.75} />
-              {pendingCount + unreadNotificationsCount > 0 && (
-                <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-[var(--fh-amber)] text-slate-950 text-[9px] font-mono font-bold flex items-center justify-center">
-                  {pendingCount + unreadNotificationsCount > 9
-                    ? '9+'
-                    : pendingCount + unreadNotificationsCount}
+            <span className="relative inline-flex items-center justify-center">
+              <Grid2x2
+                className="h-5 w-5 shrink-0"
+                strokeWidth={isLainnyaActive || lainnyaMenuOpen ? 2.2 : 1.75}
+                aria-hidden="true"
+              />
+              {totalAttentionCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 -right-2.5 min-w-[20px] min-h-[20px] px-1 rounded-full bg-[#B45309] text-white dark:bg-[#FBBF24] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold flex items-center justify-center"
+                >
+                  {totalAttentionCount > 9 ? '9+' : totalAttentionCount}
                 </span>
               )}
             </span>
-            <span>Menu</span>
+            <span className="truncate max-w-full">Lainnya</span>
           </button>
         </div>
       </nav>
 
-      {/* Mobile Menu Bottom Sheet */}
-      {mobileMenuOpen && (
+      {/* Rencana Bottom Sheet (Anggaran, Smart Budget, Target, Berulang) */}
+      {rencanaMenuOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu Rencana"
           className="md:hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            if (e.target === e.currentTarget) setRencanaMenuOpen(false);
           }}
         >
-          <div className="w-full rounded-t-[24px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
+          <div className="w-full rounded-t-[16px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
             <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-start justify-between gap-3 mb-4">
               <div className="min-w-0">
-                <p className="font-display text-sm font-bold text-[var(--fh-text)] truncate">
-                  {activeWorkspace?.name ?? 'Ruang Kerja'}
+                <h2 className="font-display text-base font-bold text-[var(--fh-text)]">Rencana</h2>
+                <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
+                  Kelola anggaran, Smart Budget, target tabungan, dan transaksi berulang
                 </p>
-                <p className="text-xs text-[var(--fh-text-muted)]">
+              </div>
+              <button
+                type="button"
+                onClick={() => setRencanaMenuOpen(false)}
+                aria-label="Tutup menu Rencana"
+                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] shrink-0 cursor-pointer"
+              >
+                <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {rencanaItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = isNavItemActive(item);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleSelectNavItem(item)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full min-h-[60px] flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-[#1D4ED8]/30 dark:border-[#60A5FA]/35'
+                        : 'bg-[var(--fh-surface-1)] text-[var(--fh-text)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3.5 min-w-0">
+                      <span
+                        className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
+                          isActive
+                            ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+                            : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)]'
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold leading-snug">{item.label}</span>
+                        <span className="block text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                          {item.description}
+                        </span>
+                      </span>
+                    </span>
+                    {isActive ? (
+                      <Check
+                        className="h-5 w-5 text-[var(--fh-accent)] shrink-0"
+                        strokeWidth={2.2}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ChevronRight
+                        className="h-5 w-5 text-[var(--fh-text-muted)] shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lainnya Bottom Sheet (Akun, Laporan, Finance AI, Ruang Kerja, Audit, Profil, Keamanan, Backup) */}
+      {lainnyaMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu Lainnya"
+          className="md:hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLainnyaMenuOpen(false);
+          }}
+        >
+          <div className="w-full rounded-t-[16px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[88vh] overflow-y-auto">
+            <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
+                  Menu Lainnya
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] truncate">
+                  {activeWorkspace?.name ?? 'Ruang Kerja'} ·{' '}
                   {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'IDR'} ·{' '}
                   {getRoleLabel(memberRole)}
                 </p>
@@ -625,41 +1007,45 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => {
-                    setMobileMenuOpen(false);
+                    setLainnyaMenuOpen(false);
                     setSearchOpen(true);
                   }}
-                  aria-label="Cari cepat"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] cursor-pointer"
+                  aria-label="Cari transaksi, akun, atau anggaran"
+                  className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] cursor-pointer"
                 >
-                  <Search className="h-4 w-4" strokeWidth={1.75} />
+                  <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={toggleTheme}
-                  aria-label="Ubah tema"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] cursor-pointer"
+                  aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                  className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] cursor-pointer"
                 >
                   {theme === 'dark' ? (
-                    <Sun className="h-4 w-4 text-[var(--fh-gold)]" strokeWidth={1.75} />
+                    <Sun
+                      className="h-4 w-4 text-[var(--fh-gold)]"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <Moon className="h-4 w-4" strokeWidth={1.75} />
+                    <Moon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   )}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Tutup menu"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                  onClick={() => setLainnyaMenuOpen(false)}
+                  aria-label="Tutup menu Lainnya"
+                  className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                 >
-                  <X className="h-5 w-5" strokeWidth={1.75} />
+                  <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             {/* Quick Workspace Switcher on Mobile */}
             {workspaceRefs.length > 1 && (
-              <div className="mb-4">
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+              <div className="mb-5">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                   Pindah Ruang Kerja
                 </p>
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
@@ -671,15 +1057,16 @@ export function AppShell({
                         type="button"
                         onClick={async () => {
                           await switchWorkspace(ws.workspaceId);
-                          setMobileMenuOpen(false);
+                          setLainnyaMenuOpen(false);
                         }}
-                        className={`min-h-[44px] px-3.5 rounded-[12px] text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                        className={`min-h-[48px] px-4 rounded-[12px] text-xs font-semibold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                           isActive
-                            ? 'bg-[var(--fh-accent)] text-white border-transparent'
+                            ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
                             : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]'
                         }`}
                       >
-                        {ws.name}
+                        {isActive && <Check className="h-3.5 w-3.5" strokeWidth={2.2} />}
+                        <span>{ws.name}</span>
                       </button>
                     );
                   })}
@@ -687,49 +1074,62 @@ export function AppShell({
               </div>
             )}
 
-            <div className="space-y-4">
-              {navSections.map((section) => (
+            <div className="space-y-5">
+              {lainnyaSections.map((section) => (
                 <div key={section.title}>
-                  <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                     {section.title}
                   </p>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {section.items.map((item) => {
                       const Icon = item.icon;
-                      const isActive = activePage === item.id;
+                      const isActive = isNavItemActive(item);
                       const isGoldAccent = item.id === 'finance-ai';
                       return (
                         <button
-                          key={item.id}
+                          key={item.key}
                           type="button"
-                          onClick={() => {
-                            onNavigate(item.id);
-                            setMobileMenuOpen(false);
-                          }}
-                          className={`w-full min-h-[48px] flex items-center justify-between rounded-[14px] px-4 text-sm font-medium border cursor-pointer ${
+                          onClick={() => handleSelectNavItem(item)}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`w-full min-h-[56px] flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left border transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-blue-500/25 font-semibold'
-                              : 'text-[var(--fh-text)] bg-[var(--fh-surface-1)] border-[var(--fh-border)]'
+                              ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-[#1D4ED8]/30 dark:border-[#60A5FA]/35'
+                              : 'text-[var(--fh-text)] bg-[var(--fh-surface-1)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                           }`}
                         >
-                          <span className="flex items-center gap-3">
-                            <Icon
-                              className={`h-4 w-4 ${
+                          <span className="flex items-center gap-3 min-w-0">
+                            <span
+                              className={`h-9 w-9 rounded-[12px] flex items-center justify-center shrink-0 ${
                                 isActive
-                                  ? 'text-[var(--fh-accent)]'
+                                  ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
                                   : isGoldAccent
-                                    ? 'text-[var(--fh-gold)]'
-                                    : 'text-[var(--fh-text-muted)]'
+                                    ? 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]'
+                                    : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)]'
                               }`}
-                              strokeWidth={1.75}
-                            />
-                            {item.label}
-                          </span>
-                          {item.badgeCount !== undefined && (
-                            <span className="min-w-[22px] h-5 px-1.5 rounded-full bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] text-xs font-mono font-semibold flex items-center justify-center">
-                              {item.badgeCount}
+                            >
+                              <Icon className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
                             </span>
-                          )}
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold">{item.label}</span>
+                              <span className="block text-xs text-[var(--fh-text-secondary)] leading-snug">
+                                {item.description}
+                              </span>
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            {item.badgeText && (
+                              <span className="px-2.5 py-1 rounded-[8px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] text-xs font-semibold tabular-nums-strict whitespace-nowrap">
+                                {item.badgeText}
+                              </span>
+                            )}
+                            {isActive && (
+                              <Check
+                                className="h-4 w-4 text-[var(--fh-accent)]"
+                                strokeWidth={2.2}
+                                aria-hidden="true"
+                              />
+                            )}
+                          </span>
                         </button>
                       );
                     })}
@@ -744,12 +1144,12 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => {
-                  setMobileMenuOpen(false);
+                  setLainnyaMenuOpen(false);
                   setConfirmLogout(true);
                 }}
-                className="w-full min-h-[48px] flex items-center gap-3 rounded-[14px] px-4 text-sm font-medium text-[var(--fh-coral)] bg-[var(--fh-coral-soft)] border border-rose-500/25 mt-2 cursor-pointer"
+                className="w-full min-h-[48px] flex items-center justify-center gap-2.5 rounded-[12px] px-4 text-sm font-semibold text-[#BE123C] dark:text-[#FB7185] bg-[var(--fh-coral-soft)] border border-[#BE123C]/25 dark:border-[#FB7185]/30 cursor-pointer"
               >
-                <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                <LogOut className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
                 Keluar dari Akun
               </button>
             </div>
@@ -761,7 +1161,11 @@ export function AppShell({
       <GlobalSearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onNavigate={onNavigate}
+        onNavigate={(page) => {
+          setSubFocus(null);
+          onSubFocusChange?.(null);
+          onNavigate(page);
+        }}
       />
 
       {/* Logout Confirmation Modal */}

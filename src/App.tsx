@@ -18,7 +18,7 @@ import { loadAppLockConfig, shouldTriggerAutoLock, type AppLockConfig } from './
 import { generateWorkspaceNotifications, loadNotificationState } from './utils/notificationEngine';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ToastProvider';
-import { AppShell } from './components/layout/AppShell';
+import { AppShell, type SubFocusKey } from './components/layout/AppShell';
 import { hasCompletedOnboarding } from './utils/onboardingState';
 import { RouteLoadingSkeleton } from './components/ui/LoadingStates';
 
@@ -102,6 +102,7 @@ function AuthenticatedWorkspaceApp() {
   const [activePage, setActivePage] = useState<AppPage>(() =>
     capturePendingInviteFromUrl() || peekPendingInviteCode() ? 'workspaces' : 'dashboard'
   );
+  const [subFocus, setSubFocus] = useState<SubFocusKey>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddType, setQuickAddType] = useState<TransactionType>('EXPENSE');
   const [quickAddAccountId, setQuickAddAccountId] = useState<string | undefined>(undefined);
@@ -111,6 +112,7 @@ function AuthenticatedWorkspaceApp() {
 
   const [appLockConfig, setAppLockConfig] = useState<AppLockConfig>(() => loadAppLockConfig(uid));
   const [isAppLocked, setIsAppLocked] = useState<boolean>(() => loadAppLockConfig(uid).enabled);
+  const [privacyCurtainVisible, setPrivacyCurtainVisible] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
     () => Boolean(uid) && !hasCompletedOnboarding(uid)
   );
@@ -137,10 +139,14 @@ function AuthenticatedWorkspaceApp() {
   useEffect(() => {
     if (!uid) return;
     const handleVisibilityChange = () => {
+      const cfg = loadAppLockConfig(uid);
       if (document.visibilityState === 'hidden') {
         backgroundedAtRef.current = Date.now();
+        if (cfg.privacyScreenEnabled) {
+          setPrivacyCurtainVisible(true);
+        }
       } else if (document.visibilityState === 'visible') {
-        const cfg = loadAppLockConfig(uid);
+        setPrivacyCurtainVisible(false);
         if (shouldTriggerAutoLock(cfg, backgroundedAtRef.current, Date.now())) {
           setIsAppLocked(true);
         }
@@ -149,6 +155,7 @@ function AuthenticatedWorkspaceApp() {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     const unregisterResume = registerAppResumeListener(() => {
+      setPrivacyCurtainVisible(false);
       const cfg = loadAppLockConfig(uid);
       if (shouldTriggerAutoLock(cfg, backgroundedAtRef.current, Date.now())) {
         setIsAppLocked(true);
@@ -218,6 +225,19 @@ function AuthenticatedWorkspaceApp() {
       case 'add-transaction':
         return (
           <TransactionsView
+            key="transactions"
+            initialTab="LEDGER"
+            onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
+            onOpenTransfer={() => openQuickAddModal('TRANSFER')}
+            onNavigateAccounts={() => setActivePage('accounts')}
+          />
+        );
+      case 'bills':
+      case 'installments':
+        return (
+          <TransactionsView
+            key={activePage}
+            initialTab="RECURRING"
             onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
             onOpenTransfer={() => openQuickAddModal('TRANSFER')}
             onNavigateAccounts={() => setActivePage('accounts')}
@@ -231,7 +251,12 @@ function AuthenticatedWorkspaceApp() {
       case 'categories':
         return <BudgetsAndCategoriesView onNavigate={setActivePage} />;
       case 'goals':
-        return <SavingsGoalsView onNavigateAccounts={() => setActivePage('accounts')} />;
+        return (
+          <SavingsGoalsView
+            onNavigateAccounts={() => setActivePage('accounts')}
+            onNavigate={setActivePage}
+          />
+        );
       case 'approvals':
         return <ApprovalsView />;
       case 'reports':
@@ -246,16 +271,28 @@ function AuthenticatedWorkspaceApp() {
       case 'finance-ai':
         return <FinanceAIView />;
       case 'workspaces':
-      case 'audit-trail':
       case 'users':
-        return <WorkspacesView />;
-      case 'profile':
+        return <WorkspacesView key="workspaces" initialSection="ALL" />;
+      case 'audit-trail':
+        return <WorkspacesView key="audit-trail" initialSection="AUDIT" />;
+      case 'profile': {
+        const initialProfileSection =
+          subFocus === 'keamanan'
+            ? 'KEAMANAN'
+            : subFocus === 'backup'
+              ? 'BACKUP'
+              : subFocus === 'profil'
+                ? 'PROFIL'
+                : 'ALL';
         return (
           <ProfileSettingsView
+            key={initialProfileSection}
+            initialSection={initialProfileSection}
             onAppLockConfigChanged={refreshAppLockConfig}
             onOpenOnboarding={() => setOnboardingOpen(true)}
           />
         );
+      }
       default:
         return (
           <DashboardView
@@ -272,6 +309,7 @@ function AuthenticatedWorkspaceApp() {
       <AppShell
         activePage={activePage}
         onNavigate={setActivePage}
+        onSubFocusChange={setSubFocus}
         onOpenQuickAdd={() => openQuickAddModal('EXPENSE')}
         unreadNotificationsCount={unreadNotificationsCount}
         hasOverlayOpen={quickAddOpen || onboardingOpen}
@@ -323,6 +361,19 @@ function AuthenticatedWorkspaceApp() {
           />
         </Suspense>
       )}
+
+      {privacyCurtainVisible && appLockConfig.privacyScreenEnabled && !isAppLocked && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[95] bg-[#0A1020] flex flex-col items-center justify-center gap-3 p-6 text-center"
+        >
+          <div className="h-14 w-14 rounded-[16px] bg-[#111A2E] border border-[#60A5FA]/35 text-[#60A5FA] font-display font-bold flex items-center justify-center text-base">
+            FH
+          </div>
+          <p className="font-display text-sm font-bold text-[#F1F5F9]">FINANCE HUB</p>
+          <p className="text-xs text-[#A7B4C8]">Layar Privasi Aktif Saat Di Latar Belakang</p>
+        </div>
+      )}
     </>
   );
 }
@@ -344,7 +395,7 @@ function MainRouter() {
   if (!authReady || profileLoading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--fh-bg)] p-6">
-        <div className="h-12 w-12 rounded-[14px] bg-[#0B1324] dark:bg-[#162342] border border-[#E5C158]/40 text-[#E5C158] font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse">
+        <div className="h-12 w-12 rounded-[12px] bg-[#111A2E] border border-[#60A5FA]/35 text-[#60A5FA] font-display font-bold flex items-center justify-center text-sm mb-3 animate-pulse">
           FH
         </div>
         <p className="text-sm font-medium text-[var(--fh-text-muted)]">

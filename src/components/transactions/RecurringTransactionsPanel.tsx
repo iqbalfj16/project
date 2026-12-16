@@ -1,5 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
   CalendarClock,
   CheckCircle2,
   PauseCircle,
@@ -21,6 +24,7 @@ import {
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
   ModalShell,
+  StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
 
@@ -202,12 +206,12 @@ export function RecurringTransactionsPanel() {
       >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Repeat className="h-4 w-4 text-[var(--fh-accent)]" />
-            <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
+            <Repeat className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+            <h2 className="font-display text-sm sm:text-base font-bold text-[var(--fh-text)]">
               Jadwal Transaksi Berulang &amp; Tagihan Tetap
             </h2>
           </div>
-          <p className="text-xs text-[var(--fh-text-muted)] mt-1 leading-relaxed">
+          <p className="text-xs text-[var(--fh-text-secondary)] mt-1 leading-relaxed">
             Catat sewa kos, gaji bulanan, cicilan, atau langganan dengan 1 ketukan dan perbarui
             jadwal jatuh tempo secara otomatis tanpa duplikasi.
           </p>
@@ -217,22 +221,22 @@ export function RecurringTransactionsPanel() {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               disabled={runningAllDue}
               onClick={() => void handleExecuteAllDue()}
             >
-              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
+              <CheckCircle2 className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
               {runningAllDue ? 'Memproses...' : `Catat Semua Jatuh Tempo (${dueItems.length})`}
             </Button>
           )}
           {canManageFinance && (
             <Button
               type="button"
-              size="sm"
+              size="md"
               onClick={openCreateModal}
               disabled={activeAccounts.length === 0}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Buat Jadwal
             </Button>
           )}
@@ -246,8 +250,8 @@ export function RecurringTransactionsPanel() {
             description="Tambahkan tagihan rutin, gaji, atau transfer tabungan bulanan agar tidak terlewat setiap siklus."
             action={
               canManageFinance && activeAccounts.length > 0 ? (
-                <Button type="button" size="sm" onClick={openCreateModal}>
-                  <Plus className="h-4 w-4" />
+                <Button type="button" size="md" onClick={openCreateModal}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Tambah Jadwal Pertama
                 </Button>
               ) : undefined
@@ -263,52 +267,85 @@ export function RecurringTransactionsPanel() {
               ? (accountMap.get(item.toAccountId) ?? item.toAccountId)
               : null;
             const isPaused = item.status === 'PAUSED';
+            const isIncome = item.type === 'INCOME';
+            const isTransfer = item.type === 'TRANSFER';
 
             return (
               <SurfaceCard
                 key={item.id}
                 padding="md"
-                className={`space-y-3 ${isPaused ? 'opacity-70' : ''}`}
+                className={`space-y-3 ${isPaused ? 'opacity-75' : ''}`}
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-display text-sm font-bold text-[var(--fh-text)] truncate">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-[var(--fh-text-muted)] mt-0.5 truncate">
-                      {getTransactionTypeLabel(item.type)} ·{' '}
-                      {getRecurringFrequencyLabel(item.frequency)} ·{' '}
-                      {toAccName ? `${accName} → ${toAccName}` : accName}
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
+                        isIncome
+                          ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
+                          : isTransfer
+                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                            : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                      }`}
+                    >
+                      {isIncome ? (
+                        <ArrowDownLeft className="h-4 w-4" />
+                      ) : isTransfer ? (
+                        <ArrowLeftRight className="h-4 w-4" />
+                      ) : (
+                        <ArrowUpRight className="h-4 w-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-bold text-[var(--fh-text)] break-words">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs text-[var(--fh-text-secondary)] mt-0.5 break-words">
+                        {getTransactionTypeLabel(item.type)} ·{' '}
+                        {getRecurringFrequencyLabel(item.frequency)} ·{' '}
+                        {toAccName ? `${accName} → ${toAccName}` : accName}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p
+                      className={`font-mono text-sm font-bold tabular-nums-strict ${
+                        isIncome
+                          ? 'text-[var(--fh-mint)]'
+                          : isTransfer
+                            ? 'text-[var(--fh-accent)]'
+                            : 'text-[var(--fh-coral)]'
+                      }`}
+                    >
+                      {isIncome ? '+' : !isTransfer ? '-' : ''}
+                      {formatIDR(item.amount)}
+                    </p>
+                    <p className="text-xs text-[var(--fh-text-muted)]">
+                      {isIncome ? 'Masuk' : isTransfer ? 'Transfer' : 'Keluar'}
                     </p>
                   </div>
-                  <span
-                    className={`font-mono text-sm font-bold tabular-nums-strict shrink-0 ${
-                      item.type === 'INCOME'
-                        ? 'text-[var(--fh-mint)]'
-                        : item.type === 'TRANSFER'
-                          ? 'text-[var(--fh-accent)]'
-                          : 'text-[var(--fh-coral)]'
-                    }`}
-                  >
-                    {item.type === 'INCOME' ? '+' : item.type === 'EXPENSE' ? '-' : ''}
-                    {formatIDR(item.amount)}
-                  </span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--fh-border)] text-xs">
-                  <div className="flex items-center gap-1.5 text-[var(--fh-text-secondary)]">
-                    <CalendarClock className="h-3.5 w-3.5 text-[var(--fh-text-muted)]" />
-                    <span>
-                      Berikutnya: <strong className="font-mono">{item.nextRunDate}</strong>
+                  <div className="flex flex-wrap items-center gap-2 text-[var(--fh-text-secondary)]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CalendarClock
+                        className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Berikutnya:{' '}
+                        <strong className="font-mono tabular-nums-strict">
+                          {item.nextRunDate}
+                        </strong>
+                      </span>
                     </span>
-                    {due && (
-                      <span className="text-[var(--fh-amber)] font-semibold">· Jatuh tempo</span>
-                    )}
-                    {isPaused && <span className="text-[var(--fh-text-muted)]">· Dijeda</span>}
+                    {due && <StatusLabel tone="amber" label="Jatuh tempo" />}
+                    {isPaused && <StatusLabel tone="neutral" label="Dijeda" />}
                   </div>
 
                   {item.lastExecutedDate && (
-                    <span className="text-[11px] text-[var(--fh-text-muted)] font-mono">
+                    <span className="text-xs text-[var(--fh-text-muted)] font-mono tabular-nums-strict">
                       Terakhir: {item.lastExecutedDate}
                     </span>
                   )}
@@ -319,39 +356,44 @@ export function RecurringTransactionsPanel() {
                     <Button
                       type="button"
                       variant={due ? 'primary' : 'secondary'}
-                      size="sm"
+                      size="md"
                       disabled={isPaused || busyId === item.id}
                       onClick={() => void handleExecuteSingle(item)}
                     >
-                      <Play className="h-3.5 w-3.5" />
+                      <Play className="h-4 w-4" aria-hidden="true" />
                       {busyId === item.id ? 'Mencatat...' : 'Catat Sekarang'}
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       disabled={busyId === item.id}
                       onClick={() => void handleTogglePause(item)}
-                      title={isPaused ? 'Aktifkan kembali' : 'Jeda sementara'}
+                      aria-label={
+                        isPaused
+                          ? `Aktifkan kembali jadwal ${item.title}`
+                          : `Jeda sementara jadwal ${item.title}`
+                      }
                     >
                       {isPaused ? (
-                        <PlayCircle className="h-4 w-4 text-[var(--fh-mint)]" />
+                        <PlayCircle className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
                       ) : (
-                        <PauseCircle className="h-4 w-4 text-[var(--fh-amber)]" />
+                        <PauseCircle
+                          className="h-4 w-4 text-[var(--fh-amber)]"
+                          aria-hidden="true"
+                        />
                       )}
                       {isPaused ? 'Aktifkan' : 'Jeda'}
                     </Button>
-                    <Button
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="sm"
                       disabled={busyId === item.id}
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Hapus jadwal ${item.title}`}
-                      className="text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)]"
+                      className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </div>
                 )}
               </SurfaceCard>
@@ -368,10 +410,14 @@ export function RecurringTransactionsPanel() {
       >
         <form onSubmit={handleCreate} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="rec-title"
+              className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+            >
               Nama Jadwal / Tagihan
             </label>
             <input
+              id="rec-title"
               type="text"
               required
               maxLength={80}
@@ -384,10 +430,14 @@ export function RecurringTransactionsPanel() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="rec-type"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
                 Jenis Transaksi
               </label>
               <select
+                id="rec-type"
                 value={type}
                 onChange={(e) => {
                   const nextType = e.target.value as 'EXPENSE' | 'INCOME' | 'TRANSFER';
@@ -404,10 +454,14 @@ export function RecurringTransactionsPanel() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="rec-amount"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
                 Nominal (IDR)
               </label>
               <input
+                id="rec-amount"
                 type="number"
                 required
                 min={1}
@@ -415,17 +469,21 @@ export function RecurringTransactionsPanel() {
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="350000"
-                className={`${FH_INPUT_CLASS} font-mono`}
+                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="rec-account"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
                 {type === 'TRANSFER' ? 'Akun Sumber' : 'Akun Keuangan'}
               </label>
               <select
+                id="rec-account"
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 className={FH_SELECT_CLASS}
@@ -441,10 +499,14 @@ export function RecurringTransactionsPanel() {
 
             {type === 'TRANSFER' ? (
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="rec-to-account"
+                  className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                >
                   Akun Tujuan
                 </label>
                 <select
+                  id="rec-to-account"
                   value={toAccountId}
                   onChange={(e) => setToAccountId(e.target.value)}
                   className={FH_SELECT_CLASS}
@@ -461,10 +523,14 @@ export function RecurringTransactionsPanel() {
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="rec-category"
+                  className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                >
                   Kategori (Opsional)
                 </label>
                 <select
+                  id="rec-category"
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
                   className={FH_SELECT_CLASS}
@@ -482,10 +548,14 @@ export function RecurringTransactionsPanel() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="rec-frequency"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
                 Frekuensi Siklus
               </label>
               <select
+                id="rec-frequency"
                 value={frequency}
                 onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
                 className={FH_SELECT_CLASS}
@@ -498,24 +568,32 @@ export function RecurringTransactionsPanel() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="rec-start-date"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
                 Tanggal Mulai / Jatuh Tempo Pertama
               </label>
               <input
+                id="rec-start-date"
                 type="date"
                 required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className={`${FH_INPUT_CLASS} font-mono text-xs`}
+                className={`${FH_INPUT_CLASS} font-mono text-xs tabular-nums-strict`}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="rec-note"
+              className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+            >
               Catatan (Opsional)
             </label>
             <input
+              id="rec-note"
               type="text"
               maxLength={240}
               value={note}
@@ -529,12 +607,13 @@ export function RecurringTransactionsPanel() {
             <Button
               type="button"
               variant="secondary"
+              size="md"
               disabled={saving}
               onClick={() => setCreateOpen(false)}
             >
               Batal
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" size="md" disabled={saving}>
               {saving ? 'Menyimpan...' : 'Simpan Jadwal'}
             </Button>
           </div>

@@ -12,14 +12,28 @@ import {
 import { useToast } from '../ToastProvider';
 import {
   Button,
-  Chip,
   EmptyState,
   FH_INPUT_CLASS,
   ModalShell,
   PageHeader,
   SectionHeader,
+  StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
+
+function getTxDirectionMeta(type: Transaction['type']): {
+  label: string;
+  sign: string;
+  textClass: string;
+} {
+  if (type === 'INCOME' || type === 'RECEIVABLE_PAYMENT') {
+    return { label: 'Masuk', sign: '+', textClass: 'text-[var(--fh-mint)]' };
+  }
+  if (type === 'TRANSFER') {
+    return { label: 'Transfer', sign: '', textClass: 'text-[var(--fh-text)]' };
+  }
+  return { label: 'Keluar', sign: '-', textClass: 'text-[var(--fh-coral)]' };
+}
 
 export function ApprovalsView() {
   const { firebaseUser } = useAuth();
@@ -102,16 +116,30 @@ export function ApprovalsView() {
               const busy = processingId === tx.id;
               const accountLabel = accountNameMap.get(tx.accountId) ?? tx.accountId;
 
+              const dir = getTxDirectionMeta(tx.type);
+
               return (
                 <div
                   key={tx.id}
                   className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[var(--fh-text)] break-words">
-                      {tx.description}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-[var(--fh-text)] break-words">
+                        {tx.description}
+                      </p>
+                      <StatusLabel
+                        label={dir.label}
+                        tone={
+                          dir.label === 'Masuk'
+                            ? 'mint'
+                            : dir.label === 'Transfer'
+                              ? 'electric'
+                              : 'coral'
+                        }
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--fh-text-muted)]">
                       {formatDateID(tx.transactionDate)} · {getTransactionTypeLabel(tx.type)} ·{' '}
                       {accountLabel} · Diajukan oleh{' '}
                       <span className="font-semibold text-[var(--fh-text-secondary)]">
@@ -121,38 +149,41 @@ export function ApprovalsView() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
-                    <span className="text-base font-bold font-mono tabular-nums-strict text-[var(--fh-text)]">
+                    <span
+                      className={`text-base font-bold font-mono tabular-nums-strict ${dir.textClass}`}
+                    >
+                      {dir.sign}
                       {formatIDR(tx.amount)}
                     </span>
 
                     {allowed ? (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
                           variant="emerald"
-                          size="sm"
+                          size="md"
                           disabled={busy}
+                          aria-label={`Setujui transaksi ${tx.description}`}
                           onClick={() => void handleApprove(tx)}
                         >
-                          <Check className="h-3.5 w-3.5" />
+                          <Check className="h-4 w-4" aria-hidden="true" />
                           Setujui
                         </Button>
                         <Button
                           type="button"
                           variant="secondary"
-                          size="sm"
+                          size="md"
                           disabled={busy}
+                          aria-label={`Tolak transaksi ${tx.description}`}
                           onClick={() => setRejectTarget(tx)}
-                          className="border-rose-500/25 bg-[var(--fh-coral-soft)]/70 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)]"
+                          className="border-[#BE123C]/30 dark:border-[#FB7185]/35 bg-[var(--fh-coral-soft)]/70 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)]"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          <X className="h-4 w-4" aria-hidden="true" />
                           Tolak
                         </Button>
                       </div>
                     ) : (
-                      <Chip size="sm" tone="amber">
-                        Menunggu Penyetuju
-                      </Chip>
+                      <StatusLabel label="Menunggu Penyetuju" tone="amber" />
                     )}
                   </div>
                 </div>
@@ -169,25 +200,37 @@ export function ApprovalsView() {
           <p className="text-xs text-[var(--fh-text-muted)]">Belum ada riwayat keputusan.</p>
         ) : (
           <div className="divide-y divide-[var(--fh-border)]">
-            {historyList.map((tx) => (
-              <div key={tx.id} className="py-3 flex items-center justify-between gap-4 text-xs">
-                <div className="min-w-0">
-                  <p className="font-semibold text-[var(--fh-text)] truncate">{tx.description}</p>
-                  <p className="text-[var(--fh-text-muted)] truncate">
-                    {formatDateID(tx.transactionDate)} · {tx.createdByName}
-                    {tx.rejectionReason ? ` · Alasan: ${tx.rejectionReason}` : ''}
-                  </p>
+            {historyList.map((tx) => {
+              const dir = getTxDirectionMeta(tx.type);
+              return (
+                <div key={tx.id} className="py-3 flex items-center justify-between gap-4 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-[var(--fh-text)] truncate">
+                        {tx.description}
+                      </p>
+                      <span className="text-xs font-medium text-[var(--fh-text-muted)]">
+                        ({dir.label})
+                      </span>
+                    </div>
+                    <p className="text-[var(--fh-text-muted)] truncate mt-0.5">
+                      {formatDateID(tx.transactionDate)} · {tx.createdByName}
+                      {tx.rejectionReason ? ` · Alasan: ${tx.rejectionReason}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
+                    <p className={`font-mono tabular-nums-strict font-semibold ${dir.textClass}`}>
+                      {dir.sign}
+                      {formatIDR(tx.amount)}
+                    </p>
+                    <StatusLabel
+                      label={getApprovalStatusLabel(tx.approvalStatus)}
+                      tone={tx.approvalStatus === 'APPROVED' ? 'mint' : 'coral'}
+                    />
+                  </div>
                 </div>
-                <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                  <p className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
-                    {formatIDR(tx.amount)}
-                  </p>
-                  <Chip size="sm" tone={tx.approvalStatus === 'APPROVED' ? 'mint' : 'coral'}>
-                    {getApprovalStatusLabel(tx.approvalStatus)}
-                  </Chip>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </SurfaceCard>
@@ -209,10 +252,14 @@ export function ApprovalsView() {
       >
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="approve-reject-reason"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+            >
               Alasan Penolakan
             </label>
             <textarea
+              id="approve-reject-reason"
               rows={3}
               maxLength={240}
               value={reason}
@@ -221,11 +268,11 @@ export function ApprovalsView() {
               className={`${FH_INPUT_CLASS} py-2.5 min-h-[88px] resize-y`}
             />
           </div>
-          <div className="flex justify-end gap-2.5">
+          <div className="flex flex-wrap justify-end gap-2.5">
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={() => {
                 setRejectTarget(null);
                 setReason('');
@@ -236,7 +283,7 @@ export function ApprovalsView() {
             <Button
               type="button"
               variant="danger"
-              size="sm"
+              size="md"
               disabled={processingId !== null}
               onClick={() => void handleRejectConfirm()}
             >

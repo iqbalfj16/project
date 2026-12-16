@@ -1,7 +1,7 @@
 import type { FormEvent } from 'react';
+import { Tag } from 'lucide-react';
 import type { AppPage, Category, SmartBudgetJar, SmartBudgetSettings } from '../../types/finance';
 import { buildSmartBudgetPlan, suggestCategoryJar } from '../../utils/budgetTools';
-import { resolveCategoryEmoji } from '../../utils/categoryVisuals';
 import { formatCompactIDR } from '../../utils/formatters';
 import { Button, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
 
@@ -74,7 +74,7 @@ export function BudgetJarEditorModal({
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {/* Jar Tabs */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {jarTabs.map((tab) => {
             const isSelected = jarEditorTab === tab.id;
             const count = expenseCategories.filter(
@@ -91,10 +91,10 @@ export function BudgetJarEditorModal({
                 key={tab.id}
                 type="button"
                 onClick={() => onChangeTab(tab.id)}
-                className={`rounded-[14px] border px-3 py-2.5 text-left transition-all cursor-pointer min-w-0 ${
+                className={`min-h-[48px] rounded-[12px] border px-3 py-2.5 text-left transition-all cursor-pointer min-w-0 ${
                   isSelected
                     ? tab.activeBorder
-                    : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 hover:border-[var(--fh-border-strong)]'
+                    : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
                 }`}
               >
                 <p
@@ -102,71 +102,87 @@ export function BudgetJarEditorModal({
                 >
                   {tab.label}
                 </p>
-                <p className="mt-0.5 font-mono text-[11px] font-semibold text-[var(--fh-text-secondary)] truncate">
+                <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums-strict text-[var(--fh-text-secondary)] truncate">
                   {formatCompactIDR(poolAmt)}
                 </p>
-                <p className="text-[10px] text-[var(--fh-text-muted)] truncate">{count} kategori</p>
+                <p className="text-xs text-[var(--fh-text-muted)] truncate">{count} kategori</p>
               </button>
             );
           })}
         </div>
 
         {/* Quick Salary & Ratio Controls */}
-        <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 p-3.5 space-y-3">
+        <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)] mb-1">
+              <label
+                htmlFor="jar-editor-salary"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
                 Gaji / Bulan (Rp)
               </label>
               <input
+                id="jar-editor-salary"
                 type="number"
                 inputMode="numeric"
                 min={0}
                 value={jarDraftSalary}
                 onChange={(e) => onChangeSalary(e.target.value)}
-                className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
+                className={`${FH_INPUT_CLASS} text-xs font-mono tabular-nums-strict`}
               />
             </div>
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#3B82F6] mb-1">
+              <label
+                htmlFor="jar-editor-needs"
+                className="block text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] mb-1"
+              >
                 % Kebutuhan
               </label>
               <input
+                id="jar-editor-needs"
                 type="number"
                 inputMode="numeric"
                 min={0}
                 max={100}
                 value={jarDraftNeedsPct}
                 onChange={(e) => onChangeRatio('NEEDS', e.target.value)}
-                className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
+                className={`${FH_INPUT_CLASS} text-xs font-mono tabular-nums-strict`}
               />
             </div>
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">
+              <label
+                htmlFor="jar-editor-wants"
+                className="block text-xs font-semibold text-[var(--fh-amber)] mb-1"
+              >
                 % Keinginan
               </label>
               <input
+                id="jar-editor-wants"
                 type="number"
                 inputMode="numeric"
                 min={0}
                 max={100}
                 value={jarDraftWantsPct}
                 onChange={(e) => onChangeRatio('WANTS', e.target.value)}
-                className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
+                className={`${FH_INPUT_CLASS} text-xs font-mono tabular-nums-strict`}
               />
             </div>
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--fh-mint)] mb-1">
+              <label
+                htmlFor="jar-editor-savings"
+                className="block text-xs font-semibold text-[var(--fh-mint)] mb-1"
+              >
                 % Tabungan
               </label>
               <input
+                id="jar-editor-savings"
                 type="number"
                 inputMode="numeric"
                 min={0}
                 max={100}
                 value={jarDraftSavingsPct}
                 onChange={(e) => onChangeRatio('SAVINGS', e.target.value)}
-                className={`${FH_INPUT_CLASS} h-10 text-xs font-mono`}
+                className={`${FH_INPUT_CLASS} text-xs font-mono tabular-nums-strict`}
               />
             </div>
           </div>
@@ -174,12 +190,14 @@ export function BudgetJarEditorModal({
           {jarEditorTab === 'NON_SPENDING' && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--fh-border)] text-xs">
               <div className="min-w-0">
-                <span className="text-[var(--fh-text-muted)]">Target Tabungan Smart Budget: </span>
+                <span className="text-[var(--fh-text-secondary)]">
+                  Target Tabungan Smart Budget:{' '}
+                </span>
                 <strong className="text-[var(--fh-text)]">
                   {smartBudgetSettings?.targetName || 'Dana Darurat'}
                 </strong>
                 {smartBudgetSettings && smartBudgetSettings.targetGoalAmount > 0 && (
-                  <span className="font-mono text-[var(--fh-mint)]">
+                  <span className="font-mono text-[var(--fh-mint)] tabular-nums-strict">
                     {' '}
                     ({formatCompactIDR(smartBudgetSettings.targetGoalAmount)})
                   </span>
@@ -192,7 +210,7 @@ export function BudgetJarEditorModal({
                     onClose();
                     onNavigate('goals');
                   }}
-                  className="text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+                  className="min-h-[48px] px-2 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
                 >
                   Kelola Target Tabungan →
                 </button>
@@ -203,12 +221,11 @@ export function BudgetJarEditorModal({
 
         {/* Categories inside selected jar + quick move */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-[var(--fh-text)]">
-              Kategori dalam Toples {jarTabs.find((t) => t.id === jarEditorTab)?.label} &amp; Pindah
-              Kategori
+              Kategori dalam Toples {jarTabs.find((t) => t.id === jarEditorTab)?.label}
             </span>
-            <span className="text-[11px] text-[var(--fh-text-muted)]">
+            <span className="text-xs text-[var(--fh-text-muted)]">
               Ketuk tombol toples untuk memindah
             </span>
           </div>
@@ -237,27 +254,29 @@ export function BudgetJarEditorModal({
                   return (
                     <div
                       key={cat.id}
-                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-[14px] border px-3 py-2.5 ${
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-[16px] border px-3 py-2.5 ${
                         inActiveTab
-                          ? 'border-blue-500/35 bg-[var(--fh-accent-soft)]/35'
-                          : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/50 opacity-85'
+                          ? 'border-[var(--fh-accent)]/40 bg-[var(--fh-accent-soft)]'
+                          : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] opacity-85'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           style={{
-                            backgroundColor: `${cat.color || '#3B82F6'}20`,
-                            borderColor: `${cat.color || '#3B82F6'}45`,
+                            backgroundColor: `${cat.color || '#1D4ED8'}20`,
+                            borderColor: `${cat.color || '#1D4ED8'}45`,
+                            color: cat.color || '#1D4ED8',
                           }}
-                          className="h-9 w-9 rounded-[11px] border flex items-center justify-center text-base shrink-0"
+                          className="h-10 w-10 rounded-[12px] border flex items-center justify-center shrink-0"
+                          aria-hidden="true"
                         >
-                          {resolveCategoryEmoji(cat)}
+                          <Tag className="h-4 w-4" />
                         </span>
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
                             {cat.name}
                           </p>
-                          <p className="text-[10px] font-mono text-[var(--fh-text-muted)] truncate">
+                          <p className="text-xs font-mono text-[var(--fh-text-secondary)] truncate tabular-nums-strict">
                             {currentJar === 'NON_SPENDING'
                               ? 'Pos Non-Belanja / Tabungan'
                               : `Saran batas: ${formatCompactIDR(estimatedLimit)}/bln`}
@@ -265,7 +284,7 @@ export function BudgetJarEditorModal({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1 shrink-0">
+                      <div className="grid grid-cols-3 gap-1.5 shrink-0">
                         {(
                           [
                             { id: 'NEEDS', label: 'Kebutuhan' },
@@ -277,14 +296,15 @@ export function BudgetJarEditorModal({
                             key={opt.id}
                             type="button"
                             onClick={() => onChangeCategoryJar(cat.id, opt.id)}
-                            className={`min-h-[32px] px-2.5 rounded-[9px] text-[10px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                            aria-label={`Pindahkan ${cat.name} ke toples ${opt.label}`}
+                            className={`min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                               currentJar === opt.id
                                 ? opt.id === 'NEEDS'
-                                  ? 'bg-[#3B82F6] text-white border-transparent'
+                                  ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
                                   : opt.id === 'WANTS'
-                                    ? 'bg-indigo-500 text-white border-transparent'
-                                    : 'bg-emerald-600 text-white border-transparent'
-                                : 'bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                                    ? 'bg-[#B45309] text-white dark:bg-[#FBBF24] dark:text-[#0A1020] border-transparent'
+                                    : 'bg-[#047857] text-white dark:bg-[#34D399] dark:text-[#0A1020] border-transparent'
+                                : 'bg-[var(--fh-surface-2)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                             }`}
                           >
                             {opt.label}
@@ -299,12 +319,12 @@ export function BudgetJarEditorModal({
         </div>
 
         {canManageFinance && (
-          <label className="flex items-start gap-2.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-3 py-2.5 text-xs cursor-pointer">
+          <label className="min-h-[48px] flex items-center gap-3 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3.5 py-2.5 text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={jarSyncMonthlyBudgets}
               onChange={(e) => onChangeSyncMonthlyBudgets(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded accent-[var(--fh-accent)]"
+              className="h-5 w-5 rounded accent-[var(--fh-accent)] shrink-0"
             />
             <span className="text-[var(--fh-text-secondary)] leading-relaxed">
               Sekaligus perbarui batas{' '}
@@ -318,15 +338,15 @@ export function BudgetJarEditorModal({
           <button
             type="button"
             onClick={onOpenWizard}
-            className="text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+            className="min-h-[48px] px-2 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
           >
             Buka Panduan 5 Langkah →
           </button>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            <Button type="button" variant="secondary" size="md" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" size="sm" disabled={saving}>
+            <Button type="submit" size="md" disabled={saving}>
               {saving ? 'Menyimpan...' : 'Simpan Isi Toples'}
             </Button>
           </div>

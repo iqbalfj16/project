@@ -20,20 +20,21 @@ function readProjectFile(relPath: string): string {
   return fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
 }
 
-test('San Francisco (iPhone / SF Pro) font stack is configured globally without Google Fonts dependency', () => {
+test('Locally bundled Plus Jakarta Sans font stack is configured globally without Google Fonts CDN dependency', () => {
   const html = readProjectFile('index.html');
   assert.equal(html.includes('fonts.googleapis.com'), false);
   assert.equal(html.includes('fonts.gstatic.com'), false);
 
-  const css = readProjectFile('src/index.css');
-  assert.ok(css.includes('-apple-system'));
-  assert.ok(css.includes('"SF Pro Text"'));
-  assert.ok(css.includes('"SF Pro Display"'));
-  assert.ok(css.includes('"SF Mono"'));
+  const mainTsx = readProjectFile('src/main.tsx');
+  assert.ok(mainTsx.includes('@fontsource/plus-jakarta-sans/latin-400.css'));
+  assert.ok(mainTsx.includes('@fontsource/plus-jakarta-sans/latin-700.css'));
 
-  assert.equal(FH_DESIGN_TOKENS.typography.display, 'SF Pro Display');
-  assert.equal(FH_DESIGN_TOKENS.typography.body, 'SF Pro Text');
-  assert.equal(FH_DESIGN_TOKENS.typography.mono, 'SF Mono');
+  const css = readProjectFile('src/index.css');
+  assert.ok(css.includes('Plus Jakarta Sans'));
+
+  assert.equal(FH_DESIGN_TOKENS.typography.display, 'Plus Jakarta Sans');
+  assert.equal(FH_DESIGN_TOKENS.typography.body, 'Plus Jakarta Sans');
+  assert.equal(FH_DESIGN_TOKENS.typography.mono, 'Plus Jakarta Sans');
 });
 
 test('Audit log deletion service guards reject non-admin workspace roles and invalid IDs', async () => {

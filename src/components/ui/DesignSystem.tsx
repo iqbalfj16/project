@@ -10,24 +10,24 @@ export const FH_DESIGN_TOKENS = {
   },
   surfaces: {
     dark: {
-      canvas: '#060B17',
-      level1: '#0B1324',
-      level2: '#101A31',
-      level3: '#162342',
+      canvas: '#0A1020',
+      level1: '#0D1528',
+      level2: '#111A2E',
+      level3: '#18233C',
     },
     light: {
-      canvas: '#F3F6FB',
+      canvas: '#F6F8FB',
       level1: '#FFFFFF',
       level2: '#FFFFFF',
-      level3: '#EEF3FA',
+      level3: '#EEF2F8',
     },
   },
   colors: {
-    primary: { dark: '#3B82F6', light: '#2563EB' },
-    champagne: { dark: '#E5C158', light: '#B48A1E' },
-    mint: { dark: '#34D399', light: '#059669' },
-    coral: { dark: '#FB7185', light: '#E11D48' },
-    amber: { dark: '#FBBF24', light: '#D97706' },
+    primary: { dark: '#60A5FA', light: '#1D4ED8' },
+    champagne: { dark: '#FBBF24', light: '#B45309' },
+    mint: { dark: '#34D399', light: '#047857' },
+    coral: { dark: '#FB7185', light: '#BE123C' },
+    amber: { dark: '#FBBF24', light: '#B45309' },
   },
   spacing: {
     baseUnitPx: 4,
@@ -36,10 +36,12 @@ export const FH_DESIGN_TOKENS = {
   radius: {
     xs: '8px',
     sm: '12px',
-    md: '14px',
-    lg: '20px',
-    xl: '22px',
-    modal: '24px',
+    md: '12px',
+    lg: '16px',
+    xl: '16px',
+    card: '16px',
+    button: '12px',
+    modal: '16px',
   },
   shadows: {
     glow: 'var(--fh-glow)',
@@ -51,26 +53,26 @@ export const FH_DESIGN_TOKENS = {
     strong: 'var(--fh-border-strong)',
   },
   typography: {
-    display: 'SF Pro Display',
-    body: 'SF Pro Text',
-    mono: 'SF Mono',
+    display: 'Plus Jakarta Sans',
+    body: 'Plus Jakarta Sans',
+    mono: 'Plus Jakarta Sans',
     tabularClass: 'tabular-nums-strict',
   },
 } as const;
 
 export const FH_CHART_THEME = {
-  palette: ['#3B82F6', '#34D399', '#E5C158', '#FB7185', '#60A5FA', '#94A3B8'] as const,
+  palette: ['#1D4ED8', '#047857', '#B45309', '#BE123C', '#60A5FA', '#A7B4C8'] as const,
   income: '#34D399',
   expense: '#FB7185',
-  trend: '#3B82F6',
-  gold: '#E5C158',
+  trend: '#60A5FA',
+  gold: '#FBBF24',
   amber: '#FBBF24',
-  gridStroke: '#94A3B8',
-  gridOpacity: 0.14,
-  tickColor: '#8B9BB4',
+  gridStroke: '#A7B4C8',
+  gridOpacity: 0.16,
+  tickColor: '#A7B4C8',
   tooltipStyle: {
     backgroundColor: 'var(--fh-surface)',
-    borderRadius: '14px',
+    borderRadius: '16px',
     border: '1px solid var(--fh-border-strong)',
     color: 'var(--fh-text)',
     fontSize: '12px',
@@ -79,10 +81,10 @@ export const FH_CHART_THEME = {
 } as const;
 
 export const FH_INPUT_CLASS =
-  'w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]';
+  'w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]';
 
 export const FH_SELECT_CLASS =
-  'w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-sm text-[var(--fh-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]';
+  'w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-sm text-[var(--fh-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]';
 
 export type SemanticTone = 'neutral' | 'electric' | 'mint' | 'coral' | 'amber' | 'gold';
 
@@ -234,12 +236,12 @@ const PADDING_MAP = {
 } as const;
 
 const CARD_VARIANT_CLASS: Record<CardVariant, string> = {
-  default: 'fh-surface-card rounded-[22px]',
-  hero: 'fh-surface-hero rounded-[24px] text-white',
+  default: 'fh-surface-card rounded-[16px]',
+  hero: 'fh-surface-hero rounded-[16px] text-white',
   elevated:
-    'bg-[var(--fh-surface-3)] border border-[var(--fh-border-strong)] shadow-[var(--fh-glow)] rounded-[22px]',
-  subtle: 'bg-[var(--fh-surface-1)] border border-[var(--fh-border)] rounded-[20px]',
-  gold: 'fh-surface-gold rounded-[22px]',
+    'bg-[var(--fh-surface-3)] border border-[var(--fh-border-strong)] shadow-[var(--fh-glow)] rounded-[16px]',
+  subtle: 'bg-[var(--fh-surface-1)] border border-[var(--fh-border)] rounded-[16px]',
+  gold: 'fh-surface-gold rounded-[16px]',
 };
 
 /**
@@ -400,7 +402,7 @@ export function StatTile({
       >
         {value}
       </p>
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px]">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
         {caption ? (
           <span className="text-[var(--fh-text-muted)] truncate">{caption}</span>
         ) : (
@@ -420,14 +422,14 @@ export function StatTile({
       <button
         type="button"
         onClick={onClick}
-        className="w-full min-w-0 min-h-[108px] text-left fh-surface-card rounded-[20px] p-4 sm:p-5 hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors duration-150 cursor-pointer"
+        className="w-full min-w-0 min-h-[108px] text-left fh-surface-card rounded-[16px] p-4 sm:p-5 hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors duration-150 cursor-pointer"
       >
         {content}
       </button>
     );
   }
 
-  return <div className="min-w-0 fh-surface-card rounded-[20px] p-4 sm:p-5">{content}</div>;
+  return <div className="min-w-0 fh-surface-card rounded-[16px] p-4 sm:p-5">{content}</div>;
 }
 
 interface ChipProps {
@@ -468,9 +470,9 @@ export function Chip({
   className = '',
 }: ChipProps) {
   if (onClick) {
-    const interactiveClass = `inline-flex items-center justify-center gap-1.5 rounded-[12px] border font-semibold whitespace-nowrap transition-colors duration-150 min-h-[44px] px-3.5 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+    const interactiveClass = `inline-flex items-center justify-center gap-1.5 rounded-[12px] border font-semibold whitespace-nowrap transition-colors duration-150 min-h-[48px] px-3.5 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
       selected
-        ? 'bg-[var(--fh-accent)] text-white border-transparent'
+        ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
         : `${INTERACTIVE_CHIP_TONE_CLASS[tone]} hover:border-[var(--fh-border-strong)]`
     } ${className}`;
 
@@ -485,9 +487,11 @@ export function Chip({
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-[8px] font-semibold whitespace-nowrap ${
-        size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
+        size === 'md' ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-xs'
       } ${
-        selected ? 'bg-[var(--fh-accent)] text-white' : STATIC_LABEL_TONE_CLASS[tone]
+        selected
+          ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+          : STATIC_LABEL_TONE_CLASS[tone]
       } ${className}`}
     >
       {icon}
@@ -527,7 +531,7 @@ const STATUS_TEXT_COLOR: Record<SemanticTone, string> = {
 export function StatusLabel({ label, tone = 'neutral', icon, className = '' }: StatusLabelProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap ${STATUS_TEXT_COLOR[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${STATUS_TEXT_COLOR[tone]} ${className}`}
     >
       {icon ?? (
         <span
@@ -712,21 +716,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#2563EB] dark:bg-[#3B82F6] text-white hover:bg-[#1D4ED8] dark:hover:bg-[#2563EB] border border-blue-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]',
+    'bg-[#1D4ED8] text-white hover:bg-[#1E40AF] dark:bg-[#60A5FA] dark:text-[#0A1020] dark:hover:bg-[#93C5FD] border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   emerald:
-    'bg-[#059669] dark:bg-[#10B981] text-white hover:bg-[#047857] dark:hover:bg-[#059669] border border-emerald-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]',
-  gold: 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] border border-amber-400/35 hover:bg-amber-400/20',
+    'bg-[#047857] text-white hover:bg-[#065F46] dark:bg-[#34D399] dark:text-[#0A1020] dark:hover:bg-[#6EE7B7] border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
+  gold: 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] border border-amber-500/35 hover:bg-amber-500/20',
   secondary:
-    'bg-[var(--fh-surface-3)]/85 text-[var(--fh-text)] border border-[var(--fh-border-strong)] hover:bg-[var(--fh-surface-3)]',
+    'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)] hover:border-[var(--fh-accent)]',
   ghost:
-    'bg-transparent text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] border border-transparent',
+    'bg-transparent text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] border border-transparent',
   danger:
-    'bg-[#E11D48] dark:bg-[#F43F5E] text-white hover:bg-[#BE123C] dark:hover:bg-[#E11D48] border border-rose-400/20',
+    'bg-[#BE123C] text-white hover:bg-[#9F1239] dark:bg-[#FB7185] dark:text-[#0A1020] dark:hover:bg-[#FDA4AF] border border-transparent',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: 'min-h-[40px] px-3.5 text-xs',
-  md: 'min-h-[44px] px-4 text-xs sm:text-sm',
+  sm: 'min-h-[48px] px-3.5 text-xs',
+  md: 'min-h-[48px] px-4 text-sm',
 };
 
 export function Button({
@@ -739,7 +743,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-[14px] font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
     >
       {children}
     </button>
@@ -774,7 +778,7 @@ export function SegmentedControl<T extends string>({
       aria-label={ariaLabel}
       className={`${
         fullWidth ? 'flex w-full' : 'inline-flex max-w-full'
-      } items-center gap-1 p-1 rounded-[14px] bg-[var(--fh-surface-1)] border border-[var(--fh-border)] overflow-x-auto no-scrollbar ${className}`}
+      } items-center gap-1 p-1 rounded-[12px] bg-[var(--fh-surface-1)] border border-[var(--fh-border)] overflow-x-auto no-scrollbar ${className}`}
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -787,7 +791,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={`${
               fullWidth ? 'flex-1' : ''
-            } min-h-[38px] px-3 rounded-[10px] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
+            } min-h-[48px] px-3 rounded-[10px] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
               active
                 ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)]'
                 : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] border border-transparent'
@@ -853,8 +857,8 @@ export function ModalShell({
       <div
         className={`w-full ${MODAL_WIDTH_MAP[maxWidth]} ${
           sheetOnMobile
-            ? 'rounded-t-[24px] sm:rounded-[24px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-6'
-            : 'rounded-[24px]'
+            ? 'rounded-t-[16px] sm:rounded-[16px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-6'
+            : 'rounded-[16px]'
         } fh-surface-card fh-surface-modal p-5 sm:p-6 max-h-[90vh] overflow-y-auto`}
       >
         {sheetOnMobile && (
@@ -870,8 +874,8 @@ export function ModalShell({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer"
+            aria-label="Tutup jendela"
+            className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer"
           >
             <X className="h-5 w-5" strokeWidth={1.75} />
           </button>
@@ -928,7 +932,7 @@ export function ConfirmDialog({
       }}
       className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-sm rounded-[22px] fh-surface-card fh-surface-modal p-6">
+      <div className="w-full max-w-sm rounded-[16px] fh-surface-card fh-surface-modal p-6">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-display text-base font-bold text-[var(--fh-text)]">{title}</h3>
           <button
@@ -936,7 +940,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={loading}
             aria-label="Tutup dialog"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+            className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>

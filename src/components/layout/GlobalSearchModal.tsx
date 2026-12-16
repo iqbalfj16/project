@@ -104,33 +104,37 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl rounded-[22px] fh-surface-card fh-surface-modal overflow-hidden">
+      <div className="w-full max-w-xl rounded-[16px] fh-surface-card fh-surface-modal overflow-hidden">
         {/* Search Input Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--fh-border)]">
-          <Search className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0" strokeWidth={1.75} />
+        <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-[var(--fh-border)]">
+          <Search
+            className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari transaksi, rekening, kategori, atau anggaran..."
-            className="flex-1 bg-transparent text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none min-h-[40px]"
+            className="flex-1 bg-transparent text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none min-h-[48px]"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Bersihkan pencarian"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+              className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
             >
-              <X className="h-4 w-4" strokeWidth={1.75} />
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup pencarian"
-            className="min-h-[36px] px-3 rounded-[10px] border border-[var(--fh-border)] text-[11px] font-semibold text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+            className="min-h-[48px] px-3.5 rounded-[12px] border border-[var(--fh-border)] text-xs font-semibold text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
           >
             Tutup
           </button>
@@ -151,7 +155,7 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
             <>
               {results.accounts.length > 0 && (
                 <div>
-                  <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+                  <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                     Akun Keuangan
                   </p>
                   <div className="space-y-1">
@@ -160,17 +164,17 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
                         key={acc.id}
                         type="button"
                         onClick={() => goTo('accounts')}
-                        className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[14px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
                           <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
-                            <Wallet className="h-4 w-4" strokeWidth={1.75} />
+                            <Wallet className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                           </span>
                           <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-[var(--fh-text)] truncate">
+                            <span className="block text-sm font-semibold text-[var(--fh-text)] truncate">
                               {acc.name}
                             </span>
-                            <span className="block text-[11px] text-[var(--fh-text-muted)] truncate">
+                            <span className="block text-xs text-[var(--fh-text-muted)] truncate">
                               {getAccountTypeLabel(acc.accountType)}
                               {acc.institution ? ` · ${acc.institution}` : ''}
                             </span>
@@ -187,7 +191,7 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
 
               {results.transactions.length > 0 && (
                 <div>
-                  <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+                  <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                     {normalizedQuery ? 'Transaksi Cocok' : 'Transaksi Terbaru'}
                   </p>
                   <div className="space-y-1">
@@ -201,17 +205,21 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
                           onClick={() =>
                             goTo(tx.approvalStatus === 'PENDING' ? 'approvals' : 'transactions')
                           }
-                          className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[14px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
+                          className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
                             <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)] flex items-center justify-center shrink-0">
-                              <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
+                              <ArrowLeftRight
+                                className="h-4 w-4"
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
                             </span>
                             <span className="min-w-0">
-                              <span className="block text-xs font-semibold text-[var(--fh-text)] truncate">
+                              <span className="block text-sm font-semibold text-[var(--fh-text)] truncate">
                                 {tx.description}
                               </span>
-                              <span className="block text-[11px] text-[var(--fh-text-muted)] truncate">
+                              <span className="block text-xs text-[var(--fh-text-muted)] truncate">
                                 {formatDateID(tx.transactionDate)} ·{' '}
                                 {tx.categoryName || getTransactionTypeLabel(tx.type)}
                               </span>
@@ -238,7 +246,7 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
 
               {results.budgets.length > 0 && (
                 <div>
-                  <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+                  <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                     Anggaran
                   </p>
                   <div className="space-y-1">
@@ -247,17 +255,17 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
                         key={b.id}
                         type="button"
                         onClick={() => goTo('budgets')}
-                        className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[14px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
                           <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] flex items-center justify-center shrink-0">
-                            <PieChart className="h-4 w-4" strokeWidth={1.75} />
+                            <PieChart className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                           </span>
                           <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-[var(--fh-text)] truncate">
+                            <span className="block text-sm font-semibold text-[var(--fh-text)] truncate">
                               {b.categoryName}
                             </span>
-                            <span className="block text-[11px] text-[var(--fh-text-muted)]">
+                            <span className="block text-xs text-[var(--fh-text-muted)]">
                               {b.period === 'MONTHLY' ? 'Bulanan' : 'Tahunan'}
                             </span>
                           </span>
@@ -273,7 +281,7 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
 
               {results.categories.length > 0 && (
                 <div>
-                  <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
+                  <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
                     Kategori
                   </p>
                   <div className="space-y-1">
@@ -282,17 +290,17 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
                         key={cat.id}
                         type="button"
                         onClick={() => goTo('budgets')}
-                        className="w-full min-h-[44px] flex items-center justify-between gap-3 rounded-[14px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
                           <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)] flex items-center justify-center shrink-0">
-                            <Tag className="h-4 w-4" strokeWidth={1.75} />
+                            <Tag className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                           </span>
-                          <span className="text-xs font-semibold text-[var(--fh-text)] truncate">
+                          <span className="text-sm font-semibold text-[var(--fh-text)] truncate">
                             {cat.name}
                           </span>
                         </span>
-                        <span className="text-[11px] text-[var(--fh-text-muted)]">
+                        <span className="text-xs text-[var(--fh-text-muted)]">
                           {cat.type === 'INCOME' ? 'Pemasukan' : 'Pengeluaran'}
                         </span>
                       </button>

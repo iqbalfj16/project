@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   classifyNativeGoogleAuthError,
+  getSuggestedWebServerUrl,
   isPermissionDeniedError,
   validateApiBaseUrl,
 } from '../src/utils/nativeHelpers';
@@ -43,6 +44,29 @@ test('validateApiBaseUrl enforces HTTPS on native Android and strips trailing sl
 
   const malformed = validateApiBaseUrl('not a valid url', true);
   assert.equal(malformed.valid, false);
+
+  const bareNumber = validateApiBaseUrl('1111', true);
+  assert.equal(bareNumber.valid, false);
+
+  const bareDomain = validateApiBaseUrl('financehub-api.run.app/', true);
+  assert.deepEqual(bareDomain, {
+    valid: true,
+    normalized: 'https://financehub-api.run.app',
+  });
+
+  const devOriginNormalized = validateApiBaseUrl(
+    'https://ais-dev-3gcdf7l5mdhxabfhdtymzu-477448268222.asia-east1.run.app/',
+    true
+  );
+  assert.deepEqual(devOriginNormalized, {
+    valid: true,
+    normalized: 'https://ais-pre-3gcdf7l5mdhxabfhdtymzu-477448268222.asia-east1.run.app',
+  });
+
+  assert.equal(
+    getSuggestedWebServerUrl('https://ais-dev-demo-123.asia-east1.run.app'),
+    'https://ais-pre-demo-123.asia-east1.run.app'
+  );
 });
 
 test('classifyNativeGoogleAuthError detects user cancellation, Credential Manager fallback, and SHA-1 mismatches', () => {
@@ -79,6 +103,7 @@ test('Android native configuration enables Google Auth dependencies, safe fallba
 
   const appGradle = readProjectFile('android/app/build.gradle');
   assert.match(appGradle, /com\.google\.firebase:firebase-auth/);
+  assert.match(appGradle, /androidx\.biometric:biometric/);
   assert.match(appGradle, /default_web_client_id/);
 
   const mainActivity = readProjectFile(
@@ -94,11 +119,14 @@ test('Android native configuration enables Google Auth dependencies, safe fallba
   assert.match(devicePlugin, /requestAudioPermission/);
   assert.match(devicePlugin, /openAppSettings/);
   assert.match(devicePlugin, /syncSystemBars/);
+  assert.match(devicePlugin, /checkBiometricSupport/);
+  assert.match(devicePlugin, /authenticateBiometric/);
 
   const manifest = readProjectFile('android/app/src/main/AndroidManifest.xml');
   assert.match(manifest, /android\.permission\.CAMERA/);
   assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
   assert.match(manifest, /android\.permission\.MODIFY_AUDIO_SETTINGS/);
+  assert.match(manifest, /android\.permission\.USE_BIOMETRIC/);
   assert.match(manifest, /android:allowBackup="false"/);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.match(manifest, /android:windowSoftInputMode="adjustResize"/);
@@ -118,5 +146,6 @@ test('GitHub Actions Android release workflow enforces lint, rules ESLint, tests
   assert.match(workflow, /npm run test/);
   assert.match(pkgJson, /phase2Android\.test\.ts/);
   assert.match(workflow, /emulators:exec --only firestore/);
+  assert.match(workflow, /build-tools;36\.0\.0/);
   assert.match(workflow, /grep -rnIE .*GEMINI_API_KEY.*dist\/assets/);
 });

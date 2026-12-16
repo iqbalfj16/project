@@ -13,18 +13,22 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   Briefcase,
+  Calculator,
   Calendar,
   Car,
   Check,
+  CheckCircle2,
   ChevronDown,
   Gift,
   GraduationCap,
   Heart,
   Home,
+  Mic,
   MoreHorizontal,
   Music,
   PenLine,
   Plus,
+  ReceiptText,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
@@ -66,11 +70,7 @@ import {
   shiftISODate,
 } from '../../utils/formatters';
 import { isPermissionDeniedError } from '../../utils/nativeHelpers';
-import {
-  CATEGORY_COLOR_PRESETS,
-  CATEGORY_ICON_PRESETS,
-  resolveCategoryEmoji,
-} from '../../utils/categoryVisuals';
+import { CATEGORY_COLOR_PRESETS, CATEGORY_ICON_PRESETS } from '../../utils/categoryVisuals';
 import {
   appendKeypadToken,
   blobToBase64,
@@ -107,6 +107,11 @@ interface AIParsedPayload {
   categoryName?: string;
   paymentMethod?: string;
   transactionDate?: string;
+}
+
+interface AiReviewSummary {
+  sourceLabel: string;
+  missingAmount: boolean;
 }
 
 const ADVANCED_TYPE_OPTIONS: { value: TransactionType; label: string }[] = [
@@ -307,6 +312,8 @@ export function QuickTransactionModal({
   const [dailySettings, setDailySettings] = useState<DailyAllowanceSettings | null>(null);
   const [overspendConfirmed, setOverspendConfirmed] = useState(false);
   const [showOverspendGuard, setShowOverspendGuard] = useState(false);
+  const [aiReviewPending, setAiReviewPending] = useState<AiReviewSummary | null>(null);
+  const [aiConfirmed, setAiConfirmed] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -367,6 +374,8 @@ export function QuickTransactionModal({
     setReceiptPreview(null);
     setReceiptStatus('idle');
     setRecordingSeconds(0);
+    setAiReviewPending(null);
+    setAiConfirmed(false);
 
     if (editingTransaction) {
       setType(editingTransaction.type);
@@ -587,14 +596,17 @@ export function QuickTransactionModal({
         setAmountExpr(String(Math.round(parsed.amount)));
         setSmartNotice(null);
         setSmartBanner(
-          `${sourceLabel} mengisi nominal & detail otomatis. Periksa sekilas lalu tekan Catat.`
+          `${sourceLabel} mengisi draf transaksi. Konfirmasi detailnya sebelum menekan Simpan.`
         );
+        setAiReviewPending({ sourceLabel, missingAmount: false });
       } else {
         setSmartBanner(null);
         setSmartNotice(
-          `${sourceLabel} membaca detail catatan, namun nominal total belum terbaca. Isi nominal secara manual.`
+          `${sourceLabel} membaca detail catatan, namun nominal belum terbaca. Isi nominal lalu konfirmasi hasilnya.`
         );
+        setAiReviewPending({ sourceLabel, missingAmount: true });
       }
+      setAiConfirmed(false);
       setSmartError(null);
       setActivePanel('KEYPAD');
     },
@@ -645,14 +657,17 @@ export function QuickTransactionModal({
     if (local.amount > 0) {
       setSmartBanner(
         isOnline
-          ? 'Parser lokal mengisi form transaksi. Silakan tinjau sebelum menekan Catat.'
-          : 'Mode offline: kalimat dikenali secara lokal tanpa koneksi internet.'
+          ? 'Pembacaan teks mengisi draf transaksi. Konfirmasi detail sebelum menyimpan.'
+          : 'Mode offline: teks dikenali secara lokal. Konfirmasi detail sebelum menyimpan.'
       );
+      setAiReviewPending({ sourceLabel: 'Input Teks', missingAmount: false });
     } else {
       setSmartNotice(
-        'Catatan dikenali, namun nominal belum terdeteksi. Silakan ketik nominal pada kalkulator.'
+        'Teks dikenali, namun nominal belum terdeteksi. Isi nominal lalu konfirmasi hasilnya.'
       );
+      setAiReviewPending({ sourceLabel: 'Input Teks', missingAmount: true });
     }
+    setAiConfirmed(false);
     setActivePanel('KEYPAD');
   };
 
@@ -940,10 +955,13 @@ export function QuickTransactionModal({
           if (local.paymentMethod) setPaymentMethod(local.paymentMethod);
           setTransactionDate(local.transactionDate);
           if (local.amount > 0) {
-            setSmartBanner(`Dikte suara ("${latestTranscript}") mengisi form secara otomatis.`);
+            setSmartBanner(`Dikte suara ("${latestTranscript}") mengisi draf transaksi.`);
+            setAiReviewPending({ sourceLabel: 'Dikte Suara', missingAmount: false });
           } else {
             setSmartNotice(`Dikte menangkap "${latestTranscript}", silakan lengkapi nominalnya.`);
+            setAiReviewPending({ sourceLabel: 'Dikte Suara', missingAmount: true });
           }
+          setAiConfirmed(false);
           setActivePanel('KEYPAD');
         }
       };
@@ -1004,13 +1022,15 @@ export function QuickTransactionModal({
         const warnMsg =
           'Foto struk diterima, tetapi nominal total tidak terbaca jelas. Coba foto ulang di tempat terang atau isi nominal manual.';
         setSmartNotice(warnMsg);
+        setAiReviewPending({ sourceLabel: 'Baca Struk', missingAmount: true });
+        setAiConfirmed(false);
         showToast(warnMsg, 'info');
         return;
       }
 
       setReceiptStatus('success');
       applyParsedPayload(data.parsed, 'Baca Struk');
-      showToast('Struk berhasil dibaca dan nominal otomatis terisi.', 'success');
+      showToast('Struk berhasil dibaca. Konfirmasi hasil sebelum menyimpan.', 'success');
     } catch (err) {
       setReceiptStatus('error');
       const msg = err instanceof Error ? err.message : 'Gagal membaca foto struk belanja.';
@@ -1149,6 +1169,11 @@ export function QuickTransactionModal({
       return;
     }
 
+    if (aiReviewPending && !aiConfirmed) {
+      showToast('Konfirmasi hasil AI terlebih dahulu sebelum menyimpan transaksi.', 'error');
+      return;
+    }
+
     if (type === 'TRANSFER' && (!toAccountId || toAccountId === selectedAccountId)) {
       showToast('Pilih akun tujuan pindah dana yang berbeda dari akun asal.', 'error');
       setActivePanel('TO_ACCOUNT');
@@ -1221,6 +1246,9 @@ export function QuickTransactionModal({
           setVoiceTranscript('');
           setReceiptPreview(null);
           setSmartBanner(null);
+          setSmartNotice(null);
+          setAiReviewPending(null);
+          setAiConfirmed(false);
           setActivePanel('KEYPAD');
         } else {
           onClose();
@@ -1266,13 +1294,17 @@ export function QuickTransactionModal({
     : undefined;
 
   const helperStatusText =
-    evaluatedAmount <= 0
-      ? type === 'TRANSFER'
-        ? 'Isi jumlahnya, lalu pilih akun tujuan'
-        : 'Isi jumlahnya, lalu pilih kategori'
-      : type !== 'TRANSFER' && !selectedCategory
-        ? `${formatIDR(evaluatedAmount)} · Pilih kategori atau langsung Catat`
-        : `Siap dicatat · ${formatIDR(evaluatedAmount)}`;
+    aiReviewPending && !aiConfirmed
+      ? 'Wajib konfirmasi hasil AI sebelum menekan Simpan'
+      : evaluatedAmount <= 0
+        ? type === 'TRANSFER'
+          ? 'Isi nominal, lalu pilih akun tujuan'
+          : 'Isi nominal, lalu pilih chip kategori'
+        : type !== 'TRANSFER' && !selectedCategory
+          ? `${formatIDR(evaluatedAmount)} · Pilih chip kategori atau langsung Simpan`
+          : `Siap disimpan · ${formatIDR(evaluatedAmount)}`;
+
+  const signPrefix = type === 'TRANSFER' ? '⇄' : isInflow ? '+' : '−';
 
   return (
     <div
@@ -1284,100 +1316,160 @@ export function QuickTransactionModal({
       }}
       className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-[480px] rounded-t-[26px] sm:rounded-[26px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
+      <div className="w-full sm:max-w-[520px] rounded-t-[16px] sm:rounded-[16px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-400/40 dark:bg-slate-600" />
         </div>
 
-        {/* Top Bar: Keluar / Masuk / Pindah + ✨ Tulis + Close */}
-        <div className="px-4 sm:px-5 pt-2 sm:pt-4 pb-2.5 flex items-center justify-between gap-2 border-b border-[var(--fh-border)] shrink-0">
-          <div
-            role="tablist"
-            aria-label="Mode transaksi"
-            className="flex items-center gap-1 rounded-[14px] bg-[var(--fh-surface-1)] p-1 border border-[var(--fh-border)] overflow-x-auto no-scrollbar"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={type === 'EXPENSE'}
-              onClick={() => handleModeSwitch('EXPENSE')}
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-[10px] inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                type === 'EXPENSE'
-                  ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-rose-500/30'
-                  : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] border border-transparent'
-              }`}
+        {/* Top Header: Keluar / Masuk / Pindah + Close */}
+        <div className="px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b border-[var(--fh-border)] space-y-2.5 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div
+              role="tablist"
+              aria-label="Jenis transaksi"
+              className="flex flex-1 items-center gap-1 rounded-[12px] bg-[var(--fh-surface-3)]/65 p-1 border border-[var(--fh-border)] overflow-x-auto no-scrollbar"
             >
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Keluar</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={type === 'INCOME'}
-              onClick={() => handleModeSwitch('INCOME')}
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-[10px] inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                type === 'INCOME'
-                  ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] border border-emerald-500/30'
-                  : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] border border-transparent'
-              }`}
-            >
-              <ArrowDownLeft className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Masuk</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={type === 'TRANSFER'}
-              onClick={() => handleModeSwitch('TRANSFER')}
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-[10px] inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                type === 'TRANSFER'
-                  ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border border-blue-500/30'
-                  : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] border border-transparent'
-              }`}
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Pindah</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!editingTransaction && (
               <button
                 type="button"
-                onClick={() => setActivePanel((prev) => (prev === 'SMART' ? 'KEYPAD' : 'SMART'))}
-                className={`min-h-[38px] px-3 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
-                  activePanel === 'SMART'
-                    ? 'bg-[var(--fh-accent)] text-white border-transparent'
-                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-accent)] border-blue-500/35 hover:bg-[var(--fh-accent-soft)]'
+                role="tab"
+                aria-selected={type === 'EXPENSE'}
+                onClick={() => handleModeSwitch('EXPENSE')}
+                className={`min-h-[48px] flex-1 px-2.5 rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  type === 'EXPENSE'
+                    ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-[#BE123C]/30 dark:border-[#FB7185]/35'
+                    : 'text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] border border-transparent'
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>Tulis</span>
+                <ArrowUpRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>− Keluar</span>
               </button>
-            )}
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={type === 'INCOME'}
+                onClick={() => handleModeSwitch('INCOME')}
+                className={`min-h-[48px] flex-1 px-2.5 rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  type === 'INCOME'
+                    ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] border border-[#047857]/30 dark:border-[#34D399]/35'
+                    : 'text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] border border-transparent'
+                }`}
+              >
+                <ArrowDownLeft className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>+ Masuk</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={type === 'TRANSFER'}
+                onClick={() => handleModeSwitch('TRANSFER')}
+                className={`min-h-[48px] flex-1 px-2.5 rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  type === 'TRANSFER'
+                    ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border border-[#1D4ED8]/30 dark:border-[#60A5FA]/35'
+                    : 'text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] border border-transparent'
+                }`}
+              >
+                <ArrowLeftRight className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>Pindah</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup modal"
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+              aria-label="Tutup jendela catat transaksi"
+              className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors shrink-0 cursor-pointer"
             >
-              <X className="h-4 w-4" strokeWidth={2} />
+              <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
+
+          {/* Direct Input Mode Bar: Kalkulator + Pilihan Teks / Suara / Struk */}
+          {!editingTransaction && (
+            <div
+              role="group"
+              aria-label="Pilihan metode input"
+              className="grid grid-cols-4 gap-1.5"
+            >
+              <button
+                type="button"
+                onClick={() => setActivePanel('KEYPAD')}
+                aria-pressed={activePanel !== 'SMART'}
+                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  activePanel !== 'SMART'
+                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                }`}
+              >
+                <Calculator className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Angka</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSmartTab('TEXT');
+                  setSmartError(null);
+                  setActivePanel('SMART');
+                }}
+                aria-pressed={activePanel === 'SMART' && smartTab === 'TEXT'}
+                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  activePanel === 'SMART' && smartTab === 'TEXT'
+                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                }`}
+              >
+                <PenLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Teks</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSmartTab('VOICE');
+                  setSmartError(null);
+                  setActivePanel('SMART');
+                }}
+                aria-pressed={activePanel === 'SMART' && smartTab === 'VOICE'}
+                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  activePanel === 'SMART' && smartTab === 'VOICE'
+                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                }`}
+              >
+                <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Suara</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSmartTab('RECEIPT');
+                  setSmartError(null);
+                  setActivePanel('SMART');
+                }}
+                aria-pressed={activePanel === 'SMART' && smartTab === 'RECEIPT'}
+                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  activePanel === 'SMART' && smartTab === 'RECEIPT'
+                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                }`}
+              >
+                <ReceiptText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Struk</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {activeAccounts.length === 0 ? (
           <div className="p-6 text-center space-y-3">
             <div className="h-12 w-12 rounded-[16px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] mx-auto flex items-center justify-center">
-              <Wallet className="h-5 w-5" />
+              <Wallet className="h-5 w-5" aria-hidden="true" />
             </div>
             <p className="font-display text-sm font-bold text-[var(--fh-text)]">
               Belum Ada Akun Keuangan Aktif
             </p>
-            <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
+            <p className="text-xs text-[var(--fh-text-secondary)] leading-relaxed">
               Buat minimal satu rekening atau dompet tunai sebelum mulai mencatat transaksi.
             </p>
             <Button
@@ -1393,58 +1485,162 @@ export function QuickTransactionModal({
           </div>
         ) : (
           <form onSubmit={handleFormSubmit} className="flex flex-col flex-1 min-h-0">
-            {/* Upper Fixed Summary Section */}
-            <div className="px-4 sm:px-5 pt-3 pb-2 space-y-2.5 shrink-0">
+            {/* Scrollable Body (Header & Save Footer stay permanently anchored) */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3 space-y-3">
               {!isOnline && (
-                <div className="flex items-center gap-2 rounded-[12px] border border-amber-500/25 bg-[var(--fh-amber-soft)] px-3 py-1.5 text-[11px] text-[var(--fh-amber)]">
-                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                <div className="flex items-center gap-2 rounded-[12px] border border-[#B45309]/30 dark:border-[#FBBF24]/35 bg-[var(--fh-amber-soft)] px-3 py-2 text-xs text-[var(--fh-amber)]">
+                  <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Mode offline · Transaksi tetap tersimpan dan sinkron otomatis.</span>
                 </div>
               )}
 
-              {smartBanner && (
-                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] px-3 py-1.5 text-[11px] text-[var(--fh-mint)]">
+              {/* Mandatory AI Confirmation Card */}
+              {aiReviewPending && !aiConfirmed && (
+                <div
+                  role="region"
+                  aria-label="Konfirmasi hasil AI"
+                  className="rounded-[16px] border-2 border-[#B45309]/45 dark:border-[#FBBF24]/55 bg-[var(--fh-amber-soft)] p-3.5 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span className="h-9 w-9 rounded-[12px] bg-[#B45309] text-white dark:bg-[#FBBF24] dark:text-[#0A1020] flex items-center justify-center shrink-0">
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[var(--fh-text)]">
+                          Konfirmasi Hasil {aiReviewPending.sourceLabel}
+                        </p>
+                        <p className="text-xs text-[var(--fh-text-secondary)]">
+                          Periksa hasil baca otomatis di bawah sebelum disimpan.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-[var(--fh-surface)] text-xs font-semibold text-[var(--fh-amber)] shrink-0">
+                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Wajib Konfirmasi
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-[12px] bg-[var(--fh-surface)]/90 border border-[var(--fh-border)] p-3 text-xs">
+                    <div>
+                      <span className="block text-[var(--fh-text-muted)]">Jenis &amp; Nominal</span>
+                      <span className="font-bold tabular-nums-strict text-[var(--fh-text)]">
+                        {getTransactionTypeLabel(type)} ·{' '}
+                        {evaluatedAmount > 0
+                          ? `${signPrefix}${formatIDR(evaluatedAmount)}`
+                          : 'Belum terisi'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[var(--fh-text-muted)]">
+                        {type === 'TRANSFER' ? 'Ke Akun' : 'Kategori'}
+                      </span>
+                      <span className="font-bold text-[var(--fh-text)] truncate block">
+                        {type === 'TRANSFER'
+                          ? (selectedToAccount?.name ?? 'Pilih tujuan')
+                          : (selectedCategory?.name ?? 'Belum dipilih')}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[var(--fh-text-muted)]">Akun &amp; Tanggal</span>
+                      <span className="font-semibold text-[var(--fh-text)] truncate block">
+                        {selectedAccount?.name ?? '-'} · {dateDisplayLabel}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[var(--fh-text-muted)]">Catatan</span>
+                      <span className="font-semibold text-[var(--fh-text)] truncate block">
+                        {description.trim() || '-'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setAiConfirmed(true);
+                        setSmartBanner(
+                          `Hasil ${aiReviewPending.sourceLabel} dikonfirmasi. Tekan Simpan untuk mencatat.`
+                        );
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      Konfirmasi Hasil
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setAiReviewPending(null);
+                        setAiConfirmed(false);
+                        setSmartBanner(null);
+                        setSmartNotice(null);
+                      }}
+                    >
+                      Batalkan AI
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {aiReviewPending && aiConfirmed && (
+                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#047857]/35 dark:border-[#34D399]/35 bg-[var(--fh-mint-soft)] px-3 py-2 text-xs font-semibold text-[var(--fh-mint)]">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      Hasil {aiReviewPending.sourceLabel} telah dikonfirmasi. Siap disimpan.
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              {smartBanner && (!aiReviewPending || aiConfirmed) && (
+                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#047857]/25 bg-[var(--fh-mint-soft)] px-3 py-2 text-xs text-[var(--fh-mint)]">
                   <span>{smartBanner}</span>
                   <button
                     type="button"
                     onClick={() => setSmartBanner(null)}
                     aria-label="Tutup pemberitahuan"
-                    className="shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] -my-2 -mr-2 flex items-center justify-center rounded-[12px] shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               )}
 
               {smartNotice && (
-                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-amber-500/30 bg-[var(--fh-amber-soft)] px-3 py-1.5 text-[11px] text-[var(--fh-amber)]">
+                <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#B45309]/30 bg-[var(--fh-amber-soft)] px-3 py-2 text-xs text-[var(--fh-amber)]">
                   <span>{smartNotice}</span>
                   <button
                     type="button"
                     onClick={() => setSmartNotice(null)}
                     aria-label="Tutup peringatan"
-                    className="shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] -my-2 -mr-2 flex items-center justify-center rounded-[12px] shrink-0 opacity-80 hover:opacity-100 cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               )}
 
-              {/* Hero Amount Card */}
+              {/* Hero Nominal Besar */}
               <div
                 onClick={() => {
                   if (activePanel !== 'KEYPAD') setActivePanel('KEYPAD');
                 }}
-                className={`rounded-[18px] border px-3.5 py-3 transition-colors cursor-pointer ${
+                className={`rounded-[16px] border px-4 py-3.5 transition-colors cursor-pointer ${
                   activePanel === 'KEYPAD'
-                    ? 'border-[var(--fh-accent)]/45 bg-[var(--fh-accent-soft)]'
-                    : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/90'
+                    ? 'border-[#1D4ED8]/45 dark:border-[#60A5FA]/45 bg-[var(--fh-accent-soft)]'
+                    : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3.5">
                   <div
                     style={heroColorStyle}
-                    className={`h-11 w-11 rounded-[14px] flex items-center justify-center shrink-0 ${
+                    className={`h-12 w-12 rounded-[12px] flex items-center justify-center shrink-0 ${
                       heroColorStyle
                         ? ''
                         : isInflow
@@ -1454,22 +1650,35 @@ export function QuickTransactionModal({
                             : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
                     }`}
                   >
-                    {selectedCategory ? (
-                      <span className="text-xl leading-none" aria-hidden="true">
-                        {resolveCategoryEmoji(selectedCategory)}
-                      </span>
-                    ) : (
-                      <CategoryGlyphIcon txType={type} />
-                    )}
+                    <CategoryGlyphIcon categoryName={selectedCategory?.name} txType={type} />
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-1.5 flex-wrap">
-                      <span className="font-display text-base sm:text-lg font-semibold text-[var(--fh-text-muted)]">
-                        Rp
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span
+                        className={`text-xs font-semibold ${
+                          type === 'TRANSFER'
+                            ? 'text-[var(--fh-accent)]'
+                            : isInflow
+                              ? 'text-[var(--fh-mint)]'
+                              : 'text-[var(--fh-coral)]'
+                        }`}
+                      >
+                        {signPrefix} {getTransactionTypeLabel(type)}
+                      </span>
+                      {selectedCategory && (
+                        <span className="text-xs font-semibold text-[var(--fh-text-secondary)] truncate">
+                          {selectedCategory.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span className="font-display text-lg sm:text-xl font-bold text-[var(--fh-text-secondary)]">
+                        {type === 'TRANSFER' ? '' : signPrefix}Rp
                       </span>
                       <span
-                        className={`font-display text-2xl sm:text-[28px] font-bold tabular-nums-strict tracking-tight leading-none ${
+                        className={`font-display text-3xl sm:text-[34px] font-bold tabular-nums-strict tracking-tight leading-none ${
                           evaluatedAmount > 0
                             ? 'text-[var(--fh-text)]'
                             : 'text-[var(--fh-text-muted)]'
@@ -1482,8 +1691,9 @@ export function QuickTransactionModal({
                             : '0'}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
+
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <p className="text-xs text-[var(--fh-text-secondary)] truncate">
                         {hasMathOp ? `Hasil kalkulasi: ${formatIDR(evaluatedAmount)}` : promptText}
                       </p>
                       {hasMathOp && (
@@ -1493,7 +1703,7 @@ export function QuickTransactionModal({
                             e.stopPropagation();
                             handleEvaluateExpression();
                           }}
-                          className="px-2 py-0.5 rounded-[8px] bg-[var(--fh-accent)] text-white text-[10px] font-mono font-bold cursor-pointer"
+                          className="min-h-[48px] px-3 rounded-[12px] bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold cursor-pointer"
                         >
                           = Hitung
                         </button>
@@ -1503,135 +1713,179 @@ export function QuickTransactionModal({
                 </div>
               </div>
 
-              {/* Inline Note Row */}
-              <div className="flex items-center gap-2.5 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-3 py-1.5 focus-within:border-[var(--fh-accent)]">
-                <PenLine className="h-3.5 w-3.5 text-[var(--fh-text-muted)] shrink-0" />
+              {/* Catatan Singkat */}
+              <div className="flex items-center gap-2.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3.5 min-h-[48px] focus-within:border-[var(--fh-accent)]">
+                <PenLine
+                  className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0"
+                  aria-hidden="true"
+                />
                 <input
                   ref={noteInputRef}
                   type="text"
                   maxLength={240}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Buat apa? (boleh kosong)"
-                  className="w-full bg-transparent py-1 text-xs sm:text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none"
+                  aria-label="Catatan transaksi"
+                  placeholder="Catatan transaksi (boleh kosong)"
+                  className="w-full bg-transparent py-2 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none"
                 />
                 {description && (
                   <button
                     type="button"
                     onClick={() => setDescription('')}
                     aria-label="Hapus catatan"
-                    className="text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+                    className="min-h-[48px] min-w-[48px] -mr-2 flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
 
-              {/* 3-Column Selector Strip + ••• More */}
-              <div className="grid grid-cols-[1fr_1fr_1fr_auto] items-stretch border-b border-[var(--fh-border)] gap-1">
-                {type === 'TRANSFER' ? (
+              {/* Chip Kategori (langsung tersedia di luar drawer) */}
+              {type !== 'TRANSFER' && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--fh-text-secondary)]">
+                      Kategori
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePanel((p) => (p === 'CATEGORY' ? 'KEYPAD' : 'CATEGORY'))
+                      }
+                      className="min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)] cursor-pointer"
+                    >
+                      {activePanel === 'CATEGORY' ? 'Tutup Semua' : 'Semua Kategori'}
+                    </button>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Chip kategori transaksi"
+                    className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+                  >
+                    {filteredCategories.slice(0, 10).map((cat: Category) => {
+                      const isSelected = categoryId === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setCategoryId(isSelected ? '' : cat.id)}
+                          aria-pressed={isSelected}
+                          className={`min-h-[48px] px-3.5 rounded-[12px] border inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                              : 'bg-[var(--fh-surface-1)] text-[var(--fh-text)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                          }`}
+                        >
+                          <CategoryGlyphIcon categoryName={cat.name} txType={type} />
+                          <span>{cat.name}</span>
+                          {isSelected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatingCategory(true);
+                        setActivePanel('CATEGORY');
+                      }}
+                      className="min-h-[48px] px-3.5 rounded-[12px] border border-dashed border-[#1D4ED8]/45 dark:border-[#60A5FA]/45 bg-[var(--fh-accent-soft)] text-xs font-semibold text-[var(--fh-accent)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Baru</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Akun & Tanggal + Opsi Tambahan */}
+              <div
+                className={`grid ${
+                  type === 'TRANSFER' ? 'grid-cols-[1fr_1fr_1fr_auto]' : 'grid-cols-[1fr_1fr_auto]'
+                } items-stretch gap-2`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActivePanel((p) => (p === 'ACCOUNT' ? 'KEYPAD' : 'ACCOUNT'))}
+                  className={`min-h-[48px] px-3 py-2 rounded-[12px] border text-left transition-colors cursor-pointer min-w-0 ${
+                    activePanel === 'ACCOUNT'
+                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
+                  }`}
+                >
+                  <span className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+                    {isInflow ? 'Masuk ke' : 'Akun'}
+                  </span>
+                  <span className="mt-0.5 flex items-center justify-between gap-1 text-xs font-bold text-[var(--fh-text)]">
+                    <span className="truncate">{selectedAccount?.name ?? 'Pilih akun'}</span>
+                    <ChevronDown
+                      className="h-4 w-4 shrink-0 text-[var(--fh-text-muted)]"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </button>
+
+                {type === 'TRANSFER' && (
                   <button
                     type="button"
                     onClick={() =>
                       setActivePanel((p) => (p === 'TO_ACCOUNT' ? 'KEYPAD' : 'TO_ACCOUNT'))
                     }
-                    className={`py-2 px-1.5 text-left border-b-2 transition-colors cursor-pointer min-w-0 ${
+                    className={`min-h-[48px] px-3 py-2 rounded-[12px] border text-left transition-colors cursor-pointer min-w-0 ${
                       activePanel === 'TO_ACCOUNT'
-                        ? 'border-[var(--fh-accent)]'
-                        : 'border-transparent hover:border-[var(--fh-border-strong)]'
+                        ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                        : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
                     }`}
                   >
-                    <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
-                      KE AKUN
+                    <span className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+                      Ke Akun
                     </span>
-                    <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[var(--fh-text)] truncate">
-                      <span className="truncate">{selectedToAccount?.name ?? 'pilih tujuan'}</span>
-                      <ChevronDown className="h-3 w-3 shrink-0 text-[var(--fh-text-muted)]" />
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActivePanel((p) => (p === 'CATEGORY' ? 'KEYPAD' : 'CATEGORY'))
-                    }
-                    className={`py-2 px-1.5 text-left border-b-2 transition-colors cursor-pointer min-w-0 ${
-                      activePanel === 'CATEGORY'
-                        ? 'border-[var(--fh-accent)]'
-                        : 'border-transparent hover:border-[var(--fh-border-strong)]'
-                    }`}
-                  >
-                    <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
-                      KATEGORI
-                    </span>
-                    <span
-                      className={`mt-0.5 flex items-center gap-1 text-xs font-semibold truncate ${
-                        selectedCategory ? 'text-[var(--fh-text)]' : 'text-[var(--fh-accent)]'
-                      }`}
-                    >
-                      <span className="truncate">
-                        {selectedCategory
-                          ? `${resolveCategoryEmoji(selectedCategory)} ${selectedCategory.name}`
-                          : 'pilih'}
-                      </span>
-                      <ChevronDown className="h-3 w-3 shrink-0" />
+                    <span className="mt-0.5 flex items-center justify-between gap-1 text-xs font-bold text-[var(--fh-text)]">
+                      <span className="truncate">{selectedToAccount?.name ?? 'Pilih tujuan'}</span>
+                      <ChevronDown
+                        className="h-4 w-4 shrink-0 text-[var(--fh-text-muted)]"
+                        aria-hidden="true"
+                      />
                     </span>
                   </button>
                 )}
 
                 <button
                   type="button"
-                  onClick={() => setActivePanel((p) => (p === 'ACCOUNT' ? 'KEYPAD' : 'ACCOUNT'))}
-                  className={`py-2 px-1.5 text-left border-b-2 transition-colors cursor-pointer min-w-0 ${
-                    activePanel === 'ACCOUNT'
-                      ? 'border-[var(--fh-accent)]'
-                      : 'border-transparent hover:border-[var(--fh-border-strong)]'
-                  }`}
-                >
-                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)]">
-                    {isInflow ? 'MASUK KE' : 'DARI'}
-                  </span>
-                  <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[var(--fh-text)] truncate">
-                    <span className="truncate">{selectedAccount?.name ?? 'Pilih'}</span>
-                    <ChevronDown className="h-3 w-3 shrink-0 text-[var(--fh-text-muted)]" />
-                  </span>
-                </button>
-
-                <button
-                  type="button"
                   onClick={() => setActivePanel((p) => (p === 'DATE' ? 'KEYPAD' : 'DATE'))}
-                  className={`py-2 px-1.5 text-left border-b-2 transition-colors cursor-pointer min-w-0 ${
+                  className={`min-h-[48px] px-3 py-2 rounded-[12px] border text-left transition-colors cursor-pointer min-w-0 ${
                     activePanel === 'DATE'
-                      ? 'border-[var(--fh-accent)]'
-                      : 'border-transparent hover:border-[var(--fh-border-strong)]'
+                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
                   }`}
                 >
-                  <span className="block text-[9px] font-semibold uppercase tracking-wider text-[var(--fh-text-muted)] truncate">
-                    KAPAN · {getCurrentTimeLabel()}
+                  <span className="block text-xs font-medium text-[var(--fh-text-secondary)] truncate">
+                    Tanggal · {getCurrentTimeLabel()}
                   </span>
-                  <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[var(--fh-text)] truncate">
+                  <span className="mt-0.5 flex items-center justify-between gap-1 text-xs font-bold text-[var(--fh-text)]">
                     <span className="truncate">{dateDisplayLabel}</span>
-                    <ChevronDown className="h-3 w-3 shrink-0 text-[var(--fh-text-muted)]" />
+                    <ChevronDown
+                      className="h-4 w-4 shrink-0 text-[var(--fh-text-muted)]"
+                      aria-hidden="true"
+                    />
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActivePanel((p) => (p === 'MORE' ? 'KEYPAD' : 'MORE'))}
-                  aria-label="Opsi transaksi tambahan"
-                  className={`px-2.5 flex items-center justify-center border-b-2 transition-colors cursor-pointer ${
+                  aria-label="Opsi transaksi tambahan: jenis lanjutan, metode pembayaran, dan nomor referensi"
+                  aria-expanded={activePanel === 'MORE'}
+                  className={`min-h-[48px] min-w-[48px] px-2.5 rounded-[12px] border flex items-center justify-center transition-colors cursor-pointer ${
                     activePanel === 'MORE'
-                      ? 'border-[var(--fh-accent)] text-[var(--fh-accent)]'
-                      : 'border-transparent text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
+                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)]'
                   }`}
                 >
-                  <MoreHorizontal className="h-4 w-4" />
+                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
-            </div>
 
-            {/* Middle Dynamic Drawer Panel (Scrollable) */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-2.5">
               {/* PANEL 1: CALCULATOR KEYPAD */}
               {activePanel === 'KEYPAD' && (
                 <QuickTxCalculatorPanel
@@ -1645,22 +1899,22 @@ export function QuickTransactionModal({
                 />
               )}
 
-              {/* PANEL 2: INLINE CATEGORY GRID (Screenshot 2) */}
+              {/* PANEL 2: FULL CATEGORY GRID & INLINE CREATOR */}
               {activePanel === 'CATEGORY' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-[var(--fh-text-muted)]">
-                      {creatingCategory ? 'Tambah Kategori Cepat' : 'Pilih kategori transaksi'}
+                <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--fh-text-secondary)]">
+                      {creatingCategory ? 'Tambah Kategori Cepat' : 'Semua Kategori'}
                     </span>
                     {!creatingCategory && (
-                      <div className="inline-flex items-center rounded-full border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-0.5 text-[11px]">
+                      <div className="inline-flex items-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] p-1 gap-1">
                         <button
                           type="button"
                           onClick={() => setCategorySort('FREQUENT')}
-                          className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
+                          className={`min-h-[48px] px-3 rounded-[12px] text-xs font-semibold transition-colors cursor-pointer ${
                             categorySort === 'FREQUENT'
-                              ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                              : 'text-[var(--fh-text-muted)]'
+                              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+                              : 'text-[var(--fh-text-secondary)]'
                           }`}
                         >
                           Sering dipakai
@@ -1668,10 +1922,10 @@ export function QuickTransactionModal({
                         <button
                           type="button"
                           onClick={() => setCategorySort('ALPHA')}
-                          className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
+                          className={`min-h-[48px] px-3 rounded-[12px] text-xs font-semibold transition-colors cursor-pointer ${
                             categorySort === 'ALPHA'
-                              ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                              : 'text-[var(--fh-text-muted)]'
+                              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+                              : 'text-[var(--fh-text-secondary)]'
                           }`}
                         >
                           A-Z
@@ -1681,9 +1935,12 @@ export function QuickTransactionModal({
                   </div>
 
                   {creatingCategory ? (
-                    <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3">
+                    <div className="space-y-3">
                       <div>
-                        <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                        <label
+                          htmlFor="fh-new-cat-name"
+                          className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+                        >
                           Nama Kategori Baru
                         </label>
                         <div className="flex items-center gap-2">
@@ -1692,10 +1949,11 @@ export function QuickTransactionModal({
                             value={newCategoryIcon}
                             maxLength={8}
                             onChange={(e) => setNewCategoryIcon(e.target.value)}
-                            aria-label="Ikon emoji kategori baru"
-                            className="h-11 w-14 text-center text-lg rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] shrink-0"
+                            aria-label="Ikon kategori baru"
+                            className="min-h-[48px] w-14 text-center text-base rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] shrink-0"
                           />
                           <input
+                            id="fh-new-cat-name"
                             type="text"
                             value={newCategoryName}
                             maxLength={60}
@@ -1706,17 +1964,18 @@ export function QuickTransactionModal({
                         </div>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
-                          Pilih Ikon / Emot
-                        </label>
-                        <div className="grid grid-cols-8 gap-1.5">
+                        <p className="text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
+                          Pilih Simbol Cepat
+                        </p>
+                        <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5">
                           {CATEGORY_ICON_PRESETS.slice(0, 16).map((preset) => (
                             <button
                               key={preset.emoji}
                               type="button"
                               onClick={() => setNewCategoryIcon(preset.emoji)}
+                              aria-label={`Pilih simbol ${preset.label}`}
                               title={preset.label}
-                              className={`h-9 rounded-[10px] border text-base flex items-center justify-center cursor-pointer transition-colors ${
+                              className={`min-h-[48px] rounded-[12px] border text-base flex items-center justify-center cursor-pointer transition-colors ${
                                 newCategoryIcon === preset.emoji
                                   ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                                   : 'border-[var(--fh-border)] bg-[var(--fh-surface)] hover:border-[var(--fh-border-strong)]'
@@ -1728,9 +1987,9 @@ export function QuickTransactionModal({
                         </div>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
-                          Warna Kantong
-                        </label>
+                        <p className="text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5">
+                          Warna Kategori
+                        </p>
                         <div className="flex flex-wrap gap-2">
                           {(CATEGORY_COLOR_PRESETS.length > 0
                             ? CATEGORY_COLOR_PRESETS
@@ -1742,14 +2001,18 @@ export function QuickTransactionModal({
                               onClick={() => setNewCategoryColor(hex)}
                               style={{ backgroundColor: hex }}
                               aria-label={`Pilih warna ${hex}`}
-                              className={`h-7 w-7 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
+                              className={`min-h-[48px] min-w-[48px] rounded-[12px] flex items-center justify-center transition-transform cursor-pointer ${
                                 newCategoryColor === hex
-                                  ? 'ring-2 ring-offset-2 ring-[var(--fh-accent)] scale-110'
+                                  ? 'ring-2 ring-offset-2 ring-[var(--fh-accent)]'
                                   : ''
                               }`}
                             >
                               {newCategoryColor === hex && (
-                                <Check className="h-3.5 w-3.5 text-white" strokeWidth={2.5} />
+                                <Check
+                                  className="h-4 w-4 text-white"
+                                  strokeWidth={2.5}
+                                  aria-hidden="true"
+                                />
                               )}
                             </button>
                           ))}
@@ -1776,11 +2039,9 @@ export function QuickTransactionModal({
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {filteredCategories.map((cat: Category) => {
                         const isSelected = categoryId === cat.id;
-                        const accentColor = cat.color || '#3B82F6';
-                        const emoji = resolveCategoryEmoji(cat);
                         return (
                           <button
                             key={cat.id}
@@ -1789,22 +2050,16 @@ export function QuickTransactionModal({
                               setCategoryId(cat.id);
                               setActivePanel('KEYPAD');
                             }}
-                            className={`min-h-[78px] rounded-[16px] border p-2 flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer ${
+                            className={`min-h-[56px] rounded-[12px] border px-3 py-2 flex items-center gap-2.5 text-left transition-all cursor-pointer ${
                               isSelected
-                                ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] ring-1 ring-[var(--fh-accent)]'
-                                : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 hover:border-[var(--fh-border-strong)] hover:bg-[var(--fh-surface-3)]'
+                                ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold'
+                                : 'border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text)] hover:border-[var(--fh-border-strong)]'
                             }`}
                           >
-                            <span
-                              style={{
-                                backgroundColor: `${accentColor}20`,
-                                borderColor: `${accentColor}40`,
-                              }}
-                              className="h-9 w-9 rounded-[12px] border flex items-center justify-center text-lg leading-none shrink-0"
-                            >
-                              {emoji}
+                            <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-surface-3)] flex items-center justify-center shrink-0">
+                              <CategoryGlyphIcon categoryName={cat.name} txType={type} />
                             </span>
-                            <span className="text-[11px] font-semibold text-[var(--fh-text)] leading-tight line-clamp-2 break-words">
+                            <span className="text-xs font-semibold leading-tight line-clamp-2 break-words flex-1">
                               {cat.name}
                             </span>
                           </button>
@@ -1814,13 +2069,13 @@ export function QuickTransactionModal({
                       <button
                         type="button"
                         onClick={() => setCreatingCategory(true)}
-                        className="min-h-[78px] rounded-[16px] border border-dashed border-[var(--fh-accent)]/50 bg-[var(--fh-accent-soft)]/40 p-2 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[var(--fh-accent-soft)] transition-colors cursor-pointer"
+                        className="min-h-[56px] rounded-[12px] border border-dashed border-[#1D4ED8]/50 dark:border-[#60A5FA]/50 bg-[var(--fh-accent-soft)]/50 px-3 py-2 flex items-center gap-2.5 text-left hover:bg-[var(--fh-accent-soft)] transition-colors cursor-pointer"
                       >
-                        <span className="h-9 w-9 rounded-[12px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center">
-                          <Plus className="h-5 w-5" strokeWidth={2} />
+                        <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
+                          <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                         </span>
-                        <span className="text-[11px] font-semibold text-[var(--fh-accent)]">
-                          Baru
+                        <span className="text-xs font-semibold text-[var(--fh-accent)]">
+                          Kategori Baru
                         </span>
                       </button>
                     </div>
@@ -1830,8 +2085,8 @@ export function QuickTransactionModal({
 
               {/* PANEL 3: INLINE ACCOUNT / DESTINATION ACCOUNT PICKER */}
               {(activePanel === 'ACCOUNT' || activePanel === 'TO_ACCOUNT') && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-medium text-[var(--fh-text-muted)]">
+                <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-2.5">
+                  <p className="text-xs font-semibold text-[var(--fh-text-secondary)]">
                     {activePanel === 'TO_ACCOUNT'
                       ? 'Pilih akun tujuan pindah saldo'
                       : isInflow
@@ -1864,22 +2119,25 @@ export function QuickTransactionModal({
                               }
                               setActivePanel('KEYPAD');
                             }}
-                            className={`rounded-[14px] border px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            className={`min-h-[52px] rounded-[12px] border px-3 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               isPicked
                                 ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
-                                : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:border-[var(--fh-border-strong)]'
+                                : 'border-[var(--fh-border)] bg-[var(--fh-surface)] hover:border-[var(--fh-border-strong)]'
                             }`}
                           >
                             <div className="min-w-0">
                               <p className="text-xs font-semibold text-[var(--fh-text)] truncate">
                                 {acc.name}
                               </p>
-                              <p className="text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
+                              <p className="text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
                                 {formatIDR(acc.currentBalance)}
                               </p>
                             </div>
                             {isPicked && (
-                              <Check className="h-4 w-4 text-[var(--fh-accent)] shrink-0" />
+                              <Check
+                                className="h-4 w-4 text-[var(--fh-accent)] shrink-0"
+                                aria-hidden="true"
+                              />
                             )}
                           </button>
                         );
@@ -1890,7 +2148,7 @@ export function QuickTransactionModal({
 
               {/* PANEL 4: QUICK DATE PICKER */}
               {activePanel === 'DATE' && (
-                <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3">
+                <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3">
                   <div className="flex flex-wrap gap-2">
                     {[
                       { label: 'Hari ini', iso: getTodayISO() },
@@ -1904,9 +2162,9 @@ export function QuickTransactionModal({
                           setTransactionDate(preset.iso);
                           setActivePanel('KEYPAD');
                         }}
-                        className={`min-h-[36px] px-3 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                        className={`min-h-[48px] px-3.5 rounded-[12px] text-xs font-semibold border transition-colors cursor-pointer ${
                           transactionDate === preset.iso
-                            ? 'bg-[var(--fh-accent)] text-white border-transparent'
+                            ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
                             : 'bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]'
                         }`}
                       >
@@ -1915,39 +2173,46 @@ export function QuickTransactionModal({
                     ))}
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                    <label
+                      htmlFor="fh-tx-date-input"
+                      className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+                    >
                       Atau pilih tanggal spesifik
                     </label>
                     <div className="flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0" />
+                      <Calendar
+                        className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0"
+                        aria-hidden="true"
+                      />
                       <input
+                        id="fh-tx-date-input"
                         type="date"
                         required
                         value={transactionDate}
                         onChange={(e) => setTransactionDate(e.target.value)}
-                        className={`${FH_INPUT_CLASS} font-mono`}
+                        className={FH_INPUT_CLASS}
                       />
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* PANEL 5: MORE OPTIONS (Refund, Bayar Utang, Terima Piutang, Metode Pembayaran, Referensi) */}
+              {/* PANEL 5: MORE OPTIONS */}
               {activePanel === 'MORE' && (
-                <div className="rounded-[18px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3.5">
+                <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 space-y-3.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5">
+                    <p className="text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5">
                       Jenis Transaksi Lengkap
-                    </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {ADVANCED_TYPE_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
                           type="button"
                           onClick={() => handleModeSwitch(opt.value)}
-                          className={`min-h-[36px] px-2.5 rounded-[10px] text-xs font-semibold border transition-colors cursor-pointer ${
+                          className={`min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold border transition-colors cursor-pointer ${
                             type === opt.value
-                              ? 'bg-[var(--fh-accent)] text-white border-transparent'
+                              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
                               : 'bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]'
                           }`}
                         >
@@ -1959,10 +2224,14 @@ export function QuickTransactionModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                      <label
+                        htmlFor="fh-tx-payment-method"
+                        className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+                      >
                         Metode Pembayaran
                       </label>
                       <select
+                        id="fh-tx-payment-method"
                         value={paymentMethod}
                         onChange={(e) => setPaymentMethod(e.target.value)}
                         className={FH_SELECT_CLASS}
@@ -1976,23 +2245,27 @@ export function QuickTransactionModal({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                      <label
+                        htmlFor="fh-tx-ref-number"
+                        className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+                      >
                         Nomor Referensi
                       </label>
                       <input
+                        id="fh-tx-ref-number"
                         type="text"
                         maxLength={64}
                         value={referenceNumber}
                         onChange={(e) => setReferenceNumber(e.target.value)}
                         placeholder="INV-2026-001"
-                        className={`${FH_INPUT_CLASS} font-mono`}
+                        className={FH_INPUT_CLASS}
                       />
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* PANEL 6: ✨ TULIS SMART TOOLS (Tulis Manual / Voice Note / Baca Struk) */}
+              {/* PANEL 6: INPUT TEKS / SUARA / STRUK */}
               {activePanel === 'SMART' && (
                 <QuickTxSmartPanel
                   smartTab={smartTab}
@@ -2029,7 +2302,7 @@ export function QuickTransactionModal({
                     setShowInlineAiSetup(false);
                     setSmartError(null);
                     showToast(
-                      'URL Server AI tersimpan. Silakan ulangi Voice Note atau Baca Struk.',
+                      'URL Server AI tersimpan. Silakan ulangi Suara atau Struk.',
                       'success'
                     );
                   }}
@@ -2060,17 +2333,20 @@ export function QuickTransactionModal({
               )}
             </div>
 
-            {/* Sticky Bottom Footer (+ Lagi & Catat) */}
-            <div className="px-4 sm:px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:pb-4 border-t border-[var(--fh-border)] bg-[var(--fh-surface)]/85 space-y-2 shrink-0">
+            {/* Sticky Bottom Footer — Tombol Simpan Selalu Terlihat */}
+            <div className="px-4 sm:px-5 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:pb-4 border-t border-[var(--fh-border)] bg-[var(--fh-surface)] space-y-2.5 shrink-0">
               {showOverspendGuard && dailyOverspendWarning && (
-                <div className="rounded-[14px] border border-amber-500/40 bg-[var(--fh-amber-soft)] p-3 space-y-2">
+                <div className="rounded-[16px] border border-[#B45309]/40 dark:border-[#FBBF24]/45 bg-[var(--fh-amber-soft)] p-3 space-y-2.5">
                   <div className="flex items-start gap-2 text-xs">
-                    <AlertTriangle className="h-4 w-4 text-[var(--fh-amber)] shrink-0 mt-0.5" />
+                    <AlertTriangle
+                      className="h-4 w-4 text-[var(--fh-amber)] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
                     <div className="min-w-0">
                       <p className="font-semibold text-[var(--fh-text)]">
                         Melebihi Jatah Harian (+{formatIDR(dailyOverspendWarning.overBy)})
                       </p>
-                      <p className="text-[11px] text-[var(--fh-text-secondary)]">
+                      <p className="text-xs text-[var(--fh-text-secondary)]">
                         Total belanja hari ini akan menjadi{' '}
                         {formatIDR(dailyOverspendWarning.projectedSpent)} dari batas{' '}
                         {formatIDR(dailyOverspendWarning.effectiveDailyLimit)}.
@@ -2096,7 +2372,7 @@ export function QuickTransactionModal({
                         setOverspendConfirmed(true);
                         setShowOverspendGuard(false);
                         showToast(
-                          'Konfirmasi melebihi jatah harian disetujui. Tekan Catat untuk menyimpan.',
+                          'Konfirmasi melebihi jatah harian disetujui. Tekan Simpan untuk menyimpan.',
                           'info'
                         );
                       }}
@@ -2107,12 +2383,14 @@ export function QuickTransactionModal({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span
                   className={
-                    evaluatedAmount > 0
-                      ? 'text-[var(--fh-mint)] font-medium truncate'
-                      : 'text-[var(--fh-text-muted)] truncate'
+                    aiReviewPending && !aiConfirmed
+                      ? 'text-[var(--fh-amber)] font-semibold truncate'
+                      : evaluatedAmount > 0
+                        ? 'text-[var(--fh-mint)] font-medium truncate'
+                        : 'text-[var(--fh-text-secondary)] truncate'
                   }
                 >
                   {helperStatusText}
@@ -2121,9 +2399,9 @@ export function QuickTransactionModal({
                   <button
                     type="button"
                     onClick={() => setActivePanel('KEYPAD')}
-                    className="text-[11px] font-semibold text-[var(--fh-accent)] hover:underline whitespace-nowrap cursor-pointer"
+                    className="min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)] whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Tampilkan Kalkulator
+                    Kalkulator
                   </button>
                 )}
               </div>
@@ -2152,19 +2430,27 @@ export function QuickTransactionModal({
                     <Button
                       type="button"
                       variant="secondary"
-                      disabled={submitting || evaluatedAmount <= 0}
+                      disabled={
+                        submitting ||
+                        evaluatedAmount <= 0 ||
+                        Boolean(aiReviewPending && !aiConfirmed)
+                      }
                       onClick={() => void submitTransaction(true)}
                       className="px-4"
                     >
-                      <Plus className="h-4 w-4" />
+                      <Plus className="h-4 w-4" aria-hidden="true" />
                       <span>Lagi</span>
                     </Button>
                     <Button
                       type="submit"
                       className="flex-1"
-                      disabled={submitting || evaluatedAmount <= 0}
+                      disabled={
+                        submitting ||
+                        evaluatedAmount <= 0 ||
+                        Boolean(aiReviewPending && !aiConfirmed)
+                      }
                     >
-                      {submitting ? 'Menyimpan...' : 'Catat'}
+                      {submitting ? 'Menyimpan...' : 'Simpan'}
                     </Button>
                   </>
                 )}

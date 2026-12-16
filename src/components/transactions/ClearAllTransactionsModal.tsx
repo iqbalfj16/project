@@ -53,7 +53,10 @@ export function ClearAllTransactionsModal({
     >
       <div className="space-y-4">
         <div className="rounded-[16px] border border-rose-500/25 bg-[var(--fh-coral-soft)] p-3.5 flex items-start gap-3">
-          <AlertTriangle className="h-5 w-5 text-[var(--fh-coral)] shrink-0 mt-0.5" />
+          <AlertTriangle
+            className="h-5 w-5 text-[var(--fh-coral)] shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
           <div className="text-xs leading-relaxed text-[var(--fh-text)] space-y-1">
             <p className="font-semibold text-[var(--fh-coral)]">
               Tindakan ini permanen dan tidak dapat dibatalkan.
@@ -66,33 +69,33 @@ export function ClearAllTransactionsModal({
         </div>
 
         {loadingInfo ? (
-          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/75 p-4 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-muted)]">
-            <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
+          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-4 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-secondary)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" aria-hidden="true" />
             <span>Menghitung seluruh riwayat transaksi ruang kerja...</span>
           </div>
         ) : info ? (
-          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <div>
-              <p className="text-[11px] text-[var(--fh-text-muted)]">Total Mutasi</p>
-              <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-text)]">
+              <p className="text-xs font-medium text-[var(--fh-text-secondary)]">Total Mutasi</p>
+              <p className="mt-0.5 font-mono tabular-nums-strict text-base font-bold text-[var(--fh-text)]">
                 {info.totalCount}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[var(--fh-text-muted)]">Disetujui</p>
-              <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-mint)]">
+              <p className="text-xs font-medium text-[var(--fh-text-secondary)]">Disetujui</p>
+              <p className="mt-0.5 font-mono tabular-nums-strict text-base font-bold text-[var(--fh-mint)]">
                 {info.approvedCount}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[var(--fh-text-muted)]">Menunggu</p>
-              <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-amber)]">
+              <p className="text-xs font-medium text-[var(--fh-text-secondary)]">Menunggu</p>
+              <p className="mt-0.5 font-mono tabular-nums-strict text-base font-bold text-[var(--fh-amber)]">
                 {info.pendingCount}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[var(--fh-text-muted)]">Ditolak</p>
-              <p className="mt-0.5 font-mono text-base font-bold text-[var(--fh-coral)]">
+              <p className="text-xs font-medium text-[var(--fh-text-secondary)]">Ditolak</p>
+              <p className="mt-0.5 font-mono tabular-nums-strict text-base font-bold text-[var(--fh-coral)]">
                 {info.rejectedCount}
               </p>
             </div>
@@ -100,7 +103,7 @@ export function ClearAllTransactionsModal({
         ) : null}
 
         {error && (
-          <div className="rounded-[14px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 py-2.5 text-xs text-[var(--fh-coral)]">
+          <div className="rounded-[16px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 py-2.5 text-xs text-[var(--fh-coral)]">
             {error}
           </div>
         )}
@@ -113,10 +116,10 @@ export function ClearAllTransactionsModal({
               </p>
               <div className="space-y-2">
                 <label
-                  className={`flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                  className={`min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
                     revertBalances
                       ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
-                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 hover:bg-[var(--fh-surface-3)]/40'
+                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:bg-[var(--fh-surface-3)]/40'
                   }`}
                 >
                   <input
@@ -125,13 +128,13 @@ export function ClearAllTransactionsModal({
                     checked={revertBalances}
                     onChange={() => onChangeRevertBalances(true)}
                     disabled={clearing}
-                    className="mt-0.5 accent-[var(--fh-accent)]"
+                    className="mt-0.5 h-5 w-5 accent-[var(--fh-accent)]"
                   />
                   <div className="text-xs space-y-0.5">
                     <p className="font-semibold text-[var(--fh-text)]">
                       Kembalikan Saldo Akun (Disarankan)
                     </p>
-                    <p className="text-[var(--fh-text-muted)]">
+                    <p className="text-[var(--fh-text-secondary)]">
                       Membatalkan dampak semua transaksi disetujui sehingga saldo akun kembali ke
                       posisi awal sebelum transaksi dicatat.
                     </p>
@@ -139,10 +142,10 @@ export function ClearAllTransactionsModal({
                 </label>
 
                 <label
-                  className={`flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                  className={`min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
                     !revertBalances
                       ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
-                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 hover:bg-[var(--fh-surface-3)]/40'
+                      : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:bg-[var(--fh-surface-3)]/40'
                   }`}
                 >
                   <input
@@ -151,13 +154,13 @@ export function ClearAllTransactionsModal({
                     checked={!revertBalances}
                     onChange={() => onChangeRevertBalances(false)}
                     disabled={clearing}
-                    className="mt-0.5 accent-[var(--fh-accent)]"
+                    className="mt-0.5 h-5 w-5 accent-[var(--fh-accent)]"
                   />
                   <div className="text-xs space-y-0.5">
                     <p className="font-semibold text-[var(--fh-text)]">
                       Pertahankan Saldo Saat Ini
                     </p>
-                    <p className="text-[var(--fh-text-muted)]">
+                    <p className="text-[var(--fh-text-secondary)]">
                       Menghapus catatan riwayat transaksi saja tanpa mengubah angka saldo akun yang
                       tampil saat ini.
                     </p>
@@ -167,7 +170,7 @@ export function ClearAllTransactionsModal({
             </div>
 
             {canExportBackup && (
-              <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3.5 py-2.5">
                 <span className="text-xs text-[var(--fh-text-secondary)]">
                   Ingin simpan salinan laporan dulu?
                 </span>
@@ -178,19 +181,19 @@ export function ClearAllTransactionsModal({
                   disabled={clearing}
                   onClick={onExportCsv}
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-4 w-4" aria-hidden="true" />
                   Unduh CSV
                 </Button>
               </div>
             )}
 
-            <label className="flex items-start gap-2.5 rounded-[14px] border border-[var(--fh-border)] px-3.5 py-3 cursor-pointer">
+            <label className="min-h-[48px] flex items-center gap-3 rounded-[16px] border border-[var(--fh-border)] px-3.5 py-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={confirmChecked}
                 onChange={(e) => onChangeConfirmChecked(e.target.checked)}
                 disabled={clearing}
-                className="mt-0.5 h-4 w-4 rounded accent-[var(--fh-coral)]"
+                className="h-5 w-5 rounded accent-[var(--fh-coral)] shrink-0"
               />
               <span className="text-xs font-medium text-[var(--fh-text)]">
                 Saya paham seluruh {info.totalCount} riwayat transaksi akan dihapus permanen.
@@ -200,24 +203,24 @@ export function ClearAllTransactionsModal({
         )}
 
         <div className="pt-1 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-          <Button type="button" variant="secondary" size="sm" disabled={clearing} onClick={onClose}>
+          <Button type="button" variant="secondary" size="md" disabled={clearing} onClick={onClose}>
             Batal
           </Button>
           <Button
             type="button"
             variant="danger"
-            size="sm"
+            size="md"
             disabled={clearing || loadingInfo || !info || info.totalCount === 0 || !confirmChecked}
             onClick={onConfirmClearAll}
           >
             {clearing ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 Menghapus...
               </>
             ) : (
               <>
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Ya, Hapus Semua Riwayat
               </>
             )}

@@ -2,9 +2,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {fileURLToPath} from 'url';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { fileURLToPath } from 'url';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -30,8 +30,8 @@ export default defineConfig(() => {
           name: 'FINANCE HUB',
           short_name: 'FINANCE HUB',
           description: 'Manajemen keuangan terintegrasi untuk pribadi, keluarga, dan bisnis.',
-          theme_color: '#14213D',
-          background_color: '#F5F7FA',
+          theme_color: '#0A1020',
+          background_color: '#F6F8FB',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -112,12 +112,12 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
           if (isCapacitorBuild) {
             const chatAttachments = path.resolve(distDir, 'assets/aistudio');
             if (fs.existsSync(chatAttachments)) {
-              fs.rmSync(chatAttachments, {recursive: true, force: true});
+              fs.rmSync(chatAttachments, { recursive: true, force: true });
             }
           }
         },

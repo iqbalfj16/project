@@ -4,10 +4,14 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   PieChart as PieChartIcon,
   Plus,
   RefreshCw,
+  Repeat,
   Sparkles,
   Target,
   TrendingUp,
@@ -52,6 +56,7 @@ import {
   getWorkspaceTypeLabel,
   shiftISODate,
 } from '../../utils/formatters';
+import { countRecurringDue } from '../../utils/recurringUtils';
 import {
   Button,
   Card,
@@ -64,6 +69,7 @@ import {
   SegmentedControl,
   StatTile,
   StatusLabel,
+  type SemanticTone,
 } from '../ui/DesignSystem';
 import { DailyAllowanceCard } from './DailyAllowanceCard';
 import { DailyAllowanceSetupModal } from './DailyAllowanceSetupModal';
@@ -78,6 +84,7 @@ type CashFlowChartMode = 'comparison' | 'trend';
 type ActivityTabMode = 'all' | 'transfers';
 
 const CHART_COLORS = FH_CHART_THEME.palette;
+const HIDE_BALANCE_STORAGE_KEY = 'fh_hide_total_balance';
 
 const DATE_PRESET_OPTIONS: { value: DateFilterPreset; label: string }[] = [
   { value: 'TODAY', label: 'Hari Ini' },
@@ -116,12 +123,23 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
     pendingTransactions,
     budgets,
     goals,
+    recurringTransactions,
     loadingWorkspaceData,
     txMutationVersion,
     fetchPeriodTransactions,
   } = useWorkspace();
 
   const todayISO = getTodayISO();
+  const [hideBalance, setHideBalance] = useState<boolean>(() => {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem(HIDE_BALANCE_STORAGE_KEY) === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
   const [datePreset, setDatePreset] = useState<DateFilterPreset>('MONTH');
   const [chartMode, setChartMode] = useState<CashFlowChartMode>('comparison');
   const [activityTab, setActivityTab] = useState<ActivityTabMode>('all');
@@ -137,6 +155,18 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
   const [periodLoading, setPeriodLoading] = useState(false);
   const [periodError, setPeriodError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
+
+  const handleToggleHideBalance = () => {
+    setHideBalance((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(HIDE_BALANCE_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!firebaseUser?.uid || !firebaseUser.emailVerified) {
@@ -379,6 +409,10 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
   }, [approvedInRange, approvedInPrevRange, periodDays]);
 
   const pendingApprovals = pendingTransactions;
+  const dueRecurringCount = useMemo(
+    () => countRecurringDue(recurringTransactions, todayISO),
+    [recurringTransactions, todayISO]
+  );
 
   const recentTransfers = useMemo(
     () => transactions.filter((tx) => tx.type === 'TRANSFER').slice(0, 6),
@@ -441,8 +475,82 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
     const used = source.reduce((s, b) => s + b.used, 0);
     const remaining = allocated - used;
     const alertCount = source.filter((b) => b.rawPct >= 80).length;
-    return { count: source.length, allocated, used, remaining, alertCount };
+    const overCount = source.filter((b) => b.over).length;
+    return { count: source.length, allocated, used, remaining, alertCount, overCount };
   }, [budgetProgress]);
+
+  const actionItems = useMemo(() => {
+    const items: {
+      key: string;
+      badge: string;
+      tone: SemanticTone;
+      title: string;
+      detail: string;
+      ctaLabel: string;
+      targetPage: AppPage;
+      icon: typeof Clock;
+    }[] = [];
+
+    if (activeAccounts.length === 0) {
+      items.push({
+        key: 'no-accounts',
+        badge: 'Mulai',
+        tone: 'electric',
+        title: 'Siapkan Akun Keuangan Pertama',
+        detail: 'Tambahkan rekening bank, kas tunai, atau e-wallet agar saldo tercatat akurat.',
+        ctaLabel: 'Tambah Akun',
+        targetPage: 'accounts',
+        icon: Wallet,
+      });
+    }
+
+    if (pendingApprovals.length > 0) {
+      const firstPending = pendingApprovals[0];
+      items.push({
+        key: 'pending-approvals',
+        badge: `${pendingApprovals.length} Menunggu`,
+        tone: 'amber',
+        title: 'Pengajuan Menunggu Persetujuan',
+        detail: `${firstPending.description} oleh ${firstPending.createdByName}${
+          pendingApprovals.length > 1 ? ` dan ${pendingApprovals.length - 1} lainnya` : ''
+        }.`,
+        ctaLabel: 'Tinjau',
+        targetPage: 'approvals',
+        icon: Clock,
+      });
+    }
+
+    if (dueRecurringCount > 0) {
+      items.push({
+        key: 'due-recurring',
+        badge: `${dueRecurringCount} Jatuh Tempo`,
+        tone: 'amber',
+        title: 'Transaksi Berulang Siap Diproses',
+        detail: `Ada ${dueRecurringCount} jadwal rutin yang telah memasuki tanggal jatuh tempo.`,
+        ctaLabel: 'Proses',
+        targetPage: 'bills',
+        icon: Repeat,
+      });
+    }
+
+    if (budgetSummary.alertCount > 0) {
+      items.push({
+        key: 'budget-alerts',
+        badge: budgetSummary.overCount > 0 ? 'Melebihi' : 'Waspada',
+        tone: budgetSummary.overCount > 0 ? 'coral' : 'amber',
+        title: `${budgetSummary.alertCount} Pos Anggaran Perlu Perhatian`,
+        detail:
+          budgetSummary.overCount > 0
+            ? `${budgetSummary.overCount} anggaran telah melewati batas pengeluaran.`
+            : 'Realisasi penggunaan telah mencapai minimal 80% batas anggaran.',
+        ctaLabel: 'Periksa',
+        targetPage: 'budgets',
+        icon: AlertTriangle,
+      });
+    }
+
+    return items;
+  }, [activeAccounts.length, pendingApprovals, dueRecurringCount, budgetSummary]);
 
   const insights = useMemo(() => {
     const list: { title: string; detail: string; tone: 'positive' | 'warning' | 'neutral' }[] = [];
@@ -450,14 +558,14 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
     if (metrics.expenseDeltaPct !== null) {
       if (metrics.expenseDeltaPct > 10) {
         list.push({
-          title: `Pengeluaran naik ${metrics.expenseDeltaPct}%`,
-          detail: `Lebih tinggi dibanding periode sebelumnya (${formatCompactIDR(metrics.prevExpense)}).`,
+          title: `Pengeluaran naik +${metrics.expenseDeltaPct}%`,
+          detail: `Lebih tinggi dibanding periode sebelumnya (${hideBalance ? 'Rp ••••••' : formatCompactIDR(metrics.prevExpense)}).`,
           tone: 'warning',
         });
       } else if (metrics.expenseDeltaPct < -5) {
         list.push({
-          title: `Pengeluaran turun ${Math.abs(metrics.expenseDeltaPct)}%`,
-          detail: `Penghematan tercatat dibanding periode sebelumnya (${formatCompactIDR(metrics.prevExpense)}).`,
+          title: `Pengeluaran turun ${metrics.expenseDeltaPct}%`,
+          detail: `Penghematan tercatat dibanding periode sebelumnya (${hideBalance ? 'Rp ••••••' : formatCompactIDR(metrics.prevExpense)}).`,
           tone: 'positive',
         });
       }
@@ -467,7 +575,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
       const top = expenseByCategory[0];
       list.push({
         title: `Kategori terbesar: ${top.name}`,
-        detail: `${top.sharePct}% dari total pengeluaran bersih periode ini (${formatIDR(top.value)}).`,
+        detail: `${top.sharePct}% dari total pengeluaran bersih periode ini (${hideBalance ? 'Rp ••••••' : formatIDR(top.value)}).`,
         tone: 'neutral',
       });
     }
@@ -487,7 +595,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
 
     if (metrics.expense > 0) {
       list.push({
-        title: `Rata-rata belanja ${formatIDR(metrics.dailyAvgExpense)}/hari`,
+        title: `Rata-rata belanja ${hideBalance ? 'Rp ••••••' : formatIDR(metrics.dailyAvgExpense)}/hari`,
         detail: `Dihitung dari ${periodDays} hari pada rentang tanggal aktif.`,
         tone: 'neutral',
       });
@@ -502,19 +610,19 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
     }
 
     return list.slice(0, 4);
-  }, [metrics, expenseByCategory, periodDays, budgetSummary]);
+  }, [metrics, expenseByCategory, periodDays, budgetSummary, hideBalance]);
 
   if (loadingWorkspaceData && !activeWorkspace) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="h-12 w-72 rounded-[14px] bg-[var(--fh-surface-3)]" />
-        <div className="h-44 rounded-[24px] fh-surface-card" />
+        <div className="h-12 w-72 rounded-[16px] bg-[var(--fh-surface-3)]" />
+        <div className="h-44 rounded-[16px] fh-surface-card" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-[20px] fh-surface-card" />
+            <div key={i} className="h-28 rounded-[16px] fh-surface-card" />
           ))}
         </div>
-        <div className="h-72 rounded-[22px] fh-surface-card" />
+        <div className="h-72 rounded-[16px] fh-surface-card" />
       </div>
     );
   }
@@ -524,13 +632,13 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
       {/* Header & Period Selector */}
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3.5">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[var(--fh-text-muted)]">
+          <p className="text-xs font-medium text-[var(--fh-text-secondary)]">
             {greeting}, <span className="text-[var(--fh-text)] font-semibold">{firstName}</span>
           </p>
           <h1 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight text-balance text-[var(--fh-text)] truncate">
-            {activeWorkspace?.name ?? 'Ringkasan Keuangan'}
+            {activeWorkspace?.name ?? 'Beranda Keuangan'}
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--fh-text-muted)]">
+          <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
             Ruang Kerja {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'Pribadi'}{' '}
             · Periode {formatDateID(dateRange.start)} – {formatDateID(dateRange.end)}
           </p>
@@ -551,14 +659,14 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                 aria-label="Tanggal mulai"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="w-full sm:w-auto min-w-0 min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-xs text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
+                className="w-full sm:w-auto min-w-0 min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-xs text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
               />
               <input
                 type="date"
                 aria-label="Tanggal akhir"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="w-full sm:w-auto min-w-0 min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-xs text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
+                className="w-full sm:w-auto min-w-0 min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-xs text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
               />
             </div>
           )}
@@ -566,9 +674,9 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
       </div>
 
       {periodError && (
-        <div className="rounded-[16px] border border-rose-500/35 bg-[var(--fh-coral-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-coral)]">
+        <div className="rounded-[16px] border border-[#BE123C]/35 dark:border-[#FB7185]/35 bg-[var(--fh-coral-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-coral)]">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span>{periodError} (menampilkan data sinkronisasi terbaru yang tersedia)</span>
           </div>
           <Button
@@ -577,282 +685,626 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
             size="sm"
             onClick={() => setRetryNonce((n) => n + 1)}
           >
-            <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             Muat Ulang Periode
           </Button>
         </div>
       )}
 
       {!periodError && periodLoading && (
-        <p className="text-[11px] text-[var(--fh-text-muted)]">
+        <p className="text-xs text-[var(--fh-text-secondary)]">
           Menyinkronkan ringkasan historis lengkap periode terpilih...
         </p>
       )}
 
-      {/* Onboarding Banner OR Single Focal Hero Card */}
-      {activeAccounts.length === 0 ? (
-        <Card
-          variant="hero"
-          padding="lg"
-          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-        >
-          <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-lg font-bold text-white">
-              Mulai Siapkan Akun Keuangan Pertama Anda
-            </h2>
-            <p className="mt-1 text-xs text-slate-300 max-w-xl leading-relaxed">
-              Tambahkan rekening bank, kas tunai, atau dompet digital pada ruang kerja ini agar
-              saldo dan transaksi dapat dihitung secara akurat.
-            </p>
-          </div>
-          <Button type="button" variant="primary" onClick={() => onNavigate('accounts')}>
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            Tambah Akun Keuangan
-          </Button>
-        </Card>
-      ) : (
-        <Card variant="hero" padding="lg" className="relative overflow-hidden">
-          <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+      {/* 1. TOTAL SALDO (bisa disembunyikan) + KPI Ringkasan */}
+      <section aria-label="Ringkasan total saldo" className="space-y-4">
+        {activeAccounts.length === 0 ? (
+          <Card
+            variant="hero"
+            padding="lg"
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+          >
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-                <span className="h-6 w-6 rounded-[8px] bg-blue-500/20 text-blue-300 flex items-center justify-center shrink-0">
-                  <Wallet className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </span>
-                <span>Total Saldo Likuid ({activeAccounts.length} Akun Aktif)</span>
-              </div>
-
-              <p className="mt-3 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-white break-words">
-                <CountUpValue value={totalBalance} formatter={formatIDR} />
+              <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                Mulai Siapkan Akun Keuangan Pertama Anda
+              </h2>
+              <p className="mt-1 text-xs text-slate-200 max-w-xl leading-relaxed">
+                Tambahkan rekening bank, kas tunai, atau dompet digital pada ruang kerja ini agar
+                saldo dan transaksi dapat dihitung secara akurat.
               </p>
+            </div>
+            <Button type="button" variant="primary" onClick={() => onNavigate('accounts')}>
+              <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              Tambah Akun Keuangan
+            </Button>
+          </Card>
+        ) : (
+          <Card variant="hero" padding="lg" className="relative overflow-hidden">
+            <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-200 min-w-0">
+                    <span className="h-7 w-7 rounded-[8px] bg-[#60A5FA]/20 text-[#60A5FA] flex items-center justify-center shrink-0">
+                      <Wallet className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </span>
+                    <span className="truncate">
+                      Total Saldo ({activeAccounts.length} Akun Aktif)
+                    </span>
+                  </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
-                <span>
-                  Arus Kas Periode:{' '}
-                  <span
-                    className={`font-mono tabular-nums-strict font-semibold ${
-                      metrics.netCashFlow >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                    }`}
-                  >
-                    {metrics.netCashFlow >= 0 ? '+' : ''}
-                    {formatIDR(metrics.netCashFlow)}
-                  </span>
-                </span>
-                {pendingApprovals.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('approvals')}
-                    className="text-amber-300 hover:text-amber-200 font-medium underline underline-offset-2 cursor-pointer"
+                    onClick={handleToggleHideBalance}
+                    aria-label={hideBalance ? 'Tampilkan total saldo' : 'Sembunyikan total saldo'}
+                    aria-pressed={hideBalance}
+                    className="min-h-[48px] min-w-[48px] px-3 rounded-[12px] border border-white/15 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] cursor-pointer"
                   >
-                    {pendingApprovals.length} menunggu persetujuan
+                    {hideBalance ? (
+                      <>
+                        <Eye className="h-4 w-4 shrink-0" strokeWidth={1.85} aria-hidden="true" />
+                        <span className="hidden sm:inline">Tampilkan</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff
+                          className="h-4 w-4 shrink-0"
+                          strokeWidth={1.85}
+                          aria-hidden="true"
+                        />
+                        <span className="hidden sm:inline">Sembunyikan</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <p className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-white tabular-nums-strict break-words">
+                  {hideBalance ? (
+                    <span aria-label="Total saldo disembunyikan">Rp ••••••••</span>
+                  ) : (
+                    <CountUpValue value={totalBalance} formatter={formatIDR} />
+                  )}
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-200">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>Arus Kas Periode:</span>
+                    <span
+                      className={`font-semibold tabular-nums-strict ${
+                        metrics.netCashFlow >= 0 ? 'text-[#34D399]' : 'text-[#FB7185]'
+                      }`}
+                    >
+                      {metrics.netCashFlow >= 0 ? 'Surplus +' : 'Defisit '}
+                      {hideBalance ? 'Rp ••••••' : formatIDR(metrics.netCashFlow)}
+                    </span>
+                  </span>
+                  {hideBalance && (
+                    <span className="px-2 py-0.5 rounded-[8px] bg-white/10 text-xs font-medium text-slate-200">
+                      Mode Privasi Aktif
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <Button type="button" variant="primary" onClick={onOpenQuickAdd}>
+                  <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  Catat Transaksi
+                </Button>
+                {activeAccounts.length >= 2 && onOpenTransfer && (
+                  <button
+                    type="button"
+                    onClick={onOpenTransfer}
+                    className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/20 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-white/16 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    Transfer
                   </button>
                 )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <Button type="button" variant="primary" onClick={onOpenQuickAdd}>
-                <Plus className="h-4 w-4" strokeWidth={2} />
-                Catat Transaksi
-              </Button>
-              {activeAccounts.length >= 2 && onOpenTransfer && (
                 <button
                   type="button"
-                  onClick={onOpenTransfer}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[14px] border border-white/15 bg-white/8 px-3.5 text-xs sm:text-sm font-semibold text-white hover:bg-white/14 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => onNavigate('accounts')}
+                  className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/20 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-white/16 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
-                  Transfer
+                  Kelola Akun
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onNavigate('accounts')}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[14px] border border-white/15 bg-white/8 px-3.5 text-xs sm:text-sm font-semibold text-white hover:bg-white/14 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Kelola Akun
-              </button>
+              </div>
             </div>
-          </div>
-        </Card>
-      )}
+          </Card>
+        )}
 
-      {/* Jatah Harian Card */}
-      <DailyAllowanceCard
-        settings={dailySettings}
-        smartBudgetSettings={smartBudgetSettings}
-        transactions={allowanceTransactions}
-        onOpenSetup={() => setAllowanceSetupOpen(true)}
-        onOpenQuickAdd={onOpenQuickAdd}
-      />
+        {/* KPI Summary Grid (2x2 mobile, 4-col desktop) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <StatTile
+            label="Pemasukan (+)"
+            value={hideBalance ? '+Rp ••••••' : `+${formatIDR(metrics.income)}`}
+            tone="positive"
+            caption="Disetujui periode ini"
+            deltaText={
+              metrics.incomeDeltaPct !== null
+                ? `${metrics.incomeDeltaPct >= 0 ? 'Naik +' : 'Turun '}${metrics.incomeDeltaPct}%`
+                : undefined
+            }
+            deltaTone={
+              metrics.incomeDeltaPct === null
+                ? 'neutral'
+                : metrics.incomeDeltaPct >= 0
+                  ? 'positive'
+                  : 'negative'
+            }
+            icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+            onClick={() => onNavigate('transactions')}
+          />
 
-      {/* KPI Summary Grid (2x2 on mobile, 4-col on desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatTile
-          label="Total Pemasukan"
-          value={formatIDR(metrics.income)}
-          tone="positive"
-          caption="Disetujui periode ini"
-          deltaText={
-            metrics.incomeDeltaPct !== null
-              ? `${metrics.incomeDeltaPct >= 0 ? '+' : ''}${metrics.incomeDeltaPct}% vs lalu`
-              : undefined
-          }
-          deltaTone={
-            metrics.incomeDeltaPct === null
-              ? 'neutral'
-              : metrics.incomeDeltaPct >= 0
-                ? 'positive'
-                : 'negative'
-          }
-          icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />}
-          onClick={() => onNavigate('transactions')}
-        />
+          <StatTile
+            label="Pengeluaran (−)"
+            value={hideBalance ? '-Rp ••••••' : `-${formatIDR(metrics.expense)}`}
+            tone="negative"
+            caption={
+              hideBalance
+                ? 'Nominal disembunyikan'
+                : metrics.refunds > 0
+                  ? `Bersih setelah refund ${formatCompactIDR(metrics.refunds)}`
+                  : `Rata-rata ${formatCompactIDR(metrics.dailyAvgExpense)}/hr`
+            }
+            deltaText={
+              metrics.expenseDeltaPct !== null
+                ? `${metrics.expenseDeltaPct >= 0 ? 'Naik +' : 'Turun '}${metrics.expenseDeltaPct}%`
+                : undefined
+            }
+            deltaTone={
+              metrics.expenseDeltaPct === null
+                ? 'neutral'
+                : metrics.expenseDeltaPct <= 0
+                  ? 'positive'
+                  : 'negative'
+            }
+            icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+            onClick={() => onNavigate('transactions')}
+          />
 
-        <StatTile
-          label="Total Pengeluaran"
-          value={formatIDR(metrics.expense)}
-          tone="negative"
-          caption={
-            metrics.refunds > 0
-              ? `Bersih setelah refund ${formatCompactIDR(metrics.refunds)}`
-              : `Rata-rata ${formatCompactIDR(metrics.dailyAvgExpense)}/hr`
-          }
-          deltaText={
-            metrics.expenseDeltaPct !== null
-              ? `${metrics.expenseDeltaPct >= 0 ? '+' : ''}${metrics.expenseDeltaPct}% vs lalu`
-              : undefined
-          }
-          deltaTone={
-            metrics.expenseDeltaPct === null
-              ? 'neutral'
-              : metrics.expenseDeltaPct <= 0
-                ? 'positive'
-                : 'negative'
-          }
-          icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />}
-          onClick={() => onNavigate('transactions')}
-        />
+          <StatTile
+            label="Arus Kas Bersih"
+            value={
+              hideBalance
+                ? `${metrics.netCashFlow >= 0 ? '+' : '-'}Rp ••••••`
+                : `${metrics.netCashFlow >= 0 ? '+' : ''}${formatIDR(metrics.netCashFlow)}`
+            }
+            tone={metrics.netCashFlow >= 0 ? 'electric' : 'negative'}
+            caption={metrics.netCashFlow >= 0 ? 'Status: Surplus' : 'Status: Defisit'}
+            deltaText={
+              metrics.savingsRate !== null ? `Tabungan ${metrics.savingsRate}%` : undefined
+            }
+            deltaTone={
+              metrics.savingsRate === null
+                ? 'neutral'
+                : metrics.savingsRate >= 20
+                  ? 'positive'
+                  : metrics.savingsRate < 0
+                    ? 'negative'
+                    : 'neutral'
+            }
+            icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
+          />
 
-        <StatTile
-          label="Arus Kas Bersih"
-          value={`${metrics.netCashFlow >= 0 ? '+' : ''}${formatIDR(metrics.netCashFlow)}`}
-          tone={metrics.netCashFlow >= 0 ? 'electric' : 'negative'}
-          caption="Pemasukan − Pengeluaran"
-          deltaText={metrics.savingsRate !== null ? `Tabungan ${metrics.savingsRate}%` : undefined}
-          deltaTone={
-            metrics.savingsRate === null
-              ? 'neutral'
-              : metrics.savingsRate >= 20
-                ? 'positive'
-                : metrics.savingsRate < 0
+          <StatTile
+            label={budgetSummary.count > 0 ? 'Sisa Anggaran' : 'Persetujuan Tertunda'}
+            value={
+              budgetSummary.count > 0
+                ? hideBalance
+                  ? 'Rp ••••••'
+                  : formatIDR(budgetSummary.remaining)
+                : String(pendingApprovals.length)
+            }
+            tone={
+              budgetSummary.count > 0
+                ? budgetSummary.remaining < 0
                   ? 'negative'
-                  : 'neutral'
-          }
-          icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
-        />
+                  : 'positive'
+                : pendingApprovals.length > 0
+                  ? 'warning'
+                  : 'default'
+            }
+            caption={
+              budgetSummary.count > 0
+                ? `${budgetSummary.count} pos · ${budgetSummary.remaining < 0 ? 'Melebihi' : 'Aman'}`
+                : pendingApprovals.length > 0
+                  ? 'Menunggu tinjauan'
+                  : 'Tidak ada antrean'
+            }
+            icon={
+              budgetSummary.count > 0 ? (
+                <PieChartIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Clock className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              )
+            }
+            onClick={() => onNavigate(budgetSummary.count > 0 ? 'budgets' : 'approvals')}
+          />
+        </div>
+      </section>
 
-        <StatTile
-          label={budgetSummary.count > 0 ? 'Sisa Anggaran' : 'Persetujuan Tertunda'}
-          value={
-            budgetSummary.count > 0
-              ? formatIDR(budgetSummary.remaining)
-              : String(pendingApprovals.length)
-          }
-          tone={
-            budgetSummary.count > 0
-              ? budgetSummary.remaining < 0
-                ? 'negative'
-                : 'positive'
-              : pendingApprovals.length > 0
-                ? 'warning'
-                : 'default'
-          }
-          caption={
-            budgetSummary.count > 0
-              ? `${budgetSummary.count} pos anggaran aktif`
-              : 'Pengajuan perlu tinjauan'
-          }
-          icon={
-            budgetSummary.count > 0 ? (
-              <PieChartIcon className="h-4 w-4" strokeWidth={1.75} />
-            ) : (
-              <Clock className="h-4 w-4" strokeWidth={1.75} />
-            )
-          }
-          onClick={() => onNavigate(budgetSummary.count > 0 ? 'budgets' : 'approvals')}
-        />
-      </div>
-
-      {/* Primary Charts Row (Lazy-loaded Recharts chunk) */}
-      <Suspense fallback={<ChartSkeleton />}>
-        <DashboardChartsPanel
-          chartMode={chartMode}
-          onChangeChartMode={setChartMode}
-          cashFlowChartData={cashFlowChartData}
-          expenseByCategory={expenseByCategory}
-          chartColors={CHART_COLORS}
+      {/* 2. JATAH HARIAN */}
+      <section aria-label="Jatah harian">
+        <DailyAllowanceCard
+          settings={dailySettings}
+          smartBudgetSettings={smartBudgetSettings}
+          transactions={allowanceTransactions}
+          onOpenSetup={() => setAllowanceSetupOpen(true)}
           onOpenQuickAdd={onOpenQuickAdd}
+          hideAmounts={hideBalance}
         />
-      </Suspense>
+      </section>
 
-      {/* Second Row: Account Balance Distribution & Automatic Financial Insights */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+      {/* 3. HAL YANG PERLU TINDAKAN */}
+      <section aria-label="Hal yang perlu tindakan">
         <Card>
           <SectionHeader
-            title="Distribusi Saldo Akun"
-            subtitle="Sebaran dana di seluruh rekening, kas, dan dompet"
+            title="Hal yang Perlu Tindakan"
+            subtitle="Persetujuan tertunda, jadwal jatuh tempo, dan peringatan anggaran"
             action={
-              <button
+              <StatusLabel
+                tone={actionItems.length > 0 ? 'amber' : 'mint'}
+                icon={
+                  actionItems.length > 0 ? (
+                    <AlertTriangle
+                      className="h-3.5 w-3.5 shrink-0"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CheckCircle2
+                      className="h-3.5 w-3.5 shrink-0"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  )
+                }
+                label={actionItems.length > 0 ? `${actionItems.length} Perlu Tinjauan` : 'Aman'}
+              />
+            }
+            className="mb-4"
+          />
+
+          {actionItems.length === 0 ? (
+            <div className="rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-3)]/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="h-9 w-9 rounded-[12px] bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[var(--fh-text)]">
+                    Semua kondisi keuangan terkendali
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
+                    Tidak ada persetujuan transaksi tertunda, tagihan jatuh tempo, atau anggaran
+                    yang melebihi batas.
+                  </p>
+                </div>
+              </div>
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('budgets')}
+              >
+                Lihat Rencana
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {actionItems.map((item) => {
+                const Icon = item.icon;
+                const iconToneClass =
+                  item.tone === 'coral'
+                    ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                    : item.tone === 'amber'
+                      ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
+                      : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
+                return (
+                  <div
+                    key={item.key}
+                    className="rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-3)]/35 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${iconToneClass}`}
+                      >
+                        <Icon className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-[var(--fh-text)]">
+                            {item.title}
+                          </p>
+                          <Chip tone={item.tone}>{item.badge}</Chip>
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                          {item.detail}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onNavigate(item.targetPage)}
+                      className="w-full sm:w-auto"
+                    >
+                      {item.ctaLabel}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </section>
+
+      {/* 4. AKUN */}
+      <section aria-label="Daftar dan distribusi akun">
+        <Card>
+          <SectionHeader
+            title="Akun Keuangan"
+            subtitle="Komposisi saldo di seluruh rekening, kas, dan dompet digital"
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => onNavigate('accounts')}
-                className="min-h-[36px] px-2 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
               >
                 Kelola Akun
-              </button>
+              </Button>
             }
             className="mb-4"
           />
 
           {activeAccounts.length === 0 ? (
             <EmptyState
+              icon={<Wallet className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
               title="Belum ada akun aktif"
               description="Buat akun bank, kas tunai, atau e-wallet untuk melihat komposisi saldo."
+              action={
+                <Button type="button" size="sm" onClick={() => onNavigate('accounts')}>
+                  Tambah Akun
+                </Button>
+              }
             />
           ) : (
-            <div className="space-y-4">
-              {activeAccounts.slice(0, 5).map((acc, idx) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {activeAccounts.slice(0, 6).map((acc, idx) => {
                 const bal = Number(acc.currentBalance || 0);
                 const share =
                   totalBalance > 0
                     ? Math.max(0, Math.min(100, Math.round((bal / totalBalance) * 100)))
                     : 0;
                 return (
-                  <div key={acc.id}>
-                    <div className="flex items-center justify-between gap-3 text-xs mb-1.5">
+                  <div
+                    key={acc.id}
+                    className="rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-3)]/30 p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-3 text-xs mb-2">
                       <div className="min-w-0">
-                        <span className="font-semibold text-[var(--fh-text)] truncate block">
+                        <span className="text-sm font-semibold text-[var(--fh-text)] truncate block">
                           {acc.name}
                         </span>
-                        <span className="text-[11px] text-[var(--fh-text-muted)]">
+                        <span className="text-xs text-[var(--fh-text-secondary)] block truncate">
                           {getAccountTypeLabel(acc.accountType)}
                           {acc.institution ? ` · ${acc.institution}` : ''}
                         </span>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)] block">
-                          {formatIDR(bal)}
+                        <span className="text-sm tabular-nums-strict font-bold text-[var(--fh-text)] block">
+                          {hideBalance ? 'Rp ••••••••' : formatIDR(bal)}
                         </span>
-                        <span className="text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
-                          {share}%
+                        <span className="text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
+                          Porsi {share}%
                         </span>
                       </div>
                     </div>
                     <ProgressBar
                       progress={share}
                       size="sm"
-                      label={`Porsi saldo ${acc.name}`}
+                      label={`Porsi saldo ${acc.name} ${share}%`}
                       customColor={CHART_COLORS[idx % CHART_COLORS.length]}
                     />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </section>
+
+      {/* 5. TRANSAKSI TERBARU */}
+      <section aria-label="Transaksi terbaru">
+        <Card>
+          <SectionHeader
+            title="Transaksi Terbaru"
+            subtitle="Catatan aktivitas terbaru pada ruang kerja aktif"
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <SegmentedControl
+                  ariaLabel="Filter aktivitas terbaru"
+                  value={activityTab}
+                  onChange={setActivityTab}
+                  options={[
+                    { value: 'all', label: 'Semua' },
+                    { value: 'transfers', label: 'Transfer' },
+                  ]}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('transactions')}
+                >
+                  Lihat Semua
+                </Button>
+              </div>
+            }
+            className="mb-4 flex-col sm:flex-row sm:items-center"
+          />
+
+          {(activityTab === 'all' ? transactions : recentTransfers).length === 0 ? (
+            <EmptyState
+              icon={<ArrowLeftRight className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+              title={
+                activityTab === 'all' ? 'Belum ada transaksi' : 'Belum ada transfer antar akun'
+              }
+              description={
+                activityTab === 'all'
+                  ? 'Semua transaksi yang Anda catat di ruang kerja ini akan muncul di sini.'
+                  : 'Gunakan fitur transfer untuk memindahkan saldo antar rekening tanpa memengaruhi arus kas.'
+              }
+            />
+          ) : (
+            <div className="divide-y divide-[var(--fh-border)]">
+              {(activityTab === 'all' ? transactions.slice(0, 6) : recentTransfers).map((tx) => {
+                const isPositive =
+                  tx.type === 'INCOME' ||
+                  tx.type === 'RECEIVABLE_PAYMENT' ||
+                  tx.type === 'REFUND' ||
+                  (tx.type === 'ADJUSTMENT' && tx.adjustmentDirection !== 'DECREASE');
+                const isTransfer = tx.type === 'TRANSFER';
+                const fromAccount = accountNameMap.get(tx.accountId);
+                const toAccount = tx.toAccountId ? accountNameMap.get(tx.toAccountId) : undefined;
+                const directionLabel = isTransfer ? 'Transfer' : isPositive ? 'Masuk' : 'Keluar';
+
+                return (
+                  <div
+                    key={tx.id}
+                    className="py-3.5 min-h-[60px] flex items-center justify-between gap-3.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
+                          isTransfer
+                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                            : isPositive
+                              ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
+                              : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
+                        }`}
+                      >
+                        {isTransfer ? (
+                          <ArrowLeftRight
+                            className="h-4 w-4"
+                            strokeWidth={1.85}
+                            aria-hidden="true"
+                          />
+                        ) : isPositive ? (
+                          <ArrowDownLeft
+                            className="h-4 w-4"
+                            strokeWidth={1.85}
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ArrowUpRight className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[var(--fh-text)] truncate">
+                          {tx.description}
+                        </p>
+                        <p className="text-xs text-[var(--fh-text-secondary)] truncate">
+                          {formatDateID(tx.transactionDate)} ·{' '}
+                          {isTransfer && fromAccount && toAccount
+                            ? `${fromAccount} → ${toAccount}`
+                            : tx.categoryName || getTransactionTypeLabel(tx.type)}{' '}
+                          · {getApprovalStatusLabel(tx.approvalStatus)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span
+                        className={`block text-sm tabular-nums-strict font-bold whitespace-nowrap ${
+                          isTransfer
+                            ? 'text-[var(--fh-text-secondary)]'
+                            : isPositive
+                              ? 'text-[var(--fh-mint)]'
+                              : 'text-[var(--fh-coral)]'
+                        }`}
+                      >
+                        {isTransfer ? '' : isPositive ? '+' : '-'}
+                        {hideBalance ? 'Rp ••••••' : formatIDR(tx.amount)}
+                      </span>
+                      <span className="block text-xs text-[var(--fh-text-secondary)]">
+                        {directionLabel}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </section>
+
+      {/* 6. GRAFIK (Pemasukan vs Pengeluaran, Tren Arus Kas, Distribusi Pengeluaran) */}
+      <section aria-label="Grafik analisis keuangan">
+        <Suspense fallback={<ChartSkeleton />}>
+          <DashboardChartsPanel
+            chartMode={chartMode}
+            onChangeChartMode={setChartMode}
+            cashFlowChartData={cashFlowChartData}
+            expenseByCategory={expenseByCategory}
+            chartColors={CHART_COLORS}
+            onOpenQuickAdd={onOpenQuickAdd}
+          />
+        </Suspense>
+      </section>
+
+      {/* Ringkasan Rencana & Wawasan Pelengkap */}
+      <section
+        aria-label="Ringkasan anggaran, target, dan wawasan"
+        className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6"
+      >
+        <Card>
+          <SectionHeader
+            title="Progres Anggaran"
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('budgets')}
+              >
+                Kelola
+              </Button>
+            }
+            className="mb-4"
+          />
+          {budgetProgress.length === 0 ? (
+            <p className="text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+              Belum ada pos anggaran aktif. Tetapkan batas anggaran kategori untuk memantau
+              pengeluaran.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {budgetProgress.slice(0, 4).map((b) => {
+                const statusTone = b.over ? 'coral' : b.rawPct >= 80 ? 'amber' : 'mint';
+                return (
+                  <div key={b.id}>
+                    <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                      <span className="font-semibold text-[var(--fh-text)] truncate">
+                        {b.categoryName}
+                      </span>
+                      <Chip tone={statusTone}>
+                        <span className="tabular-nums-strict">{b.rawPct}%</span> ·{' '}
+                        {b.over ? 'Melebihi' : b.rawPct >= 80 ? 'Waspada' : 'Aman'}
+                      </Chip>
+                    </div>
+                    <ProgressBar
+                      progress={b.pct}
+                      tone={statusTone}
+                      label={`Progres anggaran ${b.categoryName} ${b.rawPct}%`}
+                    />
+                    <p className="mt-1.5 text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
+                      {hideBalance
+                        ? 'Rp •••••• / Rp ••••••'
+                        : `${formatCompactIDR(b.used)} / ${formatCompactIDR(b.allocatedAmount)}`}
+                    </p>
                   </div>
                 );
               })}
@@ -862,11 +1314,80 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
 
         <Card>
           <SectionHeader
-            title="Wawasan Keuangan Otomatis"
-            subtitle="Ringkasan analitis berbasis data transaksi nyata"
+            title="Target Tabungan"
             action={
-              <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] flex items-center justify-center">
-                <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('goals')}
+              >
+                Kelola
+              </Button>
+            }
+            className="mb-4"
+          />
+          {goals.filter((g) => g.status !== 'ARCHIVED').length === 0 ? (
+            <div className="space-y-3">
+              <p className="text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian Anda.
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => onNavigate('goals')}
+                className="w-full"
+              >
+                <Target className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
+                Buka Target Tabungan
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {goals
+                .filter((g) => g.status !== 'ARCHIVED')
+                .slice(0, 3)
+                .map((goal) => {
+                  const pct =
+                    goal.targetAmount > 0
+                      ? Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100))
+                      : 0;
+                  return (
+                    <div key={goal.id}>
+                      <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                        <span className="font-semibold text-[var(--fh-text)] truncate">
+                          {goal.name}
+                        </span>
+                        <span className="tabular-nums-strict font-semibold text-[var(--fh-mint)] shrink-0">
+                          {pct}% tercapai
+                        </span>
+                      </div>
+                      <ProgressBar
+                        progress={pct}
+                        tone={pct >= 100 ? 'mint' : 'electric'}
+                        size="sm"
+                        label={`Progres ${goal.name} ${pct}%`}
+                      />
+                      <p className="mt-1.5 text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
+                        {hideBalance
+                          ? 'Rp •••••• / Rp ••••••'
+                          : `${formatCompactIDR(goal.currentAmount)} / ${formatCompactIDR(goal.targetAmount)}`}
+                      </p>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <SectionHeader
+            title="Wawasan Keuangan Otomatis"
+            subtitle="Ringkasan analitis berbasis data transaksi"
+            action={
+              <span className="h-9 w-9 rounded-[12px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] flex items-center justify-center">
+                <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </span>
             }
             className="mb-4"
@@ -900,7 +1421,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                       }
                     />
                   </div>
-                  <p className="mt-1 text-xs text-[var(--fh-text-muted)] leading-relaxed">
+                  <p className="mt-1 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
                     {item.detail}
                   </p>
                 </div>
@@ -908,283 +1429,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
             </div>
           )}
         </Card>
-      </div>
-
-      {/* Bottom Split: Recent Activities & Budget / Approvals */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
-        {/* Recent Activities (Transactions vs Transfers) */}
-        <Card className="lg:col-span-2">
-          <SectionHeader
-            title="Aktivitas Terbaru"
-            action={
-              <div className="flex items-center gap-3">
-                <SegmentedControl
-                  ariaLabel="Filter aktivitas"
-                  value={activityTab}
-                  onChange={setActivityTab}
-                  options={[
-                    { value: 'all', label: 'Semua' },
-                    { value: 'transfers', label: 'Transfer' },
-                  ]}
-                />
-                <button
-                  type="button"
-                  onClick={() => onNavigate('transactions')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[var(--fh-accent)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Lihat Semua
-                </button>
-              </div>
-            }
-            className="mb-4 flex-col sm:flex-row sm:items-center"
-          />
-
-          {(activityTab === 'all' ? transactions : recentTransfers).length === 0 ? (
-            <EmptyState
-              icon={<ArrowLeftRight className="h-5 w-5" strokeWidth={1.75} />}
-              title={
-                activityTab === 'all' ? 'Belum ada transaksi' : 'Belum ada transfer antar akun'
-              }
-              description={
-                activityTab === 'all'
-                  ? 'Semua transaksi yang Anda catat di ruang kerja ini akan muncul di sini.'
-                  : 'Gunakan fitur transfer untuk memindahkan saldo antar rekening tanpa memengaruhi laba rugi.'
-              }
-            />
-          ) : (
-            <div className="divide-y divide-[var(--fh-border)]">
-              {(activityTab === 'all' ? transactions.slice(0, 6) : recentTransfers).map((tx) => {
-                const isPositive =
-                  tx.type === 'INCOME' ||
-                  tx.type === 'RECEIVABLE_PAYMENT' ||
-                  tx.type === 'REFUND' ||
-                  (tx.type === 'ADJUSTMENT' && tx.adjustmentDirection !== 'DECREASE');
-                const isTransfer = tx.type === 'TRANSFER';
-                const fromAccount = accountNameMap.get(tx.accountId);
-                const toAccount = tx.toAccountId ? accountNameMap.get(tx.toAccountId) : undefined;
-
-                return (
-                  <div
-                    key={tx.id}
-                    className="py-3 min-h-[58px] flex items-center justify-between gap-3.5"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`h-9 w-9 rounded-[12px] flex items-center justify-center shrink-0 ${
-                          isTransfer
-                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                            : isPositive
-                              ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                              : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-                        }`}
-                      >
-                        {isTransfer ? (
-                          <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} />
-                        ) : isPositive ? (
-                          <ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />
-                        ) : (
-                          <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[var(--fh-text)] truncate">
-                          {tx.description}
-                        </p>
-                        <p className="text-xs text-[var(--fh-text-muted)] truncate">
-                          {formatDateID(tx.transactionDate)} ·{' '}
-                          {isTransfer && fromAccount && toAccount
-                            ? `${fromAccount} → ${toAccount}`
-                            : tx.categoryName || getTransactionTypeLabel(tx.type)}{' '}
-                          · {getApprovalStatusLabel(tx.approvalStatus)}
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-sm font-mono tabular-nums-strict font-semibold whitespace-nowrap shrink-0 ${
-                        isTransfer
-                          ? 'text-[var(--fh-text-secondary)]'
-                          : isPositive
-                            ? 'text-[var(--fh-mint)]'
-                            : 'text-[var(--fh-coral)]'
-                      }`}
-                    >
-                      {isTransfer ? '' : isPositive ? '+' : '-'}
-                      {formatIDR(tx.amount)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-
-        {/* Budget & Pending Approvals */}
-        <div className="space-y-5 sm:space-y-6">
-          <Card>
-            <SectionHeader
-              title="Progres Anggaran"
-              action={
-                <button
-                  type="button"
-                  onClick={() => onNavigate('budgets')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
-                >
-                  Kelola
-                </button>
-              }
-              className="mb-4"
-            />
-            {budgetProgress.length === 0 ? (
-              <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                Belum ada pos anggaran aktif. Tetapkan batas anggaran kategori untuk memantau
-                pengeluaran.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {budgetProgress.slice(0, 4).map((b) => {
-                  const statusTone = b.over ? 'coral' : b.rawPct >= 80 ? 'amber' : 'mint';
-                  return (
-                    <div key={b.id}>
-                      <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                        <span className="font-semibold text-[var(--fh-text)] truncate">
-                          {b.categoryName}
-                        </span>
-                        <Chip tone={statusTone}>
-                          <span className="font-mono tabular-nums-strict">{b.rawPct}%</span> ·{' '}
-                          {b.over ? 'Melebihi' : b.rawPct >= 80 ? 'Waspada' : 'Aman'}
-                        </Chip>
-                      </div>
-                      <ProgressBar
-                        progress={b.pct}
-                        tone={statusTone}
-                        label={`Progres anggaran ${b.categoryName}`}
-                      />
-                      <p className="mt-1.5 text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
-                        {formatCompactIDR(b.used)} / {formatCompactIDR(b.allocatedAmount)}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          <Card>
-            <SectionHeader
-              title="Target Tabungan"
-              action={
-                <button
-                  type="button"
-                  onClick={() => onNavigate('goals')}
-                  className="min-h-[36px] px-2 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
-                >
-                  Kelola
-                </button>
-              }
-              className="mb-3"
-            />
-            {goals.filter((g) => g.status !== 'ARCHIVED').length === 0 ? (
-              <div className="space-y-2.5">
-                <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
-                  Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian
-                  Anda.
-                </p>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onNavigate('goals')}
-                  className="w-full"
-                >
-                  <Target className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
-                  Buka Target Tabungan
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {goals
-                  .filter((g) => g.status !== 'ARCHIVED')
-                  .slice(0, 3)
-                  .map((goal) => {
-                    const pct =
-                      goal.targetAmount > 0
-                        ? Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100))
-                        : 0;
-                    return (
-                      <div key={goal.id}>
-                        <div className="flex items-center justify-between gap-2 text-xs mb-1">
-                          <span className="font-semibold text-[var(--fh-text)] truncate">
-                            {goal.name}
-                          </span>
-                          <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-mint)] shrink-0">
-                            {pct}%
-                          </span>
-                        </div>
-                        <ProgressBar
-                          progress={pct}
-                          tone={pct >= 100 ? 'mint' : 'electric'}
-                          size="sm"
-                          label={`Progres ${goal.name}`}
-                        />
-                        <p className="mt-1 text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)]">
-                          {formatCompactIDR(goal.currentAmount)} /{' '}
-                          {formatCompactIDR(goal.targetAmount)}
-                        </p>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </Card>
-
-          <Card>
-            <SectionHeader
-              title="Menunggu Persetujuan"
-              action={
-                <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] flex items-center justify-center">
-                  <Clock className="h-4 w-4" strokeWidth={1.75} />
-                </span>
-              }
-              className="mb-3"
-            />
-            {pendingApprovals.length === 0 ? (
-              <p className="text-xs text-[var(--fh-text-muted)]">
-                Tidak ada pengajuan transaksi yang tertunda.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {pendingApprovals.slice(0, 3).map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between gap-2 text-xs py-2 border-b border-[var(--fh-border)] last:border-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[var(--fh-text)] truncate">
-                        {tx.description}
-                      </p>
-                      <p className="text-[11px] text-[var(--fh-text-muted)] truncate">
-                        Oleh {tx.createdByName} · {formatDateID(tx.transactionDate)}
-                      </p>
-                    </div>
-                    <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-amber)] whitespace-nowrap">
-                      {formatCompactIDR(tx.amount)}
-                    </span>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onNavigate('approvals')}
-                  className="w-full mt-2"
-                >
-                  Buka Pusat Persetujuan ({pendingApprovals.length})
-                </Button>
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
+      </section>
 
       <DailyAllowanceSetupModal
         open={allowanceSetupOpen}

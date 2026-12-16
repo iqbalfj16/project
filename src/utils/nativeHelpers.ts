@@ -4,14 +4,62 @@ export interface ApiBaseUrlValidation {
   error?: string;
 }
 
+const VALID_IPV4_REGEX =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+function isValidServerHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === 'localhost' || lower === '127.0.0.1' || lower === '[::1]') {
+    return true;
+  }
+  if (VALID_IPV4_REGEX.test(lower)) {
+    return true;
+  }
+  if (!lower.includes('.') || lower.startsWith('.') || lower.endsWith('.')) {
+    return false;
+  }
+  const labels = lower.split('.');
+  const tld = labels[labels.length - 1] ?? '';
+  if (!/^[a-z]{2,}$/i.test(tld)) {
+    return false;
+  }
+  return labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
 /**
  * Validates and normalizes the optional custom AI backend URL.
- * Enforces HTTPS on native Android (matching usesCleartextTraffic="false").
+ * Supports bare domain names (auto-prefixed with https://) and enforces HTTPS on native Android.
  */
 export function validateApiBaseUrl(rawUrl: string, requireHttps = false): ApiBaseUrlValidation {
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  let trimmed = rawUrl.trim().replace(/\/+$/, '');
   if (!trimmed) {
     return { valid: true, normalized: '' };
+  }
+
+  if (/\s/.test(trimmed)) {
+    return {
+      valid: false,
+      normalized: '',
+      error:
+        'Format URL server tidak valid (tidak boleh mengandung spasi). Contoh: https://financehub-api.run.app',
+    };
+  }
+
+  if (!trimmed.includes('://')) {
+    const isLocalBare =
+      /^localhost(?::\d+)?(?:\/|$)/i.test(trimmed) ||
+      /^127\.0\.0\.1(?::\d+)?(?:\/|$)/.test(trimmed);
+    if (isLocalBare) {
+      trimmed = `${requireHttps ? 'https' : 'http'}://${trimmed}`;
+    } else if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?::\d{1,5})?(?:\/.*)?$/.test(trimmed)) {
+      trimmed = `https://${trimmed}`;
+    } else {
+      return {
+        valid: false,
+        normalized: '',
+        error: 'Format URL server tidak valid. Contoh: https://financehub-api.run.app',
+      };
+    }
   }
 
   let parsed: URL;
@@ -33,6 +81,14 @@ export function validateApiBaseUrl(rawUrl: string, requireHttps = false): ApiBas
     };
   }
 
+  if (!isValidServerHostname(parsed.hostname)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Format domain URL server tidak valid. Contoh: https://financehub-api.run.app',
+    };
+  }
+
   const isLocalHost =
     parsed.hostname === 'localhost' ||
     parsed.hostname === '127.0.0.1' ||
@@ -43,7 +99,7 @@ export function validateApiBaseUrl(rawUrl: string, requireHttps = false): ApiBas
       valid: false,
       normalized: '',
       error:
-        'Aplikasi Android mewajibkan URL HTTPS yang terenkripsi (contoh: https://server-anda.run.app).',
+        'Aplikasi Android mewajibkan URL HTTPS yang terenkripsi (contoh: https://financehub-api.run.app).',
     };
   }
 
@@ -55,9 +111,25 @@ export function validateApiBaseUrl(rawUrl: string, requireHttps = false): ApiBas
     };
   }
 
-  const cleanNormalized =
-    `${parsed.origin}${parsed.pathname === '/' ? '' : parsed.pathname}`.replace(/\/+$/, '');
+  const normalizedOrigin = parsed.origin.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-');
+  const cleanPath = parsed.pathname === '/' ? '' : parsed.pathname;
+  const cleanNormalized = `${normalizedOrigin}${cleanPath}`.replace(/\/+$/, '');
   return { valid: true, normalized: cleanNormalized };
+}
+
+/**
+ * Returns a shareable HTTPS backend origin from a browser origin (normalizing ais-dev -> ais-pre).
+ */
+export function getSuggestedWebServerUrl(origin?: string): string {
+  const source =
+    origin ?? (typeof window !== 'undefined' && window.location ? window.location.origin : '');
+  const trimmed = source.trim().replace(/\/+$/, '');
+  if (!trimmed.startsWith('https://')) {
+    return '';
+  }
+  const normalized = trimmed.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-');
+  const check = validateApiBaseUrl(normalized, true);
+  return check.valid ? check.normalized : '';
 }
 
 /**

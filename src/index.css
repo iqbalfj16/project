@@ -1,81 +1,82 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --color-navy-950: #060B17;
-  --color-navy-900: #0B1324;
-  --color-navy-850: #101A31;
-  --color-navy-800: #162342;
-  --color-electric-500: #3B82F6;
-  --color-electric-600: #2563EB;
-  --color-champagne-400: #E5C158;
-  --color-mint-400: #34D399;
-  --color-coral-400: #FB7185;
-  --color-amber-400: #FBBF24;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono:
+    'Plus Jakarta Sans', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-navy-950: #0a1020;
+  --color-navy-900: #0d1528;
+  --color-navy-850: #111a2e;
+  --color-navy-800: #18233c;
+  --color-electric-500: #60a5fa;
+  --color-electric-600: #1d4ed8;
+  --color-champagne-400: #fbbf24;
+  --color-mint-400: #34d399;
+  --color-coral-400: #fb7185;
+  --color-amber-400: #fbbf24;
 }
 
-/* Light theme (refined architectural slate-ivory) */
+/* Light theme */
 :root {
-  --fh-bg: #F3F6FB;
-  --fh-surface-1: #FFFFFF;
-  --fh-surface: #FFFFFF;
-  --fh-surface-3: #EEF3FA;
-  --fh-text: #0F172A;
-  --fh-text-secondary: #334155;
-  --fh-text-muted: #5B6B82;
-  --fh-border: rgba(15, 23, 42, 0.085);
-  --fh-border-strong: rgba(15, 23, 42, 0.15);
+  --fh-bg: #f6f8fb;
+  --fh-surface-1: #ffffff;
+  --fh-surface: #ffffff;
+  --fh-surface-3: #eef2f8;
+  --fh-text: #0f172a;
+  --fh-text-secondary: #475569;
+  --fh-text-muted: #475569;
+  --fh-border: rgba(15, 23, 42, 0.09);
+  --fh-border-strong: rgba(15, 23, 42, 0.16);
   --fh-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
   --fh-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
   --fh-shadow-modal: 0 18px 44px -22px rgba(15, 23, 42, 0.28);
 
-  --fh-accent: #2563EB;
-  --fh-accent-hover: #1D4ED8;
-  --fh-accent-soft: rgba(37, 99, 235, 0.09);
-  --fh-gold: #B48A1E;
-  --fh-gold-soft: rgba(180, 138, 30, 0.1);
-  --fh-mint: #059669;
-  --fh-mint-soft: rgba(5, 150, 105, 0.095);
-  --fh-coral: #E11D48;
-  --fh-coral-soft: rgba(225, 29, 72, 0.09);
-  --fh-amber: #D97706;
-  --fh-amber-soft: rgba(217, 119, 6, 0.1);
-  --fh-ring-focus: rgba(37, 99, 235, 0.28);
+  --fh-accent: #1d4ed8;
+  --fh-accent-hover: #1e40af;
+  --fh-accent-soft: rgba(29, 78, 216, 0.1);
+  --fh-gold: #b45309;
+  --fh-gold-soft: rgba(180, 83, 9, 0.1);
+  --fh-mint: #047857;
+  --fh-mint-soft: rgba(4, 120, 87, 0.1);
+  --fh-coral: #be123c;
+  --fh-coral-soft: rgba(190, 18, 60, 0.1);
+  --fh-amber: #b45309;
+  --fh-amber-soft: rgba(180, 83, 9, 0.1);
+  --fh-ring-focus: rgba(29, 78, 216, 0.32);
 
-  --fh-radius-card: 22px;
-  --fh-radius-button: 14px;
+  --fh-radius-card: 16px;
+  --fh-radius-button: 12px;
 }
 
-/* Dark-first Private Banking Midnight Navy (3-level surfaces) */
+/* Dark theme */
 .dark {
-  --fh-bg: #060B17;
-  --fh-surface-1: #0B1324;
-  --fh-surface: #101A31;
-  --fh-surface-3: #162342;
-  --fh-text: #F1F5F9;
-  --fh-text-secondary: #CBD5E1;
-  --fh-text-muted: #8B9BB4;
-  --fh-border: rgba(148, 163, 184, 0.13);
-  --fh-border-strong: rgba(148, 163, 184, 0.22);
+  --fh-bg: #0a1020;
+  --fh-surface-1: #0d1528;
+  --fh-surface: #111a2e;
+  --fh-surface-3: #18233c;
+  --fh-text: #f1f5f9;
+  --fh-text-secondary: #a7b4c8;
+  --fh-text-muted: #a7b4c8;
+  --fh-border: rgba(167, 180, 200, 0.14);
+  --fh-border-strong: rgba(167, 180, 200, 0.24);
   --fh-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.045);
   --fh-shadow-card: 0 2px 6px rgba(2, 6, 23, 0.35);
   --fh-shadow-modal: 0 20px 48px -20px rgba(2, 6, 23, 0.72);
 
-  --fh-accent: #3B82F6;
-  --fh-accent-hover: #2563EB;
-  --fh-accent-soft: rgba(59, 130, 246, 0.13);
-  --fh-gold: #E5C158;
-  --fh-gold-soft: rgba(229, 193, 88, 0.12);
-  --fh-mint: #34D399;
-  --fh-mint-soft: rgba(52, 211, 153, 0.12);
-  --fh-coral: #FB7185;
-  --fh-coral-soft: rgba(251, 113, 133, 0.12);
-  --fh-amber: #FBBF24;
-  --fh-amber-soft: rgba(251, 191, 36, 0.12);
-  --fh-ring-focus: rgba(59, 130, 246, 0.34);
+  --fh-accent: #60a5fa;
+  --fh-accent-hover: #3b82f6;
+  --fh-accent-soft: rgba(96, 165, 250, 0.14);
+  --fh-gold: #fbbf24;
+  --fh-gold-soft: rgba(251, 191, 36, 0.14);
+  --fh-mint: #34d399;
+  --fh-mint-soft: rgba(52, 211, 153, 0.14);
+  --fh-coral: #fb7185;
+  --fh-coral-soft: rgba(251, 113, 133, 0.14);
+  --fh-amber: #fbbf24;
+  --fh-amber-soft: rgba(251, 191, 36, 0.14);
+  --fh-ring-focus: rgba(96, 165, 250, 0.38);
 }
 
 @layer base {
@@ -90,6 +91,7 @@
   body {
     background-color: var(--fh-bg);
     color: var(--fh-text);
+    font-size: 0.875rem;
   }
 }
 
@@ -99,7 +101,7 @@
 
 .tabular-nums-strict {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
+  font-feature-settings: 'tnum' 1;
 }
 
 .fh-surface-card {
@@ -109,15 +111,17 @@
 }
 
 .fh-surface-hero {
-  background-color: #0B1324;
-  background-image: linear-gradient(160deg, #101A31 0%, #0B1324 100%);
-  border: 1px solid rgba(229, 193, 88, 0.22);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 12px 28px -20px rgba(2, 6, 23, 0.65);
+  background-color: #111a2e;
+  background-image: linear-gradient(160deg, #18233c 0%, #111a2e 100%);
+  border: 1px solid rgba(96, 165, 250, 0.24);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    0 12px 28px -20px rgba(2, 6, 23, 0.65);
 }
 
 .fh-surface-gold {
   background-color: var(--fh-surface);
-  border: 1px solid rgba(229, 193, 88, 0.28);
+  border: 1px solid rgba(251, 191, 36, 0.28);
   box-shadow: var(--fh-glow), var(--fh-shadow-card);
 }
 

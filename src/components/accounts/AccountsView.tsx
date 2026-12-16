@@ -37,7 +37,6 @@ import { useToast } from '../ToastProvider';
 import {
   Button,
   Card,
-  Chip,
   ConfirmDialog,
   EmptyState,
   FH_INPUT_CLASS,
@@ -47,6 +46,7 @@ import {
   ProgressBar,
   SegmentedControl,
   StatTile,
+  StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
 
@@ -421,12 +421,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
         title="Akun Keuangan"
         subtitle="Kelola rekening bank, kas tunai, dompet digital, rekonsiliasi saldo, dan transfer internal"
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             {archivedAccounts.length > 0 && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setShowArchived((v) => !v)}
               >
                 {showArchived
@@ -435,18 +435,18 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               </Button>
             )}
             {activeAccounts.length >= 2 && (
-              <Button type="button" variant="secondary" size="sm" onClick={openTransferModal}>
-                <ArrowLeftRight className="h-4 w-4" />
+              <Button type="button" variant="secondary" size="md" onClick={openTransferModal}>
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                 Transfer Antar Akun
               </Button>
             )}
             {canManageFinance && (
-              <Button type="button" size="sm" onClick={() => setShowCreateForm((v) => !v)}>
-                <Plus className="h-4 w-4" />
+              <Button type="button" size="md" onClick={() => setShowCreateForm((v) => !v)}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
                 {showCreateForm ? 'Tutup Formulir' : 'Tambah Akun Baru'}
               </Button>
             )}
-          </>
+          </div>
         }
       />
 
@@ -502,10 +502,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="acc-create-name"
+                  className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+                >
                   Nama Akun
                 </label>
                 <input
+                  id="acc-create-name"
                   type="text"
                   required
                   maxLength={80}
@@ -516,10 +520,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="acc-create-type"
+                  className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+                >
                   Jenis Akun
                 </label>
                 <select
+                  id="acc-create-type"
                   value={accountType}
                   onChange={(e) => setAccountType(e.target.value as AccountType)}
                   className={FH_SELECT_CLASS}
@@ -532,10 +540,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+                <label
+                  htmlFor="acc-create-inst"
+                  className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+                >
                   Institusi / Penyedia (Opsional)
                 </label>
                 <input
+                  id="acc-create-inst"
                   type="text"
                   maxLength={80}
                   value={institution}
@@ -545,15 +557,19 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="acc-create-balance"
+                    className="block text-xs font-medium text-[var(--fh-text-secondary)]"
+                  >
                     Saldo Awal (IDR)
                   </label>
-                  <span className="text-[11px] font-mono text-[var(--fh-mint)]">
+                  <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)]">
                     {formatCompactIDR(Number(initialBalance) || 0)}
                   </span>
                 </div>
                 <input
+                  id="acc-create-balance"
                   type="number"
                   inputMode="numeric"
                   required
@@ -567,12 +583,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setShowCreateForm(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" size="sm" disabled={submitting}>
+              <Button type="submit" size="md" disabled={submitting}>
                 {submitting ? 'Menyimpan...' : 'Simpan Akun'}
               </Button>
             </div>
@@ -591,13 +607,13 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               canManageFinance && !showCreateForm ? (
                 <Button
                   type="button"
-                  size="sm"
+                  size="md"
                   onClick={() => {
                     setTypeFilter('ALL');
                     setShowCreateForm(true);
                   }}
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Tambah Akun Pertama
                 </Button>
               ) : undefined
@@ -627,42 +643,41 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs text-[var(--fh-text-muted)] truncate">
+                      <p className="text-xs text-[var(--fh-text-secondary)] truncate">
                         {getAccountTypeLabel(acc.accountType)}
                         {acc.institution ? ` · ${acc.institution}` : ''}
                       </p>
-                      <div className="mt-1 flex items-center gap-2 min-w-0">
-                        <h3 className="font-display text-base font-bold text-[var(--fh-text)] truncate">
+                      <div className="mt-1 flex flex-wrap items-center gap-2 min-w-0">
+                        <h3 className="font-display text-base font-bold text-[var(--fh-text)] break-words">
                           {acc.name}
                         </h3>
-                        {isArchived && (
-                          <Chip size="sm" tone="neutral">
-                            Arsip
-                          </Chip>
-                        )}
+                        <StatusLabel
+                          tone={isArchived ? 'neutral' : 'mint'}
+                          label={isArchived ? 'Diarsipkan' : 'Aktif'}
+                        />
                       </div>
                     </div>
                     <div
-                      className={`h-9 w-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                      className={`h-11 w-11 rounded-[12px] flex items-center justify-center shrink-0 ${
                         isArchived
                           ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)]'
                           : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
                       }`}
                     >
-                      <Icon className="h-4 w-4" strokeWidth={1.75} />
+                      <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </div>
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-[var(--fh-border)]">
-                    <div className="flex items-center justify-between text-[11px] text-[var(--fh-text-muted)]">
+                    <div className="flex items-center justify-between text-xs text-[var(--fh-text-secondary)]">
                       <span>Saldo Saat Ini</span>
                       {!isArchived && totalAssets > 0 && (
-                        <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text-secondary)]">
+                        <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
                           {sharePct}% aset
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 font-display text-xl font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
+                    <p className="mt-1 font-display text-xl font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
                       {formatIDR(acc.currentBalance)}
                     </p>
                     {!isArchived && totalAssets > 0 && (
@@ -678,23 +693,23 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center gap-1.5">
+                <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center gap-2">
                   {!isArchived && onQuickAddForAccount && (
                     <button
                       type="button"
                       onClick={() => onQuickAddForAccount(acc.id)}
-                      className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] bg-[var(--fh-accent)] px-3 text-[11px] font-semibold text-white hover:opacity-95 cursor-pointer"
+                      className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] px-3.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
                     >
-                      <Plus className="h-3 w-3" />
+                      <Plus className="h-4 w-4" aria-hidden="true" />
                       Catat
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setHistoryAcc(acc)}
-                    className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/60 px-2.5 text-[11px] font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                    className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                   >
-                    <History className="h-3 w-3" />
+                    <History className="h-4 w-4" aria-hidden="true" />
                     Mutasi
                   </button>
                   {canManageFinance && !isArchived && (
@@ -702,18 +717,19 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                       <button
                         type="button"
                         onClick={() => openReconcileModal(acc)}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-[10px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/60 px-2.5 text-[11px] font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
-                        <Scale className="h-3 w-3" />
+                        <Scale className="h-4 w-4" aria-hidden="true" />
                         Rekonsiliasi
                       </button>
                       <button
                         type="button"
                         onClick={() => openEditModal(acc)}
-                        aria-label={`Edit ${acc.name}`}
-                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] border border-[var(--fh-border-strong)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        aria-label={`Edit akun ${acc.name}`}
+                        title="Edit informasi akun"
+                        className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </>
                   )}
@@ -722,24 +738,29 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                       <button
                         type="button"
                         onClick={() => setArchiveTarget(acc)}
-                        aria-label={isArchived ? `Aktifkan ${acc.name}` : `Arsipkan ${acc.name}`}
+                        aria-label={
+                          isArchived ? `Aktifkan akun ${acc.name}` : `Arsipkan akun ${acc.name}`
+                        }
                         title={isArchived ? 'Aktifkan kembali akun' : 'Arsipkan akun'}
-                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] border border-[var(--fh-border-strong)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
                         {isArchived ? (
-                          <ArchiveRestore className="h-3.5 w-3.5 text-[var(--fh-mint)]" />
+                          <ArchiveRestore
+                            className="h-4 w-4 text-[var(--fh-mint)]"
+                            aria-hidden="true"
+                          />
                         ) : (
-                          <Archive className="h-3.5 w-3.5" />
+                          <Archive className="h-4 w-4" aria-hidden="true" />
                         )}
                       </button>
                       <button
                         type="button"
                         onClick={() => openDeleteModal(acc)}
-                        aria-label={`Hapus permanen ${acc.name}`}
+                        aria-label={`Hapus permanen akun ${acc.name}`}
                         title="Hapus permanen akun"
-                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[10px] border border-rose-500/25 bg-[var(--fh-coral-soft)]/50 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)]/50 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </>
                   )}
@@ -759,10 +780,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
       >
         <form onSubmit={handleEditSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="acc-edit-name"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Nama Akun
             </label>
             <input
+              id="acc-edit-name"
               type="text"
               required
               maxLength={80}
@@ -772,10 +797,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="acc-edit-type"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Jenis Akun
             </label>
             <select
+              id="acc-edit-type"
               value={editType}
               onChange={(e) => setEditType(e.target.value as AccountType)}
               className={FH_SELECT_CLASS}
@@ -788,10 +817,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="acc-edit-inst"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Institusi
             </label>
             <input
+              id="acc-edit-inst"
               type="text"
               maxLength={80}
               value={editInstitution}
@@ -804,14 +837,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               <Button
                 type="button"
                 variant="danger"
-                size="sm"
+                size="md"
                 onClick={() => {
                   const target = editingAcc;
                   setEditingAcc(null);
                   void openDeleteModal(target);
                 }}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Hapus Akun
               </Button>
             ) : (
@@ -821,12 +854,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setEditingAcc(null)}
               >
                 Batal
               </Button>
-              <Button type="submit" size="sm" disabled={submitting}>
+              <Button type="submit" size="md" disabled={submitting}>
                 {submitting ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </div>
@@ -846,14 +879,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
           <form onSubmit={handleReconcileSubmit} className="space-y-4">
             <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/80 p-3.5 text-xs space-y-1.5">
               <div className="flex justify-between gap-3">
-                <span className="text-[var(--fh-text-muted)]">Saldo Tercatat:</span>
+                <span className="text-[var(--fh-text-secondary)]">Saldo Tercatat:</span>
                 <span className="font-mono tabular-nums-strict font-semibold text-[var(--fh-text)]">
                   {formatIDR(reconcileAcc.currentBalance)}
                 </span>
               </div>
               {Number.isFinite(Number(actualBalance)) && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-[var(--fh-text-muted)]">Selisih Penyesuaian:</span>
+                  <span className="text-[var(--fh-text-secondary)]">Selisih Penyesuaian:</span>
                   <span
                     className={`font-mono tabular-nums-strict font-semibold ${
                       Number(actualBalance) - reconcileAcc.currentBalance >= 0
@@ -868,10 +901,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               )}
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="acc-reconcile-actual"
+                className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+              >
                 Saldo Aktual (Mutasi Bank / Fisik Kas)
               </label>
               <input
+                id="acc-reconcile-actual"
                 type="number"
                 inputMode="numeric"
                 required
@@ -881,10 +918,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="acc-reconcile-note"
+                className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+              >
                 Alasan Penyesuaian Saldo (Wajib)
               </label>
               <input
+                id="acc-reconcile-note"
                 type="text"
                 required
                 minLength={3}
@@ -894,7 +935,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 placeholder="Contoh: Biaya admin bank, bunga, atau selisih kas tunai"
                 className={FH_INPUT_CLASS}
               />
-              <p className="mt-1 text-[11px] text-[var(--fh-text-muted)]">
+              <p className="mt-1.5 text-xs text-[var(--fh-text-muted)]">
                 Dicatat sebagai transaksi penyesuaian berstatus audit (tidak mengubah histori
                 transaksi lama).
               </p>
@@ -903,12 +944,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setReconcileAcc(null)}
               >
                 Batal
               </Button>
-              <Button type="submit" size="sm" disabled={submitting}>
+              <Button type="submit" size="md" disabled={submitting}>
                 {submitting ? 'Memproses...' : 'Simpan Rekonsiliasi'}
               </Button>
             </div>
@@ -926,10 +967,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
       >
         <form onSubmit={handleTransferSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="acc-trf-from"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Dari Akun
             </label>
             <select
+              id="acc-trf-from"
               value={trfFromId}
               onChange={(e) => setTrfFromId(e.target.value)}
               className={FH_SELECT_CLASS}
@@ -942,10 +987,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="acc-trf-to"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Ke Akun Tujuan
             </label>
             <select
+              id="acc-trf-to"
               required
               value={trfToId}
               onChange={(e) => setTrfToId(e.target.value)}
@@ -963,17 +1012,21 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-medium text-[var(--fh-text-secondary)]">
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="acc-trf-amount"
+                  className="block text-xs font-medium text-[var(--fh-text-secondary)]"
+                >
                   Nominal (IDR)
                 </label>
                 {Number(trfAmount) > 0 && (
-                  <span className="text-[11px] font-mono text-[var(--fh-mint)]">
+                  <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)]">
                     {formatCompactIDR(Number(trfAmount))}
                   </span>
                 )}
               </div>
               <input
+                id="acc-trf-amount"
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -984,23 +1037,31 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+              <label
+                htmlFor="acc-trf-date"
+                className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+              >
                 Tanggal
               </label>
               <input
+                id="acc-trf-date"
                 type="date"
                 required
                 value={trfDate}
                 onChange={(e) => setTrfDate(e.target.value)}
-                className={`${FH_INPUT_CLASS} font-mono`}
+                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
               />
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
+            <label
+              htmlFor="acc-trf-desc"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1.5"
+            >
               Keterangan (Opsional)
             </label>
             <input
+              id="acc-trf-desc"
               type="text"
               maxLength={240}
               value={trfDesc}
@@ -1013,12 +1074,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={() => setTransferOpen(false)}
             >
               Batal
             </Button>
-            <Button type="submit" size="sm" disabled={submitting}>
+            <Button type="submit" size="md" disabled={submitting}>
               {submitting ? 'Memproses...' : 'Kirim Transfer'}
             </Button>
           </div>
@@ -1139,7 +1200,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 disabled={submitting}
                 onClick={() => setDeleteTarget(null)}
               >
@@ -1149,7 +1210,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 <Button
                   type="button"
                   variant="secondary"
-                  size="sm"
+                  size="md"
                   disabled={submitting}
                   onClick={() => {
                     const target = deleteTarget;
@@ -1157,14 +1218,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                     setArchiveTarget(target);
                   }}
                 >
-                  <Archive className="h-3.5 w-3.5" />
+                  <Archive className="h-4 w-4" aria-hidden="true" />
                   Arsipkan Saja
                 </Button>
               )}
               <Button
                 type="button"
                 variant="danger"
-                size="sm"
+                size="md"
                 disabled={
                   submitting ||
                   inspectingDelete ||
@@ -1173,7 +1234,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 }
                 onClick={() => void handleConfirmDeleteAccount()}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
                 {submitting ? 'Menghapus...' : 'Hapus Permanen'}
               </Button>
             </div>
@@ -1198,18 +1259,18 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
         {historyAcc && (
           <div className="space-y-3">
             {historyError && (
-              <div className="rounded-[14px] border border-amber-500/25 bg-[var(--fh-amber-soft)] p-3 text-xs text-[var(--fh-amber)]">
+              <div className="rounded-[16px] border border-amber-500/25 bg-[var(--fh-amber-soft)] p-3 text-xs text-[var(--fh-amber)]">
                 {historyError} (menampilkan mutasi sinkronisasi terbaru)
               </div>
             )}
             <div className="divide-y divide-[var(--fh-border)] max-h-[58vh] overflow-y-auto">
               {loadingHistory && historyMutations.length === 0 ? (
-                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-muted)]">
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-secondary)]">
                   <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
                   <span>Memuat seluruh riwayat mutasi akun...</span>
                 </div>
               ) : historyMutations.length === 0 ? (
-                <p className="py-10 text-center text-xs text-[var(--fh-text-muted)]">
+                <p className="py-10 text-center text-xs text-[var(--fh-text-secondary)]">
                   Belum ada mutasi tercatat pada akun ini.
                 </p>
               ) : (
@@ -1232,7 +1293,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                         <p className="font-semibold text-[var(--fh-text)] truncate">
                           {tx.description}
                         </p>
-                        <p className="text-[var(--fh-text-muted)]">
+                        <p className="text-[var(--fh-text-secondary)]">
                           {formatDateID(tx.transactionDate)} · {getTransactionTypeLabel(tx.type)} ·{' '}
                           {tx.approvalStatus === 'APPROVED'
                             ? 'Tercatat di saldo'
@@ -1243,24 +1304,29 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                         {tx.type === 'ADJUSTMENT' &&
                           tx.beforeBalance !== undefined &&
                           tx.afterBalance !== undefined && (
-                            <p className="text-[11px] font-mono tabular-nums-strict text-[var(--fh-text-muted)] mt-0.5">
+                            <p className="text-xs font-mono tabular-nums-strict text-[var(--fh-text-secondary)] mt-0.5">
                               Saldo: {formatIDR(tx.beforeBalance)} → {formatIDR(tx.afterBalance)} ·{' '}
                               {formatTimestampID(tx.createdAt)}
                             </p>
                           )}
                       </div>
-                      <span
-                        className={`font-mono tabular-nums-strict font-semibold whitespace-nowrap ${
-                          tx.approvalStatus !== 'APPROVED'
-                            ? 'text-[var(--fh-text-muted)] line-through'
-                            : isInflow
-                              ? 'text-[var(--fh-mint)]'
-                              : 'text-[var(--fh-coral)]'
-                        }`}
-                      >
-                        {isInflow ? '+' : '-'}
-                        {formatIDR(tx.amount)}
-                      </span>
+                      <div className="text-right shrink-0">
+                        <span
+                          className={`font-mono tabular-nums-strict font-semibold whitespace-nowrap ${
+                            tx.approvalStatus !== 'APPROVED'
+                              ? 'text-[var(--fh-text-muted)] line-through'
+                              : isInflow
+                                ? 'text-[var(--fh-mint)]'
+                                : 'text-[var(--fh-coral)]'
+                          }`}
+                        >
+                          {isInflow ? '+' : '-'}
+                          {formatIDR(tx.amount)}
+                        </span>
+                        <p className="text-xs text-[var(--fh-text-secondary)]">
+                          {isInflow ? 'Masuk' : 'Keluar'}
+                        </p>
+                      </div>
                     </div>
                   );
                 })

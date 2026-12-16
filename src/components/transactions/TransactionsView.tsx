@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  ChevronDown,
   Download,
   ListFilter,
   Loader2,
@@ -11,8 +12,10 @@ import {
   Repeat,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { useAuth } from '../../contexts/AuthContext';
@@ -20,7 +23,6 @@ import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { exportCsvFile } from '../../lib/capacitor';
 import { fetchTransactionsPage } from '../../services/workspaceService';
 import type { ApprovalStatus, Category, Transaction, TransactionType } from '../../types/finance';
-import { resolveCategoryEmoji } from '../../utils/categoryVisuals';
 import {
   computePeriodSummary,
   filterTransactionsClientSide,
@@ -38,6 +40,7 @@ import { countRecurringDue } from '../../utils/recurringUtils';
 import { useToast } from '../ToastProvider';
 import {
   Button,
+  Chip,
   ConfirmDialog,
   EmptyState,
   FH_INPUT_CLASS,
@@ -58,14 +61,23 @@ interface TransactionsViewProps {
   onOpenQuickAdd: () => void;
   onOpenTransfer?: () => void;
   onNavigateAccounts: () => void;
+  initialTab?: 'LEDGER' | 'RECURRING';
 }
 
 const PAGE_SIZE = 50;
+
+const QUICK_TYPE_CHIPS: Array<{ value: TransactionType | 'ALL'; label: string }> = [
+  { value: 'ALL', label: 'Semua' },
+  { value: 'EXPENSE', label: 'Keluar' },
+  { value: 'INCOME', label: 'Masuk' },
+  { value: 'TRANSFER', label: 'Transfer' },
+];
 
 export function TransactionsView({
   onOpenQuickAdd,
   onOpenTransfer,
   onNavigateAccounts,
+  initialTab = 'LEDGER',
 }: TransactionsViewProps) {
   const { firebaseUser } = useAuth();
   const {
@@ -89,7 +101,7 @@ export function TransactionsView({
   } = useWorkspace();
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'LEDGER' | 'RECURRING'>('LEDGER');
+  const [activeTab, setActiveTab] = useState<'LEDGER' | 'RECURRING'>(initialTab);
   const dueRecurringCount = useMemo(
     () => countRecurringDue(recurringTransactions),
     [recurringTransactions]
@@ -102,6 +114,8 @@ export function TransactionsView({
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [transferQuickOpen, setTransferQuickOpen] = useState(false);
@@ -307,16 +321,27 @@ export function TransactionsView({
     (tx: Transaction): string => {
       if (!tx.categoryName && !tx.categoryId) return '';
       const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
-      const emoji = cat
-        ? resolveCategoryEmoji(cat)
-        : tx.categoryName
-          ? resolveCategoryEmoji({ name: tx.categoryName })
-          : '';
-      const label = tx.categoryName || cat?.name || '';
-      return label ? `${emoji ? `${emoji} ` : ''}${label}` : '';
+      return tx.categoryName || cat?.name || '';
     },
     [categoryMap]
   );
+
+  const advancedFilterCount = useMemo(() => {
+    let count = 0;
+    if (accountFilter !== 'ALL') count += 1;
+    if (categoryFilter !== 'ALL') count += 1;
+    if (statusFilter !== 'ALL') count += 1;
+    if (dateFrom !== '' || dateTo !== '') count += 1;
+    if (
+      typeFilter !== 'ALL' &&
+      typeFilter !== 'EXPENSE' &&
+      typeFilter !== 'INCOME' &&
+      typeFilter !== 'TRANSFER'
+    ) {
+      count += 1;
+    }
+    return count;
+  }, [accountFilter, categoryFilter, statusFilter, dateFrom, dateTo, typeFilter]);
 
   const hasActiveFilters =
     searchTerm.trim() !== '' ||
@@ -520,10 +545,10 @@ export function TransactionsView({
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
-        title="Buku Transaksi"
-        subtitle="Kelola mutasi, telusuri riwayat historis berhalaman, dan ekspor laporan ruang kerja"
+        title="Transaksi"
+        subtitle="Telusuri riwayat mutasi, filter cepat, ekspor laporan, dan kelola jadwal berulang"
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             {canManageFinance &&
               (activeSourceTransactions.length > 0 || (totalTransactionsCount ?? 0) > 0) && (
                 <Button
@@ -531,9 +556,10 @@ export function TransactionsView({
                   variant="secondary"
                   size="sm"
                   onClick={() => void handleOpenClearAll()}
+                  aria-label="Hapus seluruh riwayat transaksi"
                   className="!text-[var(--fh-coral)] border-rose-500/25 hover:bg-[var(--fh-coral-soft)]"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                   Hapus Semua
                 </Button>
               )}
@@ -543,22 +569,35 @@ export function TransactionsView({
               size="sm"
               disabled={filtered.length === 0}
               onClick={() => void handleExportCSV()}
+              aria-label="Unduh laporan transaksi CSV"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4" aria-hidden="true" />
               Unduh CSV
             </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={handleOpenTransferAction}>
-              <ArrowLeftRight className="h-4 w-4" />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleOpenTransferAction}
+              aria-label="Catat transfer antar akun"
+            >
+              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
               Transfer
             </Button>
-            <Button type="button" size="sm" onClick={onOpenQuickAdd}>
-              <Plus className="h-4 w-4" />
-              Tambah Transaksi
+            <Button
+              type="button"
+              size="sm"
+              onClick={onOpenQuickAdd}
+              className="hidden md:inline-flex"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Catat Transaksi
             </Button>
-          </>
+          </div>
         }
       />
 
+      {/* Mode Tab Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           ariaLabel="Mode tampilan transaksi"
@@ -579,10 +618,10 @@ export function TransactionsView({
           <button
             type="button"
             onClick={() => setActiveTab('RECURRING')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fh-amber)] hover:underline cursor-pointer"
+            className="min-h-[48px] px-3 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-amber)] bg-[var(--fh-amber-soft)] hover:opacity-90 transition-opacity cursor-pointer"
           >
-            <Repeat className="h-3.5 w-3.5" />
-            {dueRecurringCount} jadwal rutin siap dicatat
+            <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{dueRecurringCount} jadwal rutin siap dicatat</span>
           </button>
         )}
       </div>
@@ -592,13 +631,16 @@ export function TransactionsView({
       ) : (
         <>
           {/* Filtered Summary Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <section
+            aria-label="Ringkasan transaksi terfilter"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+          >
             <StatTile
               label="Jumlah Mutasi"
               value={`${filtered.length} entri`}
               caption={
                 isDateRangeMode
-                  ? 'Hasil kueri rentang tanggal'
+                  ? 'Hasil rentang tanggal'
                   : totalTransactionsCount !== null
                     ? `${activeSourceTransactions.length} dari ${totalTransactionsCount} dimuat`
                     : `${activeSourceTransactions.length} catatan dimuat`
@@ -606,139 +648,263 @@ export function TransactionsView({
               icon={<ListFilter className="h-4 w-4" strokeWidth={1.75} />}
             />
             <StatTile
-              label="Pemasukan Terfilter"
-              value={formatIDR(filteredSummary.income)}
+              label="Pemasukan"
+              value={`+${formatIDR(filteredSummary.income)}`}
               tone="positive"
-              caption="Disetujui (non-transfer)"
+              caption="Dana masuk disetujui"
               icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />}
             />
             <StatTile
-              label="Pengeluaran Terfilter"
-              value={formatIDR(filteredSummary.netExpense)}
+              label="Pengeluaran"
+              value={`-${formatIDR(filteredSummary.netExpense)}`}
               tone="negative"
               caption={
                 filteredSummary.refunds > 0
-                  ? `Bersih setelah refund ${formatCompactIDR(filteredSummary.refunds)}`
-                  : 'Disetujui (non-transfer)'
+                  ? `Setelah refund ${formatCompactIDR(filteredSummary.refunds)}`
+                  : 'Dana keluar disetujui'
               }
               icon={<ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />}
             />
             <StatTile
-              label="Arus Bersih Terfilter"
+              label="Arus Bersih"
               value={`${filteredSummary.netCashFlow >= 0 ? '+' : ''}${formatIDR(filteredSummary.netCashFlow)}`}
-              tone={filteredSummary.netCashFlow >= 0 ? 'default' : 'negative'}
+              tone={filteredSummary.netCashFlow >= 0 ? 'positive' : 'negative'}
               caption={
                 filteredSummary.pendingCount > 0
-                  ? `${filteredSummary.pendingCount} menunggu persetujuan`
+                  ? `${filteredSummary.pendingCount} menunggu konfirmasi`
                   : 'Selisih mutasi tampil'
               }
               icon={<TrendingUp className="h-4 w-4" strokeWidth={1.75} />}
             />
-          </div>
+          </section>
 
-          {/* Filters */}
-          <SurfaceCard padding="sm" className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="relative">
+          {/* Search & Filter Panel */}
+          <SurfaceCard padding="md" className="space-y-3.5">
+            {/* Search row + Filter toggle */}
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1 min-w-0">
                 <Search
-                  className="h-4 w-4 text-[var(--fh-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="h-4 w-4 text-[var(--fh-text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   strokeWidth={1.75}
+                  aria-hidden="true"
                 />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Cari deskripsi, kategori, ref..."
-                  className={`${FH_INPUT_CLASS} pl-10`}
+                  aria-label="Cari transaksi berdasarkan deskripsi, kategori, atau referensi"
+                  placeholder="Cari deskripsi, kategori, atau referensi..."
+                  className={`${FH_INPUT_CLASS} pl-10 ${searchTerm ? 'pr-12' : ''}`}
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    aria-label="Hapus kata kunci pencarian"
+                    className="min-h-[48px] min-w-[48px] absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
-              <select
-                aria-label="Filter akun"
-                value={accountFilter}
-                onChange={(e) => setAccountFilter(e.target.value)}
-                className={FH_SELECT_CLASS}
+
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                aria-expanded={showAdvancedFilters}
+                aria-label="Tampilkan atau sembunyikan filter lanjutan"
+                className={`min-h-[48px] px-4 rounded-[12px] border inline-flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                  showAdvancedFilters || advancedFilterCount > 0
+                    ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#60A5FA]'
+                    : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
+                }`}
               >
-                <option value="ALL">Semua Akun</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Filter kategori"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className={FH_SELECT_CLASS}
-              >
-                <option value="ALL">Semua Kategori</option>
-                <option value="__NONE__">Tanpa Kategori</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {resolveCategoryEmoji(c)} {c.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Filter jenis transaksi"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as TransactionType | 'ALL')}
-                className={FH_SELECT_CLASS}
-              >
-                <option value="ALL">Semua Jenis</option>
-                <option value="INCOME">Pemasukan</option>
-                <option value="EXPENSE">Pengeluaran</option>
-                <option value="REFUND">Pengembalian Dana (Refund)</option>
-                <option value="TRANSFER">Transfer</option>
-                <option value="DEBT_PAYMENT">Pembayaran Utang</option>
-                <option value="RECEIVABLE_PAYMENT">Penerimaan Piutang</option>
-                <option value="ADJUSTMENT">Penyesuaian Saldo</option>
-              </select>
-              <select
-                aria-label="Filter status persetujuan"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'ALL')}
-                className={FH_SELECT_CLASS}
-              >
-                <option value="ALL">Semua Status</option>
-                <option value="APPROVED">Disetujui</option>
-                <option value="PENDING">Menunggu</option>
-                <option value="REJECTED">Ditolak</option>
-              </select>
+                <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Filter Lanjutan{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 transition-transform ${
+                    showAdvancedFilters ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--fh-border)]">
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 min-w-0">
-                <input
-                  type="date"
-                  aria-label="Dari tanggal"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className={`${FH_INPUT_CLASS} sm:w-auto min-w-0 font-mono text-xs`}
-                />
-                <input
-                  type="date"
-                  aria-label="Sampai tanggal"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className={`${FH_INPUT_CLASS} sm:w-auto min-w-0 font-mono text-xs`}
-                />
-              </div>
+            {/* Quick Type Filter Chips */}
+            <div
+              role="group"
+              aria-label="Filter cepat jenis transaksi"
+              className="flex items-center gap-2 overflow-x-auto pb-0.5"
+            >
+              {QUICK_TYPE_CHIPS.map((opt) => {
+                const isActive = typeFilter === opt.value;
+                return (
+                  <Chip
+                    key={opt.value}
+                    selected={isActive}
+                    tone={isActive ? 'electric' : 'neutral'}
+                    onClick={() => setTypeFilter(opt.value)}
+                  >
+                    {opt.label}
+                  </Chip>
+                );
+              })}
 
-              <div className="flex flex-wrap items-center gap-2">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer shrink-0 ml-auto"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+
+            {/* Expandable Advanced Filters */}
+            {showAdvancedFilters && (
+              <div className="pt-3 border-t border-[var(--fh-border)] space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="tx-filter-account"
+                      className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                    >
+                      Akun
+                    </label>
+                    <select
+                      id="tx-filter-account"
+                      aria-label="Filter akun"
+                      value={accountFilter}
+                      onChange={(e) => setAccountFilter(e.target.value)}
+                      className={FH_SELECT_CLASS}
+                    >
+                      <option value="ALL">Semua Akun</option>
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="tx-filter-category"
+                      className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                    >
+                      Kategori
+                    </label>
+                    <select
+                      id="tx-filter-category"
+                      aria-label="Filter kategori"
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className={FH_SELECT_CLASS}
+                    >
+                      <option value="ALL">Semua Kategori</option>
+                      <option value="__NONE__">Tanpa Kategori</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="tx-filter-type"
+                      className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                    >
+                      Jenis Mutasi
+                    </label>
+                    <select
+                      id="tx-filter-type"
+                      aria-label="Filter jenis transaksi"
+                      value={typeFilter}
+                      onChange={(e) => setTypeFilter(e.target.value as TransactionType | 'ALL')}
+                      className={FH_SELECT_CLASS}
+                    >
+                      <option value="ALL">Semua Jenis</option>
+                      <option value="INCOME">Pemasukan</option>
+                      <option value="EXPENSE">Pengeluaran</option>
+                      <option value="REFUND">Pengembalian Dana (Refund)</option>
+                      <option value="TRANSFER">Transfer</option>
+                      <option value="DEBT_PAYMENT">Pembayaran Utang</option>
+                      <option value="RECEIVABLE_PAYMENT">Penerimaan Piutang</option>
+                      <option value="ADJUSTMENT">Penyesuaian Saldo</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="tx-filter-status"
+                      className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                    >
+                      Status Persetujuan
+                    </label>
+                    <select
+                      id="tx-filter-status"
+                      aria-label="Filter status persetujuan"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'ALL')}
+                      className={FH_SELECT_CLASS}
+                    >
+                      <option value="ALL">Semua Status</option>
+                      <option value="APPROVED">Disetujui</option>
+                      <option value="PENDING">Menunggu</option>
+                      <option value="REJECTED">Ditolak</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="tx-filter-date-from"
+                      className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                    >
+                      Dari Tanggal
+                    </label>
+                    <input
+                      id="tx-filter-date-from"
+                      type="date"
+                      aria-label="Dari tanggal"
+                      value={dateFrom}
+                      onChange={(e) => setDateFrom(e.target.value)}
+                      className={`${FH_INPUT_CLASS} font-mono text-xs tabular-nums-strict`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="tx-filter-date-to"
+                      className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                    >
+                      Sampai Tanggal
+                    </label>
+                    <input
+                      id="tx-filter-date-to"
+                      type="date"
+                      aria-label="Sampai tanggal"
+                      value={dateTo}
+                      onChange={(e) => setDateTo(e.target.value)}
+                      className={`${FH_INPUT_CLASS} font-mono text-xs tabular-nums-strict`}
+                    />
+                  </div>
+                </div>
+
                 {hasInvalidDateOrder && (
-                  <span className="text-xs font-medium text-[var(--fh-coral)]">
-                    Tanggal mulai tidak boleh melebihi tanggal akhir.
-                  </span>
-                )}
-                {hasActiveFilters && (
-                  <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Filter
-                  </Button>
+                  <p className="text-xs font-semibold text-[var(--fh-coral)] inline-flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Tanggal mulai tidak boleh melebihi tanggal akhir.</span>
+                  </p>
                 )}
               </div>
-            </div>
+            )}
           </SurfaceCard>
 
           {/* Transactions List */}
@@ -762,7 +928,7 @@ export function TransactionsView({
                         <Button
                           type="button"
                           variant="primary"
-                          size="sm"
+                          size="md"
                           disabled={activeLoadingMore}
                           onClick={() => void handleLoadMore()}
                         >
@@ -770,12 +936,12 @@ export function TransactionsView({
                         </Button>
                       )}
                       {hasActiveFilters ? (
-                        <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                        <Button type="button" variant="secondary" size="md" onClick={resetFilters}>
                           Reset Filter
                         </Button>
                       ) : (
-                        <Button type="button" size="sm" onClick={onOpenQuickAdd}>
-                          <Plus className="h-4 w-4" />
+                        <Button type="button" size="md" onClick={onOpenQuickAdd}>
+                          <Plus className="h-4 w-4" aria-hidden="true" />
                           Catat Transaksi Pertama
                         </Button>
                       )}
@@ -800,11 +966,13 @@ export function TransactionsView({
                 {/* Pagination / Infinite Scroll Sentinel Footer */}
                 <div
                   ref={sentinelRef}
-                  className="px-4 py-3.5 border-t border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                  className="px-4 py-4 border-t border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                 >
-                  <p className="text-xs text-[var(--fh-text-muted)]">
+                  <p className="text-xs text-[var(--fh-text-secondary)]">
                     Menampilkan{' '}
-                    <span className="font-semibold text-[var(--fh-text)]">{filtered.length}</span>{' '}
+                    <span className="font-semibold text-[var(--fh-text)] tabular-nums-strict">
+                      {filtered.length}
+                    </span>{' '}
                     transaksi ({activeSourceTransactions.length}
                     {!isDateRangeMode && totalTransactionsCount !== null
                       ? ` dari total ${totalTransactionsCount}`
@@ -815,7 +983,7 @@ export function TransactionsView({
                   {activeError ? (
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs text-[var(--fh-coral)]">
-                        <AlertTriangle className="h-3.5 w-3.5" />
+                        <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                         {activeError}
                       </span>
                       <Button
@@ -837,13 +1005,13 @@ export function TransactionsView({
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
+                      size="md"
                       disabled={activeLoadingMore}
                       onClick={() => void handleLoadMore()}
                     >
                       {activeLoadingMore ? (
                         <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                           Memuat Riwayat...
                         </>
                       ) : (
@@ -851,7 +1019,7 @@ export function TransactionsView({
                       )}
                     </Button>
                   ) : (
-                    <span className="text-[11px] text-[var(--fh-text-muted)]">
+                    <span className="text-xs text-[var(--fh-text-secondary)]">
                       Seluruh transaksi yang sesuai telah dimuat.
                     </span>
                   )}
