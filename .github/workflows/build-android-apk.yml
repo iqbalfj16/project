@@ -58,7 +58,7 @@ jobs:
           java-version: '21'
 
       - name: Verify Firestore Security Rules on Firebase Emulator
-        run: npx --yes firebase-tools emulators:exec --only firestore --project striking-run-54cnq "npx tsx --test tests/firestoreRules.emulator.test.ts"
+        run: npx --yes firebase-tools@^15 emulators:exec --only firestore --project striking-run-54cnq "npx tsx --test tests/firestoreRules.emulator.test.ts"
 
       - name: Configure Android SDK and install API 36
         run: |

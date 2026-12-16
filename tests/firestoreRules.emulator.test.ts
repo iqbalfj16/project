@@ -497,6 +497,7 @@ test('11. recurringTransactions enforce active finance membership and valid link
       nextRunDate: '2026-12-01',
       status: 'ACTIVE',
       createdBy: UID_MEMBER_A,
+      createdByName: 'Member A',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
@@ -516,6 +517,7 @@ test('11. recurringTransactions enforce active finance membership and valid link
       nextRunDate: '2026-12-01',
       status: 'ACTIVE',
       createdBy: UID_FINANCE_A,
+      createdByName: 'Finance A',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })

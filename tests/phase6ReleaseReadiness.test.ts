@@ -248,4 +248,8 @@ test('Production server entry uses explicit .ts extensions for Node native execu
   assert.ok(serverSrc.includes("replace(/^https:\\/\\/ais-dev-/i, 'https://ais-pre-')"));
   assert.ok(serverSrc.includes("if (req.path.startsWith('/api/'))"));
   assert.ok(serverSrc.includes('res.sendFile(indexFile)'));
+
+  const emulatorTests = readProjectFile('tests/firestoreRules.emulator.test.ts');
+  assert.ok(emulatorTests.includes("createdByName: 'Finance A'"));
+  assert.ok(emulatorTests.includes("createdByName: 'Member A'"));
 });
