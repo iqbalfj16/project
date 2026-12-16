@@ -41,6 +41,49 @@ export function formatCompactIDR(amount: number): string {
 }
 
 /**
+ * Parses user-typed Indonesian Rupiah input (e.g. "Rp 1.500.000", "-Rp 250.000", "1500000")
+ * into a safe rounded integer. Supports optional leading negative sign.
+ */
+export function parseRupiahInput(raw: string, allowNegative = false): number {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return 0;
+  const isNegative = allowNegative && trimmed.startsWith('-');
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  if (!digits) return 0;
+  const numeric = Number.parseInt(digits, 10);
+  if (!Number.isFinite(numeric)) return 0;
+  return isNegative && numeric > 0 ? -numeric : numeric;
+}
+
+/**
+ * Formats a numeric value or raw digit string as standardized Indonesian Rupiah input text
+ * (e.g. "Rp 1.500.000", "-Rp 250.000") with spaced "Rp " and dot thousand separators.
+ */
+export function formatRupiahInput(
+  value: number | string,
+  options?: { allowNegative?: boolean; emptyWhenZero?: boolean }
+): string {
+  const allowNegative = options?.allowNegative ?? false;
+  const emptyWhenZero = options?.emptyWhenZero ?? true;
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    if (allowNegative && trimmed === '-') return '-Rp ';
+    const parsed = parseRupiahInput(trimmed, allowNegative);
+    if (parsed === 0 && emptyWhenZero && !/\d/.test(trimmed)) return '';
+    if (parsed === 0 && emptyWhenZero) return '';
+    return formatIDR(parsed);
+  }
+
+  if (!Number.isFinite(value)) return '';
+  const rounded = roundIDR(value);
+  if (rounded === 0 && emptyWhenZero) return '';
+  if (!allowNegative && rounded < 0) return formatIDR(Math.abs(rounded));
+  return formatIDR(rounded);
+}
+
+/**
  * Parses YYYY-MM-DD strictly without shifting across device timezones.
  */
 export function parseISODateParts(

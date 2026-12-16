@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,13 +6,18 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  EyeOff,
   Flag,
   Layers,
+  Pencil,
+  Plus,
   Receipt,
+  RotateCcw,
   Search,
   Sliders,
   Sparkles,
   Tag,
+  Trash2,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -22,6 +27,7 @@ import {
   saveSmartBudgetSettings,
 } from '../../services/budgetSettingsService';
 import type {
+  Category,
   GoalIconKey,
   SmartBudgetJar,
   SmartBudgetRecipeId,
@@ -45,7 +51,15 @@ import {
   roundIDR,
 } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
-import { Button, Chip, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
+import {
+  Button,
+  Chip,
+  ConfirmDialog,
+  CurrencyInput,
+  FH_INPUT_CLASS,
+  FH_SELECT_CLASS,
+  ModalShell,
+} from '../ui/DesignSystem';
 
 interface SmartBudgetModalProps {
   open: boolean;
@@ -126,6 +140,10 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
     transactions,
     canManageFinance,
     seedDefaultCategories,
+    addCategory,
+    editCategory,
+    inspectCategoryRemoval,
+    removeCategory,
     addGoal,
   } = useWorkspace();
   const { showToast } = useToast();
@@ -144,6 +162,11 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
     [categories]
   );
 
+  const pickableWorkspaceCategories = useMemo(
+    () => categories.filter((c) => !c.isActive || c.type === 'INCOME'),
+    [categories]
+  );
+
   // Wizard state
   const [step, setStep] = useState<WizardStep>(1);
   const [salaryInput, setSalaryInput] = useState<string>('3500000');
@@ -152,6 +175,22 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
   const [jarSearch, setJarSearch] = useState('');
   const [expandedJar, setExpandedJar] = useState<SmartBudgetJar | null>('NEEDS');
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatNameDraft, setEditingCatNameDraft] = useState('');
+
+  // Step 2 Add-to-Jar inline state
+  const [addTrayOpen, setAddTrayOpen] = useState(false);
+  const [addTargetJar, setAddTargetJar] = useState<SmartBudgetJar>('NEEDS');
+  const [newCatNameInput, setNewCatNameInput] = useState('');
+  const [newCatAmountInput, setNewCatAmountInput] = useState('');
+  const [catMutating, setCatMutating] = useState(false);
+
+  // Permanent delete confirm state
+  const [deleteCatTarget, setDeleteCatTarget] = useState<Category | null>(null);
+  const [deleteCatImpact, setDeleteCatImpact] = useState<{
+    linkedTransactionCount: number;
+    linkedBudgetCount: number;
+  } | null>(null);
+  const [inspectingDelete, setInspectingDelete] = useState(false);
 
   const [needsPct, setNeedsPct] = useState<number>(50);
   const [wantsPct, setWantsPct] = useState<number>(30);
@@ -168,9 +207,17 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
   const [syncToGoals, setSyncToGoals] = useState<boolean>(true);
   const [saving, setSaving] = useState(false);
 
-  // Hydrate when modal opens
+  const wasOpenRef = useRef(false);
+
+  // Hydrate ONLY when modal opens (prevents resetting step/drafts when adding/editing categories live)
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     const base = initialSettings ?? createDefaultSmartBudgetSettings(uid || 'guest');
     setStep(1);
     setSalaryInput(String(base.monthlyNetSalary || 3_500_000));
@@ -187,6 +234,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
     );
     setJarSearch('');
     setEditingCatId(null);
+    setEditingCatNameDraft('');
+    setAddTrayOpen(false);
+    setNewCatNameInput('');
+    setNewCatAmountInput('');
+    setDeleteCatTarget(null);
+    setDeleteCatImpact(null);
 
     const ratios = normalizeSmartBudgetRatios(base.needsPct, base.wantsPct, base.savingsPct);
     setNeedsPct(ratios.needsPct);
@@ -210,7 +263,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
     setSyncToGoals(true);
   }, [open, initialSettings, uid, activeExpenseCategories]);
 
-  // Keep categoryJars populated if categories get seeded while modal is open
+  // Keep categoryJars populated if categories get added/seeded while modal is open
   useEffect(() => {
     if (!open || activeExpenseCategories.length === 0) return;
     setCategoryJars((prev) => {
@@ -218,13 +271,13 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
       const next = { ...prev };
       for (const cat of activeExpenseCategories) {
         if (!next[cat.id]) {
-          next[cat.id] = suggestCategoryJar(cat.name);
+          next[cat.id] = initialSettings?.categoryJars?.[cat.id] ?? suggestCategoryJar(cat.name);
           changed = true;
         }
       }
       return changed ? next : prev;
     });
-  }, [open, activeExpenseCategories]);
+  }, [open, activeExpenseCategories, initialSettings?.categoryJars]);
 
   const monthlyNetSalary = useMemo(
     () => Math.max(0, roundIDR(Number(salaryInput) || 0)),
@@ -373,15 +426,215 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
     }
   };
 
+  const planAllocationMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of [...plan.needsAllocations, ...plan.wantsAllocations]) {
+      map.set(item.categoryId, item.allocatedAmount);
+    }
+    return map;
+  }, [plan.needsAllocations, plan.wantsAllocations]);
+
   const handleToggleCategoryLimit = (categoryId: string) => {
     setDisabledCategoryIds((prev) =>
       prev.includes(categoryId) ? prev.filter((id) => id !== categoryId) : [...prev, categoryId]
     );
   };
 
-  const handleOverrideCategoryAmount = (categoryId: string, rawVal: string) => {
-    const num = Math.max(0, roundIDR(Number(rawVal) || 0));
+  const handleOverrideCategoryAmount = (categoryId: string, numVal: number) => {
+    const num = Math.max(0, roundIDR(numVal));
     setAmountOverrides((prev) => ({ ...prev, [categoryId]: num }));
+  };
+
+  const handleClearCategoryOverride = (categoryId: string) => {
+    setAmountOverrides((prev) => {
+      const next = { ...prev };
+      delete next[categoryId];
+      return next;
+    });
+  };
+
+  const handleOpenAddTrayForJar = (jar: SmartBudgetJar) => {
+    setAddTargetJar(jar);
+    setAddTrayOpen(true);
+    setExpandedJar(jar);
+  };
+
+  const handleCreateCategoryInJar = async () => {
+    if (!canManageFinance || catMutating) return;
+    const cleanName = newCatNameInput.trim();
+    if (!cleanName) {
+      showToast('Masukkan nama kategori baru.', 'error');
+      return;
+    }
+
+    const existingSame = categories.find(
+      (c) => c.type === 'EXPENSE' && c.name.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+
+    setCatMutating(true);
+    try {
+      let targetCatId = '';
+      if (existingSame) {
+        if (!existingSame.isActive) {
+          await editCategory(existingSame, { isActive: true });
+        }
+        targetCatId = existingSame.id;
+      } else {
+        targetCatId = await addCategory({
+          name: cleanName,
+          type: 'EXPENSE',
+          icon: '🏷️',
+          color:
+            addTargetJar === 'NEEDS' ? '#1D4ED8' : addTargetJar === 'WANTS' ? '#B45309' : '#047857',
+        });
+      }
+
+      setCategoryJars((prev) => ({ ...prev, [targetCatId]: addTargetJar }));
+      setReviewedIds((prev) => (prev.includes(targetCatId) ? prev : [...prev, targetCatId]));
+      setDisabledCategoryIds((prev) => prev.filter((id) => id !== targetCatId));
+      const parsedAmount = Math.max(0, roundIDR(Number(newCatAmountInput) || 0));
+      if (parsedAmount > 0 && addTargetJar !== 'NON_SPENDING') {
+        setAmountOverrides((prev) => ({ ...prev, [targetCatId]: parsedAmount }));
+      }
+      setExpandedJar(addTargetJar);
+      setNewCatNameInput('');
+      setNewCatAmountInput('');
+      showToast(`"${cleanName}" ditambahkan ke toples & Kategori Keuangan.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menambah kategori ke toples.', 'error');
+    } finally {
+      setCatMutating(false);
+    }
+  };
+
+  const handlePickExistingCategoryToJar = async (cat: Category, targetJar: SmartBudgetJar) => {
+    if (catMutating) return;
+
+    // Active expense category already in workspace -> just assign/move to targetJar
+    if (cat.isActive && cat.type === 'EXPENSE') {
+      setCategoryJars((prev) => ({ ...prev, [cat.id]: targetJar }));
+      setReviewedIds((prev) => (prev.includes(cat.id) ? prev : [...prev, cat.id]));
+      setDisabledCategoryIds((prev) => prev.filter((id) => id !== cat.id));
+      setExpandedJar(targetJar);
+      showToast(`"${cat.name}" dipindahkan ke toples ini.`, 'info');
+      return;
+    }
+
+    if (!canManageFinance) {
+      showToast('Hanya Pemilik, Admin, atau Keuangan yang dapat mengaktifkan kategori.', 'error');
+      return;
+    }
+
+    setCatMutating(true);
+    try {
+      let targetCatId = cat.id;
+      if (cat.type === 'EXPENSE' && !cat.isActive) {
+        await editCategory(cat, { isActive: true });
+      } else if (cat.type === 'INCOME') {
+        const duplicateExpense = categories.find(
+          (c) =>
+            c.type === 'EXPENSE' && c.name.trim().toLowerCase() === cat.name.trim().toLowerCase()
+        );
+        if (duplicateExpense) {
+          if (!duplicateExpense.isActive) {
+            await editCategory(duplicateExpense, { isActive: true });
+          }
+          targetCatId = duplicateExpense.id;
+        } else {
+          targetCatId = await addCategory({
+            name: cat.name,
+            type: 'EXPENSE',
+            icon: cat.icon || '🏷️',
+            color: cat.color || '#1D4ED8',
+          });
+        }
+      }
+
+      setCategoryJars((prev) => ({ ...prev, [targetCatId]: targetJar }));
+      setReviewedIds((prev) => (prev.includes(targetCatId) ? prev : [...prev, targetCatId]));
+      setDisabledCategoryIds((prev) => prev.filter((id) => id !== targetCatId));
+      setExpandedJar(targetJar);
+      showToast(`"${cat.name}" berhasil diambil dari Kategori Keuangan ke toples.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengambil kategori.', 'error');
+    } finally {
+      setCatMutating(false);
+    }
+  };
+
+  const handleRenameCategoryInline = async (cat: Category) => {
+    if (!canManageFinance || catMutating) return;
+    const clean = editingCatNameDraft.trim();
+    if (!clean) {
+      showToast('Nama kategori tidak boleh kosong.', 'error');
+      return;
+    }
+    if (clean === cat.name) return;
+    setCatMutating(true);
+    try {
+      await editCategory(cat, { name: clean });
+      showToast(`Nama kategori diperbarui menjadi "${clean}".`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengubah nama kategori.', 'error');
+    } finally {
+      setCatMutating(false);
+    }
+  };
+
+  const handleDeactivateCategoryInline = async (cat: Category) => {
+    if (!canManageFinance || catMutating) return;
+    setCatMutating(true);
+    try {
+      await editCategory(cat, { isActive: false });
+      setEditingCatId(null);
+      showToast(`"${cat.name}" dinonaktifkan dari Kategori Keuangan & toples.`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menonaktifkan kategori.', 'error');
+    } finally {
+      setCatMutating(false);
+    }
+  };
+
+  const handleOpenDeleteCategoryConfirm = async (cat: Category) => {
+    setDeleteCatTarget(cat);
+    setDeleteCatImpact(null);
+    setInspectingDelete(true);
+    try {
+      const impact = await inspectCategoryRemoval(cat);
+      setDeleteCatImpact(impact);
+    } catch {
+      setDeleteCatImpact({ linkedTransactionCount: 0, linkedBudgetCount: 0 });
+    } finally {
+      setInspectingDelete(false);
+    }
+  };
+
+  const handleConfirmDeleteCategoryPermanent = async () => {
+    if (!deleteCatTarget || catMutating) return;
+    setCatMutating(true);
+    try {
+      const target = deleteCatTarget;
+      await removeCategory(target);
+      setCategoryJars((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setAmountOverrides((prev) => {
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
+      setDisabledCategoryIds((prev) => prev.filter((id) => id !== target.id));
+      setEditingCatId(null);
+      setDeleteCatTarget(null);
+      setDeleteCatImpact(null);
+      showToast(`Kategori "${target.name}" dihapus permanen dari Kategori Keuangan.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus kategori.', 'error');
+    } finally {
+      setCatMutating(false);
+    }
   };
 
   const handleSeedCategoriesInline = async () => {
@@ -563,17 +816,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
               <p className="text-xs font-bold text-[var(--fh-text-secondary)]">
                 Gaji Bersih Sebulan
               </p>
-              <div className="mx-auto max-w-xs relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--fh-text-secondary)]">
-                  Rp
-                </span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
+              <div className="mx-auto max-w-xs">
+                <CurrencyInput
                   value={salaryInput}
-                  onChange={(e) => setSalaryInput(e.target.value)}
-                  className={`${FH_INPUT_CLASS} pl-11 text-center text-lg sm:text-xl font-display font-bold tabular-nums-strict`}
+                  onValueChange={(rawStr) => setSalaryInput(rawStr)}
+                  emptyWhenZero={false}
+                  className="text-center text-lg sm:text-xl font-display font-bold"
                   aria-label="Gaji bersih sebulan"
                 />
               </div>
@@ -652,16 +900,27 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                   pengeluaran per kategori.
                 </p>
                 {canManageFinance && (
-                  <Button
-                    type="button"
-                    size="md"
-                    variant="emerald"
-                    disabled={saving}
-                    onClick={() => void handleSeedCategoriesInline()}
-                  >
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    Isi Kategori Standar Indonesia
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      size="md"
+                      variant="emerald"
+                      disabled={saving}
+                      onClick={() => void handleSeedCategoriesInline()}
+                    >
+                      <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      Isi Kategori Standar Indonesia
+                    </Button>
+                    <Button
+                      type="button"
+                      size="md"
+                      variant="secondary"
+                      onClick={() => handleOpenAddTrayForJar('NEEDS')}
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Tambah Manual
+                    </Button>
+                  </div>
                 )}
               </div>
             ) : (
@@ -719,26 +978,148 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                   </div>
                 )}
 
-                {/* Search + accordion list */}
-                <div className="relative">
-                  <Search
-                    className="h-4 w-4 text-[var(--fh-text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="text"
-                    value={jarSearch}
-                    onChange={(e) => setJarSearch(e.target.value)}
-                    aria-label="Cari kategori dalam toples"
-                    placeholder="Cari kategori..."
-                    className={`${FH_INPUT_CLASS} pl-10 text-xs`}
-                  />
+                {/* Search + Add toolbar */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Search
+                      className="h-4 w-4 text-[var(--fh-text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={jarSearch}
+                      onChange={(e) => setJarSearch(e.target.value)}
+                      aria-label="Cari kategori dalam toples"
+                      placeholder="Cari kategori..."
+                      className={`${FH_INPUT_CLASS} pl-10 text-xs`}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={addTrayOpen ? 'primary' : 'secondary'}
+                    onClick={() => setAddTrayOpen((v) => !v)}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Tambah / Ambil Kategori
+                  </Button>
                 </div>
+
+                {addTrayOpen && (
+                  <div className="rounded-[16px] border border-[var(--fh-accent)]/40 bg-[var(--fh-surface-1)] p-4 space-y-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[var(--fh-text)]">
+                          Tambahkan Isi Toples dari Kategori Keuangan
+                        </p>
+                        <p className="text-xs text-[var(--fh-text-secondary)]">
+                          Pilih kategori yang ada di ruang kerja atau buat kategori pengeluaran baru
+                        </p>
+                      </div>
+                      <select
+                        aria-label="Pilih toples tujuan"
+                        value={addTargetJar}
+                        onChange={(e) => setAddTargetJar(e.target.value as SmartBudgetJar)}
+                        className={`${FH_SELECT_CLASS} w-44 text-xs`}
+                      >
+                        {JAR_OPTIONS.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            Toples: {j.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {pickableWorkspaceCategories.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-semibold text-[var(--fh-text-secondary)]">
+                          Kategori Keuangan Tersedia (nonaktif / pemasukan)
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                          {pickableWorkspaceCategories.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              disabled={catMutating}
+                              onClick={() =>
+                                void handlePickExistingCategoryToJar(cat, addTargetJar)
+                              }
+                              className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-3 text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-accent)] cursor-pointer disabled:opacity-50"
+                            >
+                              <Plus
+                                className="h-3.5 w-3.5 text-[var(--fh-mint)]"
+                                aria-hidden="true"
+                              />
+                              <span>{cat.name}</span>
+                              <span className="text-xs text-[var(--fh-text-muted)]">
+                                ({!cat.isActive ? 'Nonaktif' : 'Pemasukan'})
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {canManageFinance && (
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[var(--fh-border)]">
+                        <div className="sm:col-span-5">
+                          <label
+                            htmlFor="sb-new-cat-name"
+                            className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                          >
+                            Buat Kategori Baru
+                          </label>
+                          <input
+                            id="sb-new-cat-name"
+                            type="text"
+                            maxLength={60}
+                            value={newCatNameInput}
+                            onChange={(e) => setNewCatNameInput(e.target.value)}
+                            placeholder="Contoh: Susu & Popok"
+                            className={`${FH_INPUT_CLASS} text-xs`}
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label
+                            htmlFor="sb-new-cat-amount"
+                            className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                          >
+                            Batas Nominal / Bln (Opsional)
+                          </label>
+                          <CurrencyInput
+                            id="sb-new-cat-amount"
+                            value={newCatAmountInput}
+                            onValueChange={(rawStr) => setNewCatAmountInput(rawStr)}
+                            disabled={addTargetJar === 'NON_SPENDING'}
+                            compactSize
+                            placeholder="Rp 500.000"
+                          />
+                        </div>
+                        <div className="sm:col-span-3 flex items-end">
+                          <Button
+                            type="button"
+                            size="md"
+                            variant="emerald"
+                            disabled={catMutating || !newCatNameInput.trim()}
+                            onClick={() => void handleCreateCategoryInJar()}
+                            className="w-full"
+                          >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                            Tambah
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-text-secondary)] px-1">
                     <span className="font-bold">Isi Tiap Toples</span>
-                    <span>{activeExpenseCategories.length} kategori · ketuk untuk memindahkan</span>
+                    <span>
+                      {activeExpenseCategories.length} kategori · ketuk item untuk ubah nama,
+                      nominal, atau hapus
+                    </span>
                   </div>
 
                   {JAR_OPTIONS.map((jar) => {
@@ -749,74 +1130,246 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                         key={jar.id}
                         className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] overflow-hidden"
                       >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedJar((prev) => (prev === jar.id ? null : jar.id))
-                          }
-                          className="w-full min-h-[48px] flex items-center justify-between px-3.5 py-2.5 text-left cursor-pointer hover:bg-[var(--fh-surface-3)]/40"
-                        >
-                          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text)]">
-                            <span className={`h-2.5 w-2.5 rounded-full ${jar.dotClass}`} />
-                            Di {jar.title}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--fh-text-secondary)] tabular-nums-strict">
-                            {jarBuckets[jar.id].length}
-                            {isOpen ? (
-                              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                            )}
-                          </span>
-                        </button>
+                        <div className="flex items-center justify-between px-3.5 py-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedJar((prev) => (prev === jar.id ? null : jar.id))
+                            }
+                            className="flex-1 min-h-[48px] flex items-center justify-between text-left cursor-pointer hover:opacity-85 pr-2"
+                          >
+                            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text)]">
+                              <span className={`h-2.5 w-2.5 rounded-full ${jar.dotClass}`} />
+                              Di {jar.title}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--fh-text-secondary)] tabular-nums-strict">
+                              {jarBuckets[jar.id].length}
+                              {isOpen ? (
+                                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                              )}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAddTrayForJar(jar.id)}
+                            aria-label={`Tambah kategori ke toples ${jar.title}`}
+                            className="min-h-[48px] px-2.5 rounded-[12px] inline-flex items-center gap-1 text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-surface-3)] cursor-pointer shrink-0"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Tambah
+                          </button>
+                        </div>
+
                         {isOpen && (
-                          <div className="px-3.5 pb-3 pt-2 flex flex-wrap gap-2 border-t border-[var(--fh-border)]">
+                          <div className="px-3.5 pb-3 pt-2 space-y-2.5 border-t border-[var(--fh-border)]">
                             {list.length === 0 ? (
-                              <span className="text-xs text-[var(--fh-text-secondary)] py-1">
+                              <span className="block text-xs text-[var(--fh-text-secondary)] py-1">
                                 Tidak ada kategori di toples ini.
                               </span>
                             ) : (
-                              list.map((cat) => {
-                                const isEditingThis = editingCatId === cat.id;
-                                return (
-                                  <div key={cat.id} className="inline-flex flex-col gap-1.5">
+                              <div className="flex flex-wrap gap-2">
+                                {list.map((cat) => {
+                                  const isEditingThis = editingCatId === cat.id;
+                                  const isDisabled = disabledCategoryIds.includes(cat.id);
+                                  const allocatedAmt = planAllocationMap.get(cat.id) ?? 0;
+                                  return (
                                     <button
+                                      key={cat.id}
                                       type="button"
-                                      onClick={() =>
-                                        setEditingCatId((prev) => (prev === cat.id ? null : cat.id))
-                                      }
+                                      onClick={() => {
+                                        if (isEditingThis) {
+                                          setEditingCatId(null);
+                                        } else {
+                                          setEditingCatId(cat.id);
+                                          setEditingCatNameDraft(cat.name);
+                                        }
+                                      }}
                                       className={`min-h-[48px] inline-flex items-center gap-2 rounded-[12px] border px-3.5 text-xs font-semibold cursor-pointer transition-colors ${
                                         isEditingThis
                                           ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                                          : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text)] hover:border-[var(--fh-accent)]'
+                                          : isDisabled
+                                            ? 'border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text-muted)] line-through'
+                                            : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text)] hover:border-[var(--fh-accent)]'
                                       }`}
                                     >
                                       <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                       <span>{cat.name}</span>
+                                      {jar.id !== 'NON_SPENDING' && (
+                                        <span className="font-mono text-xs text-[var(--fh-text-secondary)] tabular-nums-strict">
+                                          ·{' '}
+                                          {isDisabled ? 'Nonaktif' : formatCompactIDR(allocatedAmt)}
+                                        </span>
+                                      )}
+                                      <Pencil
+                                        className="h-3 w-3 opacity-70 shrink-0"
+                                        aria-hidden="true"
+                                      />
                                     </button>
-                                    {isEditingThis && (
-                                      <div className="flex flex-wrap items-center gap-1.5 bg-[var(--fh-surface-2)] border border-[var(--fh-border-strong)] rounded-[12px] p-1.5">
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {editingCatId &&
+                              list.some((c) => c.id === editingCatId) &&
+                              (() => {
+                                const activeEditCat = list.find((c) => c.id === editingCatId);
+                                if (!activeEditCat) return null;
+                                const isDisabled = disabledCategoryIds.includes(activeEditCat.id);
+                                const effectiveAmt =
+                                  amountOverrides[activeEditCat.id] !== undefined
+                                    ? amountOverrides[activeEditCat.id]
+                                    : (planAllocationMap.get(activeEditCat.id) ?? 0);
+
+                                return (
+                                  <div className="rounded-[16px] border border-[var(--fh-accent)]/40 bg-[var(--fh-surface-2)] p-3.5 space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-xs font-bold text-[var(--fh-text)]">
+                                        Ubah Isi Toples · {activeEditCat.name}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingCatId(null)}
+                                        className="min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                                      >
+                                        Tutup
+                                      </button>
+                                    </div>
+
+                                    {canManageFinance && (
+                                      <div className="flex flex-col sm:flex-row gap-2">
+                                        <input
+                                          type="text"
+                                          maxLength={60}
+                                          value={editingCatNameDraft}
+                                          onChange={(e) => setEditingCatNameDraft(e.target.value)}
+                                          aria-label={`Ubah nama kategori ${activeEditCat.name}`}
+                                          placeholder="Nama kategori"
+                                          className={`${FH_INPUT_CLASS} flex-1 text-xs`}
+                                        />
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="secondary"
+                                          disabled={
+                                            catMutating ||
+                                            !editingCatNameDraft.trim() ||
+                                            editingCatNameDraft.trim() === activeEditCat.name
+                                          }
+                                          onClick={() =>
+                                            void handleRenameCategoryInline(activeEditCat)
+                                          }
+                                        >
+                                          Simpan Nama
+                                        </Button>
+                                      </div>
+                                    )}
+
+                                    {jar.id !== 'NON_SPENDING' && (
+                                      <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <label
+                                            htmlFor={`jar-item-limit-${activeEditCat.id}`}
+                                            className="text-xs font-semibold text-[var(--fh-text-secondary)]"
+                                          >
+                                            Batas Nominal Bulanan (IDR)
+                                          </label>
+                                          {amountOverrides[activeEditCat.id] !== undefined && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleClearCategoryOverride(activeEditCat.id)
+                                              }
+                                              className="min-h-[48px] px-2 inline-flex items-center gap-1 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+                                            >
+                                              <RotateCcw
+                                                className="h-3.5 w-3.5"
+                                                aria-hidden="true"
+                                              />
+                                              Reset Otomatis
+                                            </button>
+                                          )}
+                                        </div>
+                                        <CurrencyInput
+                                          id={`jar-item-limit-${activeEditCat.id}`}
+                                          value={effectiveAmt}
+                                          disabled={isDisabled}
+                                          emptyWhenZero={false}
+                                          onValueChange={(_, numVal) =>
+                                            handleOverrideCategoryAmount(activeEditCat.id, numVal)
+                                          }
+                                          compactSize
+                                        />
+                                      </div>
+                                    )}
+
+                                    <div className="space-y-1.5">
+                                      <p className="text-xs font-semibold text-[var(--fh-text-secondary)]">
+                                        Pindahkan Toples
+                                      </p>
+                                      <div className="flex flex-wrap gap-1.5">
                                         {JAR_OPTIONS.map((dest) => (
                                           <button
                                             key={dest.id}
                                             type="button"
-                                            onClick={() => handleReassignCategory(cat.id, dest.id)}
-                                            className={`min-h-[48px] px-3 rounded-[12px] text-xs font-semibold cursor-pointer ${
-                                              (categoryJars[cat.id] ??
-                                                suggestCategoryJar(cat.name)) === dest.id
-                                                ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
-                                                : 'text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]'
+                                            onClick={() =>
+                                              handleReassignCategory(activeEditCat.id, dest.id)
+                                            }
+                                            className={`min-h-[48px] px-3 rounded-[12px] text-xs font-semibold cursor-pointer border ${
+                                              (categoryJars[activeEditCat.id] ??
+                                                suggestCategoryJar(activeEditCat.name)) === dest.id
+                                                ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                                                : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                                             }`}
                                           >
                                             {dest.title}
                                           </button>
                                         ))}
                                       </div>
-                                    )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--fh-border)]">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleCategoryLimit(activeEditCat.id)}
+                                        className="min-h-[48px] inline-flex items-center gap-1.5 px-3 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+                                      >
+                                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                        {isDisabled
+                                          ? 'Ikutkan Lagi di Hitungan'
+                                          : 'Keluarkan dari Hitungan'}
+                                      </button>
+                                      {canManageFinance && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            disabled={catMutating}
+                                            onClick={() =>
+                                              void handleDeactivateCategoryInline(activeEditCat)
+                                            }
+                                            className="min-h-[48px] inline-flex items-center gap-1.5 px-3 rounded-[12px] border border-[var(--fh-amber)]/35 bg-[var(--fh-amber-soft)] text-xs font-semibold text-[var(--fh-amber)] hover:opacity-90 cursor-pointer disabled:opacity-50"
+                                          >
+                                            Nonaktifkan
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={catMutating}
+                                            onClick={() =>
+                                              void handleOpenDeleteCategoryConfirm(activeEditCat)
+                                            }
+                                            className="min-h-[48px] inline-flex items-center gap-1.5 px-3 rounded-[12px] border border-[var(--fh-coral)]/35 bg-[var(--fh-coral-soft)] text-xs font-semibold text-[var(--fh-coral)] hover:opacity-90 cursor-pointer disabled:opacity-50"
+                                          >
+                                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                            Hapus Permanen
+                                          </button>
+                                        </>
+                                      )}
+                                    </div>
                                   </div>
                                 );
-                              })
-                            )}
+                              })()}
                           </div>
                         )}
                       </div>
@@ -1128,14 +1681,10 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                       >
                         Nominal Target (IDR)
                       </label>
-                      <input
+                      <CurrencyInput
                         id="sb-custom-amount"
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
                         value={customGoalInput}
-                        onChange={(e) => setCustomGoalInput(e.target.value)}
-                        className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                        onValueChange={(rawStr) => setCustomGoalInput(rawStr)}
                       />
                     </div>
                   </div>
@@ -1236,18 +1785,18 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                             </p>
                           </div>
                         </label>
-                        <div className="w-32 shrink-0">
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
+                        <div className="w-40 shrink-0">
+                          <CurrencyInput
                             disabled={!item.enabled}
                             value={item.allocatedAmount}
-                            onChange={(e) =>
-                              handleOverrideCategoryAmount(item.categoryId, e.target.value)
+                            emptyWhenZero={false}
+                            rightAlign
+                            compactSize
+                            onValueChange={(_, numVal) =>
+                              handleOverrideCategoryAmount(item.categoryId, numVal)
                             }
                             aria-label={`Batas anggaran ${item.categoryName}`}
-                            className="min-h-[48px] w-full rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-2.5 text-right text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict disabled:opacity-45"
+                            className="bg-[var(--fh-surface-2)] font-semibold disabled:opacity-45"
                           />
                         </div>
                       </div>
@@ -1299,18 +1848,18 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                             </p>
                           </div>
                         </label>
-                        <div className="w-32 shrink-0">
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
+                        <div className="w-40 shrink-0">
+                          <CurrencyInput
                             disabled={!item.enabled}
                             value={item.allocatedAmount}
-                            onChange={(e) =>
-                              handleOverrideCategoryAmount(item.categoryId, e.target.value)
+                            emptyWhenZero={false}
+                            rightAlign
+                            compactSize
+                            onValueChange={(_, numVal) =>
+                              handleOverrideCategoryAmount(item.categoryId, numVal)
                             }
                             aria-label={`Batas anggaran ${item.categoryName}`}
-                            className="min-h-[48px] w-full rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] px-2.5 text-right text-xs font-mono font-semibold text-[var(--fh-text)] tabular-nums-strict disabled:opacity-45"
+                            className="bg-[var(--fh-surface-2)] font-semibold disabled:opacity-45"
                           />
                         </div>
                       </div>
@@ -1427,6 +1976,35 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteCatTarget)}
+        title="Hapus Kategori dari Kategori Keuangan?"
+        description={
+          deleteCatTarget
+            ? inspectingDelete
+              ? `Memeriksa transaksi terkait kategori "${deleteCatTarget.name}"...`
+              : `Kategori "${deleteCatTarget.name}" akan dihapus permanen${
+                  deleteCatImpact && deleteCatImpact.linkedBudgetCount > 0
+                    ? ` beserta ${deleteCatImpact.linkedBudgetCount} kantong anggaran`
+                    : ''
+                }. ${
+                  deleteCatImpact && deleteCatImpact.linkedTransactionCount > 0
+                    ? `Ada ${deleteCatImpact.linkedTransactionCount} transaksi historis yang tetap aman tersimpan.`
+                    : ''
+                }`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Permanen"
+        cancelLabel="Batal"
+        variant="danger"
+        loading={catMutating || inspectingDelete}
+        onCancel={() => {
+          setDeleteCatTarget(null);
+          setDeleteCatImpact(null);
+        }}
+        onConfirm={() => void handleConfirmDeleteCategoryPermanent()}
+      />
     </ModalShell>
   );
 }

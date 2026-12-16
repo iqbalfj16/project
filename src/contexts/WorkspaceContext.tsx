@@ -51,6 +51,7 @@ import {
   updateFinancialAccountRecord,
   updateTransactionRecord,
   updateUserProfileData,
+  updateWorkspaceRecord,
 } from '../services/workspaceService';
 import {
   createGoalDepositRecord,
@@ -144,6 +145,14 @@ interface WorkspaceContextValue {
     description?: string;
     approvalThreshold?: number;
   }) => Promise<string>;
+  editWorkspace: (
+    workspace: Workspace,
+    updates: {
+      name?: string;
+      description?: string;
+      approvalThreshold?: number;
+    }
+  ) => Promise<void>;
   createInvite: (payload: { role: InviteRole; maxUses: number }) => Promise<WorkspaceInvite>;
   fetchMyWorkspaceInvites: () => Promise<WorkspaceInvite[]>;
   revokeInvite: (inviteCode: string) => Promise<void>;
@@ -173,6 +182,7 @@ interface WorkspaceContextValue {
       name?: string;
       accountType?: AccountType;
       institution?: string;
+      currentBalance?: number;
       status?: 'ACTIVE' | 'ARCHIVED';
     }
   ) => Promise<void>;
@@ -287,6 +297,7 @@ interface WorkspaceContextValue {
       iconKey: GoalIconKey;
       color: string;
       targetAmount: number;
+      currentAmount: number;
       monthlyPlanAmount: number;
       storageMode: GoalStorageMode;
       linkedAccountId: string;
@@ -314,7 +325,13 @@ interface WorkspaceContextValue {
     recurring: RecurringTransaction,
     updates: Partial<{
       title: string;
+      type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
       amount: number;
+      accountId: string;
+      toAccountId: string;
+      categoryId: string;
+      categoryName: string;
+      paymentMethod: string;
       frequency: RecurringFrequency;
       nextRunDate: string;
       status: RecurringStatus;
@@ -808,6 +825,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [firebaseUser, currentUserName]
   );
 
+  const editWorkspace = useCallback(
+    async (
+      workspace: Workspace,
+      updates: {
+        name?: string;
+        description?: string;
+        approvalThreshold?: number;
+      }
+    ) => {
+      if (!firebaseUser) throw new Error('Sesi pengguna tidak aktif.');
+      await updateWorkspaceRecord(workspace, firebaseUser, currentUserName, memberRole, updates);
+    },
+    [firebaseUser, currentUserName, memberRole]
+  );
+
   const createInvite = useCallback(
     async (payload: { role: InviteRole; maxUses: number }) => {
       if (!firebaseUser || !activeWorkspace) {
@@ -947,6 +979,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         name?: string;
         accountType?: AccountType;
         institution?: string;
+        currentBalance?: number;
         status?: 'ACTIVE' | 'ARCHIVED';
       }
     ) => {
@@ -1309,6 +1342,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         iconKey: GoalIconKey;
         color: string;
         targetAmount: number;
+        currentAmount: number;
         monthlyPlanAmount: number;
         storageMode: GoalStorageMode;
         linkedAccountId: string;
@@ -1421,7 +1455,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       recurring: RecurringTransaction,
       updates: Partial<{
         title: string;
+        type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
         amount: number;
+        accountId: string;
+        toAccountId: string;
+        categoryId: string;
+        categoryName: string;
+        paymentMethod: string;
         frequency: RecurringFrequency;
         nextRunDate: string;
         status: RecurringStatus;
@@ -1514,6 +1554,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       fetchPeriodTransactions,
       switchWorkspace,
       createWorkspace,
+      editWorkspace,
       createInvite,
       fetchMyWorkspaceInvites,
       revokeInvite,
@@ -1586,6 +1627,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       fetchPeriodTransactions,
       switchWorkspace,
       createWorkspace,
+      editWorkspace,
       createInvite,
       fetchMyWorkspaceInvites,
       revokeInvite,

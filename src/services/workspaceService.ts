@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getCountFromServer,
   getDoc,
@@ -31,6 +32,7 @@ import {
   type TransactionType,
   type UserProfile,
   type UserRole,
+  type Workspace,
   type WorkspaceType,
 } from '../types/finance';
 import { computeBalanceDeltas } from '../utils/financialCalculations';
@@ -401,6 +403,81 @@ export async function createWorkspaceRecord(
   return workspaceId;
 }
 
+export async function updateWorkspaceRecord(
+  workspace: Workspace,
+  user: User,
+  userName: string,
+  memberRole: UserRole,
+  updates: {
+    name?: string;
+    description?: string;
+    approvalThreshold?: number;
+  }
+): Promise<void> {
+  if (!['SUPER_ADMIN', 'OWNER'].includes(memberRole)) {
+    throw new Error('Hanya Pemilik atau Super Admin ruang kerja yang dapat mengubah pengaturan.');
+  }
+  if (workspace.status === 'ARCHIVED') {
+    throw new Error('Ruang kerja yang diarsipkan tidak dapat diubah.');
+  }
+
+  const nextName =
+    updates.name !== undefined
+      ? clampString(updates.name, SCHEMA_LIMITS.workspaceNameMaxLength)
+      : workspace.name;
+  if (!nextName) {
+    throw new Error('Nama ruang kerja wajib diisi.');
+  }
+
+  const nextThreshold =
+    updates.approvalThreshold !== undefined
+      ? Math.max(0, roundIDR(updates.approvalThreshold))
+      : workspace.approvalThreshold;
+
+  const payload: Record<string, unknown> = {
+    name: nextName,
+    approvalThreshold: nextThreshold,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (updates.description !== undefined) {
+    const cleanDesc = clampString(updates.description, SCHEMA_LIMITS.workspaceDescriptionMaxLength);
+    payload.description = cleanDesc ? cleanDesc : deleteField();
+  }
+
+  const wsRef = doc(db, 'workspaces', workspace.id);
+  try {
+    await updateDoc(wsRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspace.id}`);
+  }
+
+  if (nextName !== workspace.name) {
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'workspaceRefs', workspace.id), {
+        name: nextName,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal if ref sync skipped
+    }
+  }
+
+  try {
+    await writeAuditLog(
+      workspace.id,
+      user.uid,
+      clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength),
+      'WORKSPACE_UPDATED',
+      'WORKSPACE',
+      workspace.id,
+      `Memperbarui pengaturan ruang kerja "${nextName}" (batas persetujuan ${formatIDR(nextThreshold)}).`
+    );
+  } catch {
+    // Non-fatal
+  }
+}
+
 export async function createFinancialAccount(
   workspaceId: string,
   user: User,
@@ -477,6 +554,7 @@ export async function updateFinancialAccountRecord(
     name?: string;
     accountType?: AccountType;
     institution?: string;
+    currentBalance?: number;
     status?: 'ACTIVE' | 'ARCHIVED';
   }
 ): Promise<void> {
@@ -494,6 +572,16 @@ export async function updateFinancialAccountRecord(
   if (updates.institution !== undefined) {
     payload.institution = clampString(updates.institution, SCHEMA_LIMITS.institutionMaxLength);
   }
+  let balanceChanged = false;
+  let nextBalanceValue = account.currentBalance;
+  if (updates.currentBalance !== undefined && Number.isFinite(updates.currentBalance)) {
+    const roundedBalance = roundIDR(updates.currentBalance);
+    if (roundedBalance !== roundIDR(account.currentBalance)) {
+      payload.currentBalance = roundedBalance;
+      balanceChanged = true;
+      nextBalanceValue = roundedBalance;
+    }
+  }
   if (updates.status !== undefined) {
     payload.status = updates.status;
   }
@@ -507,6 +595,10 @@ export async function updateFinancialAccountRecord(
         ? 'ACCOUNT_RESTORED'
         : 'ACCOUNT_UPDATED';
 
+  const summarySuffix = balanceChanged
+    ? ` (saldo diperbarui ke ${formatIDR(nextBalanceValue)})`
+    : '';
+
   const batch = writeBatch(db);
   batch.update(doc(db, 'workspaces', workspaceId, 'accounts', account.id), payload);
   batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
@@ -518,7 +610,7 @@ export async function updateFinancialAccountRecord(
     module: 'ACCOUNTS',
     recordId: account.id,
     summary: clampString(
-      `${action === 'ACCOUNT_ARCHIVED' ? 'Mengarsipkan' : action === 'ACCOUNT_RESTORED' ? 'Mengaktifkan kembali' : 'Memperbarui'} akun "${updates.name ?? account.name}".`,
+      `${action === 'ACCOUNT_ARCHIVED' ? 'Mengarsipkan' : action === 'ACCOUNT_RESTORED' ? 'Mengaktifkan kembali' : 'Memperbarui'} akun "${updates.name ?? account.name}"${summarySuffix}.`,
       SCHEMA_LIMITS.auditSummaryMaxLength
     ),
     createdAt: serverTimestamp(),

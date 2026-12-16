@@ -10,6 +10,7 @@ import {
   Card,
   ChartCard,
   Chip,
+  CurrencyInput,
   FH_CHART_THEME,
   FH_DESIGN_TOKENS,
   MoneyText,
@@ -18,7 +19,12 @@ import {
   StatTile,
   StatusLabel,
 } from '../src/components/ui/DesignSystem';
-import { formatCompactIDR, formatIDR } from '../src/utils/formatters';
+import {
+  formatCompactIDR,
+  formatIDR,
+  formatRupiahInput,
+  parseRupiahInput,
+} from '../src/utils/formatters';
 
 function setupDom(): JSDOM {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -65,6 +71,16 @@ test('Phase 5.3: Rupiah formatting follows exact Rp 1.250.000 / -Rp 1.250.000 st
   assert.equal(formatCompactIDR(1_250_000), 'Rp 1,3 Jt');
   assert.equal(formatCompactIDR(-50_000), '-Rp 50 Rb');
   assert.equal(formatCompactIDR(0), 'Rp 0');
+
+  // Interactive CurrencyInput helpers
+  assert.equal(formatRupiahInput('1500000'), 'Rp 1.500.000');
+  assert.equal(formatRupiahInput(0), '');
+  assert.equal(formatRupiahInput(0, { emptyWhenZero: false }), 'Rp 0');
+  assert.equal(formatRupiahInput('-250000', { allowNegative: true }), '-Rp 250.000');
+  assert.equal(formatRupiahInput('-', { allowNegative: true }), '-Rp ');
+  assert.equal(parseRupiahInput('Rp 1.500.000'), 1_500_000);
+  assert.equal(parseRupiahInput('-Rp 250.000', true), -250_000);
+  assert.equal(parseRupiahInput('-', true), 0);
 });
 
 test('Phase 5.2: Centralized design tokens preserve brand, exact light/dark palette, 16px/12px radii, and Plus Jakarta Sans', () => {
@@ -504,4 +520,90 @@ test('Step 6 Lainnya: Accounts, Reports, Finance AI, Approvals, Notifications, W
   assert.ok(workspacesSrc.includes('rounded-[12px]'));
   assert.ok(profileSrc.includes('rounded-[16px]'));
   assert.ok(profileSrc.includes('rounded-[12px]'));
+});
+
+test('CurrencyInput and edit tools audit: standardized Rp formatting, zero raw currency number inputs, and editable nominals everywhere', async () => {
+  const dom = setupDom();
+  const container = dom.window.document.getElementById('root')!;
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(
+      createElement(CurrencyInput, {
+        id: 'test-nominal',
+        value: '1250000',
+        onValueChange: () => {},
+      })
+    );
+  });
+
+  const input = container.querySelector('input#test-nominal') as HTMLInputElement | null;
+  assert.ok(input);
+  assert.equal(input.value, 'Rp 1.250.000');
+  assert.equal(input.getAttribute('inputmode'), 'numeric');
+
+  await act(async () => {
+    root.unmount();
+  });
+  dom.window.close();
+
+  // Only BudgetJarEditorModal ratio percentage inputs (0-100%) may use type="number"
+  const componentFiles = collectComponentFiles(path.resolve(process.cwd(), 'src/components'));
+  const numberInputFiles: string[] = [];
+  for (const filePath of componentFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    if (/type=["']number["']/.test(content)) {
+      numberInputFiles.push(path.relative(process.cwd(), filePath));
+    }
+  }
+  assert.deepEqual(numberInputFiles, ['src/components/budgets/BudgetJarEditorModal.tsx']);
+
+  // DailyAllowanceSetupModal maintains >=12px text
+  const dailyModalSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/dashboard/DailyAllowanceSetupModal.tsx'),
+    'utf8'
+  );
+  assert.equal(/text-\[(?:9|10|11)px\]/.test(dailyModalSrc), false);
+
+  // Smart Budget Step 2 + Jar Editor include Kategori Keuangan sync & CRUD
+  const smartBudgetSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/budgets/SmartBudgetModal.tsx'),
+    'utf8'
+  );
+  const jarEditorSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/budgets/BudgetJarEditorModal.tsx'),
+    'utf8'
+  );
+  assert.ok(smartBudgetSrc.includes('addCategory'));
+  assert.ok(smartBudgetSrc.includes('editCategory'));
+  assert.ok(smartBudgetSrc.includes('removeCategory'));
+  assert.ok(smartBudgetSrc.includes('CurrencyInput'));
+
+  assert.ok(jarEditorSrc.includes('onAddCategoryToJar'));
+  assert.ok(jarEditorSrc.includes('onRenameCategoryInJar'));
+  assert.ok(jarEditorSrc.includes('onDeleteCategoryPermanent'));
+  assert.ok(jarEditorSrc.includes('CurrencyInput'));
+
+  // Every edit modal with monetary values allows nominal editing
+  const accountsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/accounts/AccountsView.tsx'),
+    'utf8'
+  );
+  const goalsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/goals/SavingsGoalsView.tsx'),
+    'utf8'
+  );
+  const recurringSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/transactions/RecurringTransactionsPanel.tsx'),
+    'utf8'
+  );
+  const workspacesSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/workspaces/WorkspacesView.tsx'),
+    'utf8'
+  );
+
+  assert.ok(accountsSrc.includes('id="acc-edit-balance"'));
+  assert.ok(goalsSrc.includes('currentAmount: initialAmt'));
+  assert.ok(recurringSrc.includes('id="edit-rec-amount"'));
+  assert.ok(workspacesSrc.includes('id="fh-edit-ws-threshold"'));
 });

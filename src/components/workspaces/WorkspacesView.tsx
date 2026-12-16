@@ -8,6 +8,7 @@ import {
   Home,
   Link2,
   LogOut,
+  Pencil,
   Plus,
   RefreshCw,
   Share2,
@@ -40,14 +41,18 @@ import {
   formatTimestampID,
   getRoleLabel,
   getWorkspaceTypeLabel,
+  parseRupiahInput,
+  roundIDR,
 } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
 import {
   Button,
   Chip,
   ConfirmDialog,
+  CurrencyInput,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
+  ModalShell,
   PageHeader,
   SectionHeader,
   SegmentedControl,
@@ -113,6 +118,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
     isWorkspaceAdmin,
     switchWorkspace,
     createWorkspace,
+    editWorkspace,
     createInvite,
     fetchMyWorkspaceInvites,
     revokeInvite,
@@ -174,6 +180,13 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
   const [clearingAllLogs, setClearingAllLogs] = useState(false);
   const [resyncing, setResyncing] = useState(false);
 
+  // Edit active workspace modal state
+  const [editWsOpen, setEditWsOpen] = useState(false);
+  const [editWsName, setEditWsName] = useState('');
+  const [editWsDesc, setEditWsDesc] = useState('');
+  const [editWsThreshold, setEditWsThreshold] = useState('0');
+  const [savingWs, setSavingWs] = useState(false);
+
   const isOwnerOrSuperAdmin = memberRole === 'OWNER' || memberRole === 'SUPER_ADMIN';
 
   const loadInvites = useCallback(async () => {
@@ -210,7 +223,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
         name,
         type,
         description: description.trim() || undefined,
-        approvalThreshold: Number(approvalThreshold) || 0,
+        approvalThreshold: parseRupiahInput(approvalThreshold),
       });
       showToast(`Ruang kerja "${name}" berhasil dibuat dan diaktifkan.`, 'success');
       setName('');
@@ -221,6 +234,38 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
       showToast(parseFriendlySyncError(err, 'Gagal membuat ruang kerja.'), 'error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEditWorkspaceModal = () => {
+    if (!activeWorkspace) return;
+    setEditWsName(activeWorkspace.name);
+    setEditWsDesc(activeWorkspace.description ?? '');
+    setEditWsThreshold(String(roundIDR(activeWorkspace.approvalThreshold || 0)));
+    setEditWsOpen(true);
+  };
+
+  const handleEditWorkspaceSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!activeWorkspace || savingWs) return;
+    const cleanName = editWsName.trim();
+    if (!cleanName) {
+      showToast('Nama ruang kerja wajib diisi.', 'error');
+      return;
+    }
+    setSavingWs(true);
+    try {
+      await editWorkspace(activeWorkspace, {
+        name: cleanName,
+        description: editWsDesc.trim(),
+        approvalThreshold: parseRupiahInput(editWsThreshold),
+      });
+      showToast(`Pengaturan ruang kerja "${cleanName}" berhasil diperbarui.`, 'success');
+      setEditWsOpen(false);
+    } catch (err) {
+      showToast(parseFriendlySyncError(err, 'Gagal memperbarui ruang kerja.'), 'error');
+    } finally {
+      setSavingWs(false);
     }
   };
 
@@ -734,16 +779,13 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
                   htmlFor="fh-ws-threshold"
                   className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
                 >
-                  Batas Persetujuan Otomatis (IDR, 0 = tanpa batas)
+                  Batas Persetujuan Otomatis (Rp 0 = tanpa batas)
                 </label>
-                <input
+                <CurrencyInput
                   id="fh-ws-threshold"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
+                  emptyWhenZero={false}
                   value={approvalThreshold}
-                  onChange={(e) => setApprovalThreshold(e.target.value)}
-                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                  onValueChange={setApprovalThreshold}
                 />
               </div>
               <div>
@@ -1035,7 +1077,24 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
                   ? formatIDR(activeWorkspace.approvalThreshold)
                   : 'Tanpa Batas'
               }`}
-              action={<Shield className="h-4 w-4 text-[var(--fh-mint)]" />}
+              action={
+                <div className="flex items-center gap-2">
+                  {isOwnerOrSuperAdmin &&
+                    activeWorkspace &&
+                    activeWorkspace.status !== 'ARCHIVED' && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={openEditWorkspaceModal}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Ubah
+                      </Button>
+                    )}
+                  <Shield className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
+                </div>
+              }
               className="mb-4"
             />
 
@@ -1269,6 +1328,79 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
         onConfirm={handleConfirmClearAllLogs}
         onCancel={() => setConfirmClearAllOpen(false)}
       />
+
+      <ModalShell
+        open={editWsOpen}
+        onClose={() => !savingWs && setEditWsOpen(false)}
+        title="Ubah Pengaturan Ruang Kerja"
+        subtitle="Sesuaikan nama ruang kerja, catatan singkat, dan batas nominal persetujuan"
+        maxWidth="md"
+      >
+        <form onSubmit={handleEditWorkspaceSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="fh-edit-ws-name"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+            >
+              Nama Ruang Kerja
+            </label>
+            <input
+              id="fh-edit-ws-name"
+              type="text"
+              required
+              maxLength={80}
+              value={editWsName}
+              onChange={(e) => setEditWsName(e.target.value)}
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="fh-edit-ws-threshold"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+            >
+              Batas Persetujuan Otomatis (Rp 0 = tanpa batas)
+            </label>
+            <CurrencyInput
+              id="fh-edit-ws-threshold"
+              emptyWhenZero={false}
+              value={editWsThreshold}
+              onValueChange={setEditWsThreshold}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="fh-edit-ws-desc"
+              className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+            >
+              Deskripsi Singkat (Opsional)
+            </label>
+            <input
+              id="fh-edit-ws-desc"
+              type="text"
+              maxLength={240}
+              value={editWsDesc}
+              onChange={(e) => setEditWsDesc(e.target.value)}
+              placeholder="Catatan operasional atau tujuan ruang kerja"
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={savingWs}
+              onClick={() => setEditWsOpen(false)}
+            >
+              Batal
+            </Button>
+            <Button type="submit" size="md" disabled={savingWs}>
+              {savingWs ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </Button>
+          </div>
+        </form>
+      </ModalShell>
     </div>
   );
 }

@@ -32,12 +32,15 @@ import {
   getAccountTypeLabel,
   getTodayISO,
   getTransactionTypeLabel,
+  parseRupiahInput,
+  roundIDR,
 } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
 import {
   Button,
   Card,
   ConfirmDialog,
+  CurrencyInput,
   EmptyState,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
@@ -95,6 +98,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
   const [editName, setEditName] = useState('');
   const [editType, setEditType] = useState<AccountType>('BANK');
   const [editInstitution, setEditInstitution] = useState('');
+  const [editBalance, setEditBalance] = useState('0');
 
   // Reconcile modal
   const [reconcileAcc, setReconcileAcc] = useState<FinancialAccount | null>(null);
@@ -219,7 +223,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
         name,
         accountType,
         institution: institution.trim() || undefined,
-        initialBalance: Number(initialBalance) || 0,
+        initialBalance: parseRupiahInput(initialBalance, true),
       });
       showToast(`Akun "${name}" berhasil ditambahkan.`, 'success');
       setName('');
@@ -238,17 +242,23 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
     setEditName(acc.name);
     setEditType(acc.accountType);
     setEditInstitution(acc.institution ?? '');
+    setEditBalance(String(roundIDR(acc.currentBalance)));
   };
 
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!editingAcc || submitting) return;
+    if (editBalance.trim() === '-') {
+      showToast('Masukkan nominal saldo akun yang valid.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       await editAccount(editingAcc, {
         name: editName,
         accountType: editType,
         institution: editInstitution.trim(),
+        currentBalance: parseRupiahInput(editBalance, true),
       });
       showToast(`Akun "${editName}" berhasil diperbarui.`, 'success');
       setEditingAcc(null);
@@ -336,7 +346,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
   const handleReconcileSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!reconcileAcc || submitting || reconcileLockRef.current) return;
-    const numericActual = Number(actualBalance);
+    const trimmedActual = actualBalance.trim();
+    if (!trimmedActual || trimmedActual === '-') {
+      showToast('Masukkan nominal saldo aktual yang valid.', 'error');
+      return;
+    }
+    const numericActual = parseRupiahInput(actualBalance, true);
     if (!Number.isFinite(numericActual)) {
       showToast('Masukkan nominal saldo aktual yang valid.', 'error');
       return;
@@ -380,7 +395,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
   const handleTransferSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    const numericAmt = Number(trfAmount);
+    const numericAmt = parseRupiahInput(trfAmount);
     if (!trfFromId || !trfToId || trfFromId === trfToId) {
       showToast('Pilih akun asal dan tujuan transfer yang berbeda.', 'error');
       return;
@@ -565,17 +580,16 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                     Saldo Awal (IDR)
                   </label>
                   <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)]">
-                    {formatCompactIDR(Number(initialBalance) || 0)}
+                    {formatCompactIDR(parseRupiahInput(initialBalance, true))}
                   </span>
                 </div>
-                <input
+                <CurrencyInput
                   id="acc-create-balance"
-                  type="number"
-                  inputMode="numeric"
+                  allowNegative
+                  emptyWhenZero={false}
                   required
                   value={initialBalance}
-                  onChange={(e) => setInitialBalance(e.target.value)}
-                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                  onValueChange={setInitialBalance}
                 />
               </div>
             </div>
@@ -832,6 +846,27 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               className={FH_INPUT_CLASS}
             />
           </div>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label
+                htmlFor="acc-edit-balance"
+                className="block text-xs font-medium text-[var(--fh-text-secondary)]"
+              >
+                Saldo Akun Saat Ini (IDR)
+              </label>
+              <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)]">
+                {formatCompactIDR(parseRupiahInput(editBalance, true))}
+              </span>
+            </div>
+            <CurrencyInput
+              id="acc-edit-balance"
+              allowNegative
+              emptyWhenZero={false}
+              required
+              value={editBalance}
+              onValueChange={setEditBalance}
+            />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
             {editingAcc && canManageFinance ? (
               <Button
@@ -884,18 +919,20 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                   {formatIDR(reconcileAcc.currentBalance)}
                 </span>
               </div>
-              {Number.isFinite(Number(actualBalance)) && (
+              {actualBalance.trim() !== '' && actualBalance.trim() !== '-' && (
                 <div className="flex justify-between gap-3">
                   <span className="text-[var(--fh-text-secondary)]">Selisih Penyesuaian:</span>
                   <span
                     className={`font-mono tabular-nums-strict font-semibold ${
-                      Number(actualBalance) - reconcileAcc.currentBalance >= 0
+                      parseRupiahInput(actualBalance, true) - reconcileAcc.currentBalance >= 0
                         ? 'text-[var(--fh-mint)]'
                         : 'text-[var(--fh-coral)]'
                     }`}
                   >
-                    {Number(actualBalance) - reconcileAcc.currentBalance >= 0 ? '+' : ''}
-                    {formatIDR(Number(actualBalance) - reconcileAcc.currentBalance)}
+                    {parseRupiahInput(actualBalance, true) - reconcileAcc.currentBalance >= 0
+                      ? '+'
+                      : ''}
+                    {formatIDR(parseRupiahInput(actualBalance, true) - reconcileAcc.currentBalance)}
                   </span>
                 </div>
               )}
@@ -907,14 +944,13 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               >
                 Saldo Aktual (Mutasi Bank / Fisik Kas)
               </label>
-              <input
+              <CurrencyInput
                 id="acc-reconcile-actual"
-                type="number"
-                inputMode="numeric"
+                allowNegative
+                emptyWhenZero={false}
                 required
                 value={actualBalance}
-                onChange={(e) => setActualBalance(e.target.value)}
-                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                onValueChange={setActualBalance}
               />
             </div>
             <div>
@@ -1019,21 +1055,17 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                 >
                   Nominal (IDR)
                 </label>
-                {Number(trfAmount) > 0 && (
+                {parseRupiahInput(trfAmount) > 0 && (
                   <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-mint)]">
-                    {formatCompactIDR(Number(trfAmount))}
+                    {formatCompactIDR(parseRupiahInput(trfAmount))}
                   </span>
                 )}
               </div>
-              <input
+              <CurrencyInput
                 id="acc-trf-amount"
-                type="number"
-                inputMode="numeric"
-                min={1}
                 required
                 value={trfAmount}
-                onChange={(e) => setTrfAmount(e.target.value)}
-                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                onValueChange={setTrfAmount}
               />
             </div>
             <div>

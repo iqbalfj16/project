@@ -147,6 +147,7 @@ export async function updateSavingsGoalRecord(
     iconKey: GoalIconKey;
     color: string;
     targetAmount: number;
+    currentAmount: number;
     monthlyPlanAmount: number;
     storageMode: GoalStorageMode;
     linkedAccountId: string;
@@ -170,6 +171,10 @@ export async function updateSavingsGoalRecord(
     updates.targetAmount !== undefined
       ? Math.max(1, roundIDR(updates.targetAmount))
       : goal.targetAmount;
+  const nextCurrent =
+    updates.currentAmount !== undefined
+      ? Math.max(0, roundIDR(updates.currentAmount))
+      : goal.currentAmount;
   const nextStorageMode: GoalStorageMode = updates.storageMode ?? goal.storageMode;
   const nextLinkedId =
     nextStorageMode === 'WALLET' ? (updates.linkedAccountId ?? goal.linkedAccountId ?? '') : '';
@@ -185,17 +190,14 @@ export async function updateSavingsGoalRecord(
 
   const nextStatus: GoalStatus =
     updates.status ??
-    (goal.status === 'ARCHIVED'
-      ? 'ARCHIVED'
-      : goal.currentAmount >= nextTarget
-        ? 'COMPLETED'
-        : 'ACTIVE');
+    (goal.status === 'ARCHIVED' ? 'ARCHIVED' : nextCurrent >= nextTarget ? 'COMPLETED' : 'ACTIVE');
 
   const updatePayload: Record<string, unknown> = {
     name: nextName,
     iconKey: updates.iconKey ?? goal.iconKey,
     color: clampString(updates.color ?? goal.color, 20),
     targetAmount: nextTarget,
+    currentAmount: nextCurrent,
     monthlyPlanAmount:
       updates.monthlyPlanAmount !== undefined
         ? Math.max(0, roundIDR(updates.monthlyPlanAmount))
@@ -227,7 +229,7 @@ export async function updateSavingsGoalRecord(
     module: 'GOALS',
     recordId: goal.id,
     summary: clampString(
-      `Memperbarui target tabungan "${nextName}" (${formatIDR(nextTarget)}).`,
+      `Memperbarui target tabungan "${nextName}" (target ${formatIDR(nextTarget)}, terkumpul ${formatIDR(nextCurrent)}).`,
       SCHEMA_LIMITS.auditSummaryMaxLength
     ),
     createdAt: serverTimestamp(),

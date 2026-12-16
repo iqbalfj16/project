@@ -20,7 +20,7 @@ import {
 } from '../../utils/budgetTools';
 import { formatCompactIDR, formatIDR, getTodayISO, roundIDR } from '../../utils/formatters';
 import { useToast } from '../ToastProvider';
-import { Button, Chip, ConfirmDialog, FH_INPUT_CLASS, ModalShell } from '../ui/DesignSystem';
+import { Button, Chip, ConfirmDialog, CurrencyInput, ModalShell } from '../ui/DesignSystem';
 
 interface DailyAllowanceSetupModalProps {
   open: boolean;
@@ -250,7 +250,7 @@ export function DailyAllowanceSetupModal({
                   <button
                     type="button"
                     onClick={() => setStep(item.step)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                    className={`min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                       active
                         ? 'bg-[var(--fh-accent)] text-white'
                         : done
@@ -258,8 +258,8 @@ export function DailyAllowanceSetupModal({
                           : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)]'
                     }`}
                   >
-                    <span className="h-4 w-4 rounded-full bg-black/15 flex items-center justify-center text-[10px] font-bold">
-                      {done ? <Check className="h-2.5 w-2.5" /> : item.step}
+                    <span className="h-5 w-5 rounded-[8px] bg-black/15 flex items-center justify-center text-xs font-bold">
+                      {done ? <Check className="h-3 w-3" /> : item.step}
                     </span>
                     <span className="hidden sm:inline">{item.label}</span>
                   </button>
@@ -313,55 +313,58 @@ export function DailyAllowanceSetupModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-medium text-[var(--fh-text-secondary)]">
-                      Pemasukan Bulanan (Rp)
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label
+                      htmlFor="da-monthly-income"
+                      className="text-xs font-medium text-[var(--fh-text-secondary)]"
+                    >
+                      Pemasukan Bulanan
                     </label>
                     {detectedMonthlyIncome > 0 && (
                       <button
                         type="button"
                         onClick={() => setMonthlyIncomeInput(String(detectedMonthlyIncome))}
-                        className="text-[11px] font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+                        className="min-h-[48px] px-1 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
                       >
                         Bulan ini
                       </button>
                     )}
                   </div>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
+                  <CurrencyInput
+                    id="da-monthly-income"
+                    emptyWhenZero={false}
                     value={monthlyIncomeInput}
-                    onChange={(e) => setMonthlyIncomeInput(e.target.value)}
-                    className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                    onValueChange={setMonthlyIncomeInput}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
-                    Biaya Tetap & Cicilan (Rp)
+                  <label
+                    htmlFor="da-fixed-expenses"
+                    className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+                  >
+                    Biaya Tetap &amp; Cicilan
                   </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
+                  <CurrencyInput
+                    id="da-fixed-expenses"
+                    emptyWhenZero={false}
                     value={fixedExpensesInput}
-                    onChange={(e) => setFixedExpensesInput(e.target.value)}
-                    className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                    onValueChange={setFixedExpensesInput}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1">
-                    Target Tabungan (Rp)
+                  <label
+                    htmlFor="da-savings-target"
+                    className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
+                  >
+                    Target Tabungan
                   </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
+                  <CurrencyInput
+                    id="da-savings-target"
+                    emptyWhenZero={false}
                     value={savingsTargetInput}
-                    onChange={(e) => setSavingsTargetInput(e.target.value)}
-                    className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                    onValueChange={setSavingsTargetInput}
                   />
                 </div>
               </div>
@@ -404,30 +407,32 @@ export function DailyAllowanceSetupModal({
 
               <div className="rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-[var(--fh-text)]">
-                    Batas Harian Manual (Opsional · IDR)
+                  <label
+                    htmlFor="da-daily-override"
+                    className="text-xs font-semibold text-[var(--fh-text)]"
+                  >
+                    Batas Harian Manual (Opsional)
                   </label>
                   {Number(dailyLimitOverrideInput) > 0 && (
                     <button
                       type="button"
                       onClick={() => setDailyLimitOverrideInput('0')}
-                      className="text-[11px] font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+                      className="min-h-[48px] px-1 text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
                     >
                       Reset ke Otomatis
                     </button>
                   )}
                 </div>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
+                <CurrencyInput
+                  id="da-daily-override"
+                  emptyWhenZero={false}
                   value={dailyLimitOverrideInput}
-                  onChange={(e) => setDailyLimitOverrideInput(e.target.value)}
-                  placeholder="0"
-                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                  onValueChange={setDailyLimitOverrideInput}
+                  placeholder="Rp 0"
                 />
-                <p className="text-[11px] text-[var(--fh-text-muted)]">
-                  Biarkan 0 untuk mengikuti perhitungan otomatis ({formatIDR(autoBaseDaily)}/hari).
+                <p className="text-xs text-[var(--fh-text-muted)]">
+                  Biarkan Rp 0 untuk mengikuti perhitungan otomatis ({formatIDR(autoBaseDaily)}
+                  /hari).
                 </p>
               </div>
 
@@ -435,7 +440,7 @@ export function DailyAllowanceSetupModal({
                 <button
                   type="button"
                   onClick={() => setIsEnabled((v) => !v)}
-                  className={`rounded-[16px] border p-4 text-left transition-all cursor-pointer ${
+                  className={`min-h-[48px] rounded-[16px] border p-4 text-left transition-all cursor-pointer ${
                     isEnabled
                       ? 'border-[var(--fh-mint)]/50 bg-[var(--fh-mint-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
@@ -449,7 +454,7 @@ export function DailyAllowanceSetupModal({
                       {isEnabled ? 'Aktif' : 'Nonaktif'}
                     </Chip>
                   </div>
-                  <p className="mt-1 text-[11px] text-[var(--fh-text-muted)] leading-relaxed">
+                  <p className="mt-1 text-xs text-[var(--fh-text-muted)] leading-relaxed">
                     Tampilkan ring pemantauan harian dan ritme 14 hari langsung di Beranda.
                   </p>
                 </button>
@@ -457,7 +462,7 @@ export function DailyAllowanceSetupModal({
                 <button
                   type="button"
                   onClick={() => setCarryOverEnabled((v) => !v)}
-                  className={`rounded-[16px] border p-4 text-left transition-all cursor-pointer ${
+                  className={`min-h-[48px] rounded-[16px] border p-4 text-left transition-all cursor-pointer ${
                     carryOverEnabled
                       ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
@@ -471,7 +476,7 @@ export function DailyAllowanceSetupModal({
                       {carryOverEnabled ? 'Nyala' : 'Mati'}
                     </Chip>
                   </div>
-                  <p className="mt-1 text-[11px] text-[var(--fh-text-muted)] leading-relaxed">
+                  <p className="mt-1 text-xs text-[var(--fh-text-muted)] leading-relaxed">
                     Sisa atau kelebihan belanja kemarin otomatis terbawa ke jatah hari berikutnya
                     bulan ini.
                   </p>
@@ -567,19 +572,19 @@ export function DailyAllowanceSetupModal({
 
                 <div className="grid grid-cols-3 gap-2 text-xs pt-1">
                   <div>
-                    <p className="text-[11px] text-[var(--fh-text-muted)]">Batas Efektif</p>
+                    <p className="text-xs text-[var(--fh-text-muted)]">Batas Efektif</p>
                     <p className="font-mono font-bold text-[var(--fh-text)] tabular-nums-strict">
                       {formatCompactIDR(previewResult.effectiveDailyLimit)}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[11px] text-[var(--fh-text-muted)]">Terpakai Hari Ini</p>
+                    <p className="text-xs text-[var(--fh-text-muted)]">Terpakai Hari Ini</p>
                     <p className="font-mono font-bold text-[var(--fh-coral)] tabular-nums-strict">
                       {formatCompactIDR(previewResult.spentToday)}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-[11px] text-[var(--fh-text-muted)]">Sisa Jatah</p>
+                    <p className="text-xs text-[var(--fh-text-muted)]">Sisa Jatah</p>
                     <p
                       className={`font-mono font-bold tabular-nums-strict ${
                         previewResult.remainingToday < 0

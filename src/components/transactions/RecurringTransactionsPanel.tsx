@@ -6,6 +6,7 @@ import {
   CalendarClock,
   CheckCircle2,
   PauseCircle,
+  Pencil,
   Play,
   PlayCircle,
   Plus,
@@ -14,12 +15,19 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import type { RecurringFrequency, RecurringTransaction } from '../../types/finance';
-import { formatIDR, getTodayISO, getTransactionTypeLabel } from '../../utils/formatters';
+import {
+  formatIDR,
+  getTodayISO,
+  getTransactionTypeLabel,
+  parseRupiahInput,
+  roundIDR,
+} from '../../utils/formatters';
 import { getRecurringFrequencyLabel, isRecurringDue } from '../../utils/recurringUtils';
 import { useToast } from '../ToastProvider';
 import {
   Button,
   ConfirmDialog,
+  CurrencyInput,
   EmptyState,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
@@ -68,6 +76,18 @@ export function RecurringTransactionsPanel() {
   const [deleteTarget, setDeleteTarget] = useState<RecurringTransaction | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [editingItem, setEditingItem] = useState<RecurringTransaction | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editType, setEditType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
+  const [editAmount, setEditAmount] = useState('');
+  const [editAccountId, setEditAccountId] = useState('');
+  const [editToAccountId, setEditToAccountId] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState('');
+  const [editFrequency, setEditFrequency] = useState<RecurringFrequency>('MONTHLY');
+  const [editNextRunDate, setEditNextRunDate] = useState(todayISO);
+  const [editNote, setEditNote] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
   const accountMap = useMemo(() => {
     const m = new Map<string, string>();
     for (const a of accounts) m.set(a.id, a.name);
@@ -96,6 +116,14 @@ export function RecurringTransactionsPanel() {
     [categories, type]
   );
 
+  const editFilteredCategories = useMemo(
+    () =>
+      categories.filter(
+        (c) => c.isActive && (editType === 'INCOME' ? c.type === 'INCOME' : c.type === 'EXPENSE')
+      ),
+    [categories, editType]
+  );
+
   const openCreateModal = () => {
     setTitle('');
     setType('EXPENSE');
@@ -109,10 +137,65 @@ export function RecurringTransactionsPanel() {
     setCreateOpen(true);
   };
 
+  const openEditModal = (item: RecurringTransaction) => {
+    setEditingItem(item);
+    setEditTitle(item.title);
+    setEditType(item.type);
+    setEditAmount(String(roundIDR(item.amount)));
+    setEditAccountId(item.accountId);
+    setEditToAccountId(
+      item.toAccountId || activeAccounts.find((a) => a.id !== item.accountId)?.id || ''
+    );
+    setEditCategoryId(item.categoryId ?? '');
+    setEditFrequency(item.frequency);
+    setEditNextRunDate(item.nextRunDate);
+    setEditNote(item.note ?? '');
+  };
+
+  const handleEditSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || editSaving) return;
+    const numericAmount = parseRupiahInput(editAmount);
+    if (!editTitle.trim()) {
+      showToast('Nama jadwal berulang wajib diisi.', 'error');
+      return;
+    }
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      showToast('Masukkan nominal transaksi berulang yang valid.', 'error');
+      return;
+    }
+    if (editType === 'TRANSFER' && (!editToAccountId || editToAccountId === editAccountId)) {
+      showToast('Pilih akun tujuan transfer yang berbeda dari akun sumber.', 'error');
+      return;
+    }
+    const chosenCat = categories.find((c) => c.id === editCategoryId);
+    setEditSaving(true);
+    try {
+      await editRecurringTransaction(editingItem, {
+        title: editTitle.trim(),
+        type: editType,
+        amount: numericAmount,
+        accountId: editAccountId,
+        toAccountId: editType === 'TRANSFER' ? editToAccountId : undefined,
+        categoryId: editType !== 'TRANSFER' ? chosenCat?.id : undefined,
+        categoryName: editType !== 'TRANSFER' ? chosenCat?.name : undefined,
+        frequency: editFrequency,
+        nextRunDate: editNextRunDate,
+        note: editNote.trim(),
+      });
+      showToast(`Jadwal "${editTitle.trim()}" berhasil diperbarui.`, 'success');
+      setEditingItem(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memperbarui jadwal.', 'error');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    const numericAmount = Number(amountInput);
+    const numericAmount = parseRupiahInput(amountInput);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       showToast('Masukkan nominal transaksi berulang yang valid.', 'error');
       return;
@@ -388,6 +471,16 @@ export function RecurringTransactionsPanel() {
                     <button
                       type="button"
                       disabled={busyId === item.id}
+                      onClick={() => openEditModal(item)}
+                      aria-label={`Edit jadwal ${item.title}`}
+                      title="Edit jadwal & nominal"
+                      className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Hapus jadwal ${item.title}`}
                       className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer disabled:opacity-50"
@@ -460,16 +553,12 @@ export function RecurringTransactionsPanel() {
               >
                 Nominal (IDR)
               </label>
-              <input
+              <CurrencyInput
                 id="rec-amount"
-                type="number"
                 required
-                min={1}
-                step="1"
                 value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                placeholder="350000"
-                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                onValueChange={setAmountInput}
+                placeholder="Rp 350.000"
               />
             </div>
           </div>
@@ -615,6 +704,226 @@ export function RecurringTransactionsPanel() {
             </Button>
             <Button type="submit" size="md" disabled={saving}>
               {saving ? 'Menyimpan...' : 'Simpan Jadwal'}
+            </Button>
+          </div>
+        </form>
+      </ModalShell>
+
+      <ModalShell
+        open={Boolean(editingItem)}
+        onClose={() => !editSaving && setEditingItem(null)}
+        title="Edit Jadwal Transaksi Berulang"
+        subtitle="Ubah nama tagihan, nominal, akun, kategori, atau jadwal jatuh tempo berikutnya"
+      >
+        <form onSubmit={handleEditSubmit} className="space-y-3.5">
+          <div>
+            <label
+              htmlFor="edit-rec-title"
+              className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+            >
+              Nama Jadwal / Tagihan
+            </label>
+            <input
+              id="edit-rec-title"
+              type="text"
+              required
+              maxLength={80}
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="edit-rec-type"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
+                Jenis Transaksi
+              </label>
+              <select
+                id="edit-rec-type"
+                value={editType}
+                onChange={(e) => {
+                  const nextType = e.target.value as 'EXPENSE' | 'INCOME' | 'TRANSFER';
+                  setEditType(nextType);
+                  setEditCategoryId('');
+                  if (
+                    nextType === 'TRANSFER' &&
+                    (!editToAccountId || editToAccountId === editAccountId)
+                  ) {
+                    setEditToAccountId(
+                      activeAccounts.find((a) => a.id !== editAccountId)?.id ?? ''
+                    );
+                  }
+                }}
+                className={FH_SELECT_CLASS}
+              >
+                <option value="EXPENSE">Pengeluaran</option>
+                <option value="INCOME">Pemasukan</option>
+                <option value="TRANSFER" disabled={activeAccounts.length < 2}>
+                  Transfer Antar Akun
+                </option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="edit-rec-amount"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
+                Nominal (IDR)
+              </label>
+              <CurrencyInput
+                id="edit-rec-amount"
+                required
+                value={editAmount}
+                onValueChange={setEditAmount}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="edit-rec-account"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
+                {editType === 'TRANSFER' ? 'Akun Sumber' : 'Akun Keuangan'}
+              </label>
+              <select
+                id="edit-rec-account"
+                value={editAccountId}
+                onChange={(e) => setEditAccountId(e.target.value)}
+                className={FH_SELECT_CLASS}
+                required
+              >
+                {activeAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {editType === 'TRANSFER' ? (
+              <div>
+                <label
+                  htmlFor="edit-rec-to-account"
+                  className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                >
+                  Akun Tujuan
+                </label>
+                <select
+                  id="edit-rec-to-account"
+                  value={editToAccountId}
+                  onChange={(e) => setEditToAccountId(e.target.value)}
+                  className={FH_SELECT_CLASS}
+                  required
+                >
+                  {activeAccounts
+                    .filter((a) => a.id !== editAccountId)
+                    .map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="edit-rec-category"
+                  className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+                >
+                  Kategori (Opsional)
+                </label>
+                <select
+                  id="edit-rec-category"
+                  value={editCategoryId}
+                  onChange={(e) => setEditCategoryId(e.target.value)}
+                  className={FH_SELECT_CLASS}
+                >
+                  <option value="">Tanpa kategori</option>
+                  {editFilteredCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="edit-rec-frequency"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
+                Frekuensi Siklus
+              </label>
+              <select
+                id="edit-rec-frequency"
+                value={editFrequency}
+                onChange={(e) => setEditFrequency(e.target.value as RecurringFrequency)}
+                className={FH_SELECT_CLASS}
+              >
+                {FREQUENCIES.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="edit-rec-next-date"
+                className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+              >
+                Jadwal Jatuh Tempo Berikutnya
+              </label>
+              <input
+                id="edit-rec-next-date"
+                type="date"
+                required
+                value={editNextRunDate}
+                onChange={(e) => setEditNextRunDate(e.target.value)}
+                className={`${FH_INPUT_CLASS} font-mono text-xs tabular-nums-strict`}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-rec-note"
+              className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1"
+            >
+              Catatan (Opsional)
+            </label>
+            <input
+              id="edit-rec-note"
+              type="text"
+              maxLength={240}
+              value={editNote}
+              onChange={(e) => setEditNote(e.target.value)}
+              placeholder="Mis. Nomor pelanggan atau keterangan tambahan"
+              className={FH_INPUT_CLASS}
+            />
+          </div>
+
+          <div className="pt-2 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              disabled={editSaving}
+              onClick={() => setEditingItem(null)}
+            >
+              Batal
+            </Button>
+            <Button type="submit" size="md" disabled={editSaving}>
+              {editSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
             </Button>
           </div>
         </form>

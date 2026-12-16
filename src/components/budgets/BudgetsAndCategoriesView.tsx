@@ -69,6 +69,7 @@ import {
   Button,
   Card,
   Chip,
+  CurrencyInput,
   EmptyState,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
@@ -181,6 +182,8 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
   const [jarEditorOpen, setJarEditorOpen] = useState(false);
   const [jarEditorTab, setJarEditorTab] = useState<SmartBudgetJar>('NEEDS');
   const [jarDraftMap, setJarDraftMap] = useState<Record<string, SmartBudgetJar>>({});
+  const [jarDraftOverrides, setJarDraftOverrides] = useState<Record<string, number>>({});
+  const [jarDraftDisabledIds, setJarDraftDisabledIds] = useState<string[]>([]);
   const [jarDraftSalary, setJarDraftSalary] = useState('');
   const [jarDraftNeedsPct, setJarDraftNeedsPct] = useState(50);
   const [jarDraftWantsPct, setJarDraftWantsPct] = useState(30);
@@ -417,7 +420,15 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
     for (const cat of expenseCategories) {
       nextMap[cat.id] = smartBudgetSettings.categoryJars?.[cat.id] ?? suggestCategoryJar(cat.name);
     }
+    const nextOverrides: Record<string, number> = {};
+    const nextDisabled: string[] = [];
+    for (const lim of smartBudgetSettings.categoryLimits ?? []) {
+      nextOverrides[lim.categoryId] = lim.allocatedAmount;
+      if (!lim.enabled) nextDisabled.push(lim.categoryId);
+    }
     setJarDraftMap(nextMap);
+    setJarDraftOverrides(nextOverrides);
+    setJarDraftDisabledIds(nextDisabled);
     setJarDraftSalary(String(smartBudgetSettings.monthlyNetSalary));
     setJarDraftNeedsPct(smartBudgetSettings.needsPct);
     setJarDraftWantsPct(smartBudgetSettings.wantsPct);
@@ -458,17 +469,108 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
       needsPct: jarDraftNeedsPct,
       wantsPct: jarDraftWantsPct,
       savingsPct: jarDraftSavingsPct,
-      categories,
+      categories: expenseCategories,
       categoryJars: jarDraftMap,
+      overrides: jarDraftOverrides,
+      disabledCategoryIds: jarDraftDisabledIds,
     });
   }, [
     jarDraftSalary,
     jarDraftNeedsPct,
     jarDraftWantsPct,
     jarDraftSavingsPct,
-    categories,
+    expenseCategories,
     jarDraftMap,
+    jarDraftOverrides,
+    jarDraftDisabledIds,
   ]);
+
+  const handleAddCategoryToJarEditor = async (payload: {
+    name: string;
+    jar: SmartBudgetJar;
+    initialAmount?: number;
+    existingCategory?: Category;
+  }) => {
+    if (!canManageFinance) {
+      showToast('Hanya Pemilik, Admin, atau Keuangan yang dapat mengubah kategori.', 'error');
+      return;
+    }
+    try {
+      let targetCatId = '';
+      if (payload.existingCategory) {
+        const existing = payload.existingCategory;
+        if (existing.type === 'EXPENSE') {
+          if (!existing.isActive) {
+            await editCategory(existing, { isActive: true });
+          }
+          targetCatId = existing.id;
+        } else {
+          const match = categories.find(
+            (c) =>
+              c.type === 'EXPENSE' &&
+              c.name.trim().toLowerCase() === existing.name.trim().toLowerCase()
+          );
+          if (match) {
+            if (!match.isActive) await editCategory(match, { isActive: true });
+            targetCatId = match.id;
+          } else {
+            targetCatId = await addCategory({
+              name: existing.name,
+              type: 'EXPENSE',
+              icon: existing.icon || '🏷️',
+              color: existing.color || '#1D4ED8',
+            });
+          }
+        }
+      } else {
+        const match = categories.find(
+          (c) =>
+            c.type === 'EXPENSE' &&
+            c.name.trim().toLowerCase() === payload.name.trim().toLowerCase()
+        );
+        if (match) {
+          if (!match.isActive) await editCategory(match, { isActive: true });
+          targetCatId = match.id;
+        } else {
+          targetCatId = await addCategory({
+            name: payload.name,
+            type: 'EXPENSE',
+            icon: '🏷️',
+            color:
+              payload.jar === 'NEEDS' ? '#1D4ED8' : payload.jar === 'WANTS' ? '#B45309' : '#047857',
+          });
+        }
+      }
+
+      setJarDraftMap((prev) => ({ ...prev, [targetCatId]: payload.jar }));
+      setJarDraftDisabledIds((prev) => prev.filter((id) => id !== targetCatId));
+      if (payload.initialAmount && payload.initialAmount > 0 && payload.jar !== 'NON_SPENDING') {
+        setJarDraftOverrides((prev) => ({ ...prev, [targetCatId]: payload.initialAmount! }));
+      }
+      setJarEditorTab(payload.jar);
+      showToast(`"${payload.name}" ditambahkan ke toples & Kategori Keuangan.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menambah kategori ke toples.', 'error');
+    }
+  };
+
+  const handleRenameCategoryInJarEditor = async (cat: Category, nextName: string) => {
+    try {
+      await editCategory(cat, { name: nextName });
+      showToast(`Nama kategori diperbarui menjadi "${nextName}".`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengubah nama kategori.', 'error');
+    }
+  };
+
+  const handleDeactivateCategoryInJarEditor = async (cat: Category) => {
+    try {
+      await editCategory(cat, { isActive: false });
+      showToast(`"${cat.name}" dinonaktifkan dari toples & Kategori Keuangan.`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menonaktifkan kategori.', 'error');
+    }
+  };
 
   const handleSaveJarEditor = async (e: FormEvent) => {
     e.preventDefault();
@@ -486,7 +588,11 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
 
     setSavingJarEditor(true);
     try {
-      const nextLimits = jarDraftPlanPreview.allEnabledLimits;
+      const allDraftLimits = [
+        ...jarDraftPlanPreview.needsAllocations,
+        ...jarDraftPlanPreview.wantsAllocations,
+      ].slice(0, 50);
+      const enabledLimits = jarDraftPlanPreview.allEnabledLimits;
       await saveSmartBudgetSettings(
         firebaseUser.uid,
         {
@@ -500,19 +606,24 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           targetName: smartBudgetSettings.targetName,
           targetMonths: smartBudgetSettings.targetMonths,
           targetGoalAmount: smartBudgetSettings.targetGoalAmount,
-          categoryLimits: nextLimits,
+          categoryLimits: allDraftLimits,
           applyCategoryLimits: jarSyncMonthlyBudgets || smartBudgetSettings.applyCategoryLimits,
           workspaceId: activeWorkspaceId ?? smartBudgetSettings.workspaceId,
         },
         { knownExists: true }
       );
 
-      if (jarSyncMonthlyBudgets && activeWorkspaceId && canManageFinance && nextLimits.length > 0) {
+      if (
+        jarSyncMonthlyBudgets &&
+        activeWorkspaceId &&
+        canManageFinance &&
+        enabledLimits.length > 0
+      ) {
         const res = await applySmartBudgetLimitsToWorkspace(
           activeWorkspaceId,
           firebaseUser,
           currentUserDisplayName,
-          nextLimits,
+          enabledLimits,
           budgets
         );
         showToast(
@@ -1640,16 +1751,12 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
                     </span>
                   )}
                 </div>
-                <input
+                <CurrencyInput
                   id="budget-create-amount"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
                   required
                   value={allocatedAmount}
-                  onChange={(e) => setAllocatedAmount(e.target.value)}
-                  placeholder="2000000"
-                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                  onValueChange={(rawStr) => setAllocatedAmount(rawStr)}
+                  placeholder="Rp 2.000.000"
                 />
               </div>
               <Button
@@ -1975,9 +2082,28 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
         jarTabs={JAR_TABS}
         jarEditorTab={jarEditorTab}
         onChangeTab={setJarEditorTab}
+        allCategories={categories}
         expenseCategories={expenseCategories}
         jarDraftMap={jarDraftMap}
         onChangeCategoryJar={(catId, jar) => setJarDraftMap((prev) => ({ ...prev, [catId]: jar }))}
+        jarDraftOverrides={jarDraftOverrides}
+        onChangeCategoryOverride={(catId, amount) => {
+          setJarDraftOverrides((prev) => {
+            const next = { ...prev };
+            if (amount === undefined) {
+              delete next[catId];
+            } else {
+              next[catId] = amount;
+            }
+            return next;
+          });
+        }}
+        jarDraftDisabledIds={jarDraftDisabledIds}
+        onToggleCategoryEnabled={(catId) =>
+          setJarDraftDisabledIds((prev) =>
+            prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
+          )
+        }
         jarDraftPlanPreview={jarDraftPlanPreview}
         jarDraftSalary={jarDraftSalary}
         onChangeSalary={setJarDraftSalary}
@@ -1990,6 +2116,10 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
         canManageFinance={canManageFinance}
         jarSyncMonthlyBudgets={jarSyncMonthlyBudgets}
         onChangeSyncMonthlyBudgets={setJarSyncMonthlyBudgets}
+        onAddCategoryToJar={handleAddCategoryToJarEditor}
+        onRenameCategoryInJar={handleRenameCategoryInJarEditor}
+        onDeactivateCategoryInJar={handleDeactivateCategoryInJarEditor}
+        onDeleteCategoryPermanent={(cat) => void openDeleteCategoryDialog(cat)}
         saving={savingJarEditor}
         onSubmit={handleSaveJarEditor}
         onOpenWizard={() => {

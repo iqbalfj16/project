@@ -40,6 +40,7 @@ import { useToast } from '../ToastProvider';
 import {
   Button,
   ConfirmDialog,
+  CurrencyInput,
   EmptyState,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
@@ -234,6 +235,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
           iconKey: formIconKey,
           color: formColor,
           targetAmount: targetAmt,
+          currentAmount: initialAmt,
           monthlyPlanAmount: monthlyPlanAmt,
           storageMode: formStorageMode,
           linkedAccountId: formStorageMode === 'WALLET' ? formLinkedAccountId : '',
@@ -967,15 +969,11 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                   </span>
                 )}
               </div>
-              <input
+              <CurrencyInput
                 id="goal-form-target"
-                type="number"
-                inputMode="numeric"
-                min={1}
                 required
                 value={formTargetAmount}
-                onChange={(e) => setFormTargetAmount(e.target.value)}
-                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                onValueChange={setFormTargetAmount}
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {[5_000_000, 10_000_000, 25_000_000, 50_000_000].map((preset) => (
@@ -991,41 +989,27 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
               </div>
             </div>
 
-            {!editingGoal ? (
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label
-                    htmlFor="goal-form-current"
-                    className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
-                  >
-                    Saldo Awal Terkumpul (IDR)
-                  </label>
-                  {Number(formCurrentAmount) > 0 && (
-                    <span className="text-xs font-mono font-semibold text-[var(--fh-accent)] tabular-nums-strict">
-                      {formatCompactIDR(Number(formCurrentAmount))}
-                    </span>
-                  )}
-                </div>
-                <input
-                  id="goal-form-current"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={formCurrentAmount}
-                  onChange={(e) => setFormCurrentAmount(e.target.value)}
-                  className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
-                />
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="goal-form-current"
+                  className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
+                >
+                  {editingGoal ? 'Terkumpul Saat Ini (IDR)' : 'Saldo Awal Terkumpul (IDR)'}
+                </label>
+                {Number(formCurrentAmount) > 0 && (
+                  <span className="text-xs font-mono font-semibold text-[var(--fh-accent)] tabular-nums-strict">
+                    {formatCompactIDR(Number(formCurrentAmount))}
+                  </span>
+                )}
               </div>
-            ) : (
-              <div>
-                <p className="block text-xs font-semibold text-[var(--fh-text-secondary)] mb-1.5">
-                  Terkumpul Saat Ini
-                </p>
-                <div className="min-h-[48px] rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] px-3.5 flex items-center font-mono text-sm font-bold text-[var(--fh-mint)] tabular-nums-strict">
-                  {formatIDR(editingGoal.currentAmount)}
-                </div>
-              </div>
-            )}
+              <CurrencyInput
+                id="goal-form-current"
+                emptyWhenZero={false}
+                value={formCurrentAmount}
+                onValueChange={setFormCurrentAmount}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1036,15 +1020,11 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
               >
                 Rencana Setoran Bulanan (Opsional)
               </label>
-              <input
+              <CurrencyInput
                 id="goal-form-monthly"
-                type="number"
-                inputMode="numeric"
-                min={0}
                 value={formMonthlyPlan}
-                onChange={(e) => setFormMonthlyPlan(e.target.value)}
-                placeholder="1000000"
-                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                onValueChange={setFormMonthlyPlan}
+                placeholder="Rp 1.000.000"
               />
             </div>
 
@@ -1231,16 +1211,12 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                   </span>
                 )}
               </div>
-              <input
+              <CurrencyInput
                 id="dep-amount"
-                type="number"
-                inputMode="numeric"
-                min={1}
                 required
                 value={depAmount}
-                onChange={(e) => setDepAmount(e.target.value)}
-                placeholder="500000"
-                className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+                onValueChange={setDepAmount}
+                placeholder="Rp 500.000"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {[100_000, 500_000, 1_000_000].map((preset) => (

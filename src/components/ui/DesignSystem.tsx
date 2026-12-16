@@ -1,6 +1,20 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { X } from 'lucide-react';
-import { formatCompactIDR, formatIDR } from '../../utils/formatters';
+import {
+  formatCompactIDR,
+  formatIDR,
+  formatRupiahInput,
+  parseRupiahInput,
+} from '../../utils/formatters';
 
 export const FH_DESIGN_TOKENS = {
   brand: {
@@ -85,6 +99,142 @@ export const FH_INPUT_CLASS =
 
 export const FH_SELECT_CLASS =
   'w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3 text-sm text-[var(--fh-text)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]';
+
+export interface CurrencyInputProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'onChange' | 'inputMode'
+> {
+  value: string | number;
+  onValueChange: (nextRawNumericString: string, nextNumericValue: number) => void;
+  allowNegative?: boolean;
+  emptyWhenZero?: boolean;
+  rightAlign?: boolean;
+  compactSize?: boolean;
+}
+
+/**
+ * Standardized Indonesian Rupiah numeric input ("Rp 1.500.000").
+ * Maintains smooth cursor placement while typing and outputs canonical integer strings.
+ */
+export function CurrencyInput({
+  value,
+  onValueChange,
+  allowNegative = false,
+  emptyWhenZero = true,
+  rightAlign = false,
+  compactSize = false,
+  placeholder = 'Rp 0',
+  className = '',
+  onKeyDown,
+  ...rest
+}: CurrencyInputProps) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const pendingDigitIndexRef = useRef<number | null>(null);
+  const [hasPendingMinus, setHasPendingMinus] = useState(false);
+
+  const formattedDisplay =
+    hasPendingMinus && String(value ?? '').trim() === '-'
+      ? '-Rp '
+      : formatRupiahInput(value, { allowNegative, emptyWhenZero });
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    const digitIdx = pendingDigitIndexRef.current;
+    if (!el || digitIdx === null) return;
+    pendingDigitIndexRef.current = null;
+
+    if (document.activeElement !== el) return;
+    let digitsSeen = 0;
+    let targetPos = formattedDisplay.length;
+    for (let i = 0; i < formattedDisplay.length; i++) {
+      if (digitsSeen >= digitIdx) {
+        targetPos = i;
+        break;
+      }
+      if (/\d/.test(formattedDisplay[i])) {
+        digitsSeen += 1;
+        if (digitsSeen === digitIdx) {
+          targetPos = i + 1;
+          break;
+        }
+      }
+    }
+    const minPos = formattedDisplay.startsWith('-Rp ')
+      ? 4
+      : formattedDisplay.startsWith('Rp ')
+        ? 3
+        : 0;
+    el.setSelectionRange(Math.max(minPos, targetPos), Math.max(minPos, targetPos));
+  }, [formattedDisplay]);
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const selEnd = e.target.selectionStart ?? raw.length;
+    const digitsBeforeCursor = raw.slice(0, selEnd).replace(/[^0-9]/g, '').length;
+
+    const trimmed = raw.trim();
+    if (allowNegative && (trimmed === '-' || trimmed === '-Rp' || trimmed === '-Rp ')) {
+      setHasPendingMinus(true);
+      onValueChange('-', 0);
+      return;
+    }
+
+    setHasPendingMinus(false);
+
+    const hasDigits = /\d/.test(raw);
+    if (!hasDigits) {
+      pendingDigitIndexRef.current = 0;
+      onValueChange('', 0);
+      return;
+    }
+
+    const parsed = parseRupiahInput(raw, allowNegative);
+    if (parsed === 0 && emptyWhenZero) {
+      // Distinguish explicit "0" typing vs clearing all digits
+      const zeroCount = raw.replace(/[^0-9]/g, '');
+      if (zeroCount === '0') {
+        pendingDigitIndexRef.current = 1;
+        onValueChange('0', 0);
+        return;
+      }
+      pendingDigitIndexRef.current = 0;
+      onValueChange('', 0);
+      return;
+    }
+
+    pendingDigitIndexRef.current = digitsBeforeCursor;
+    onValueChange(String(parsed), parsed);
+  };
+
+  return (
+    <input
+      {...rest}
+      ref={inputRef}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      value={formattedDisplay}
+      onChange={handleChange}
+      onKeyDown={(e) => {
+        if (
+          allowNegative &&
+          e.key === '-' &&
+          (formattedDisplay === '' || formattedDisplay === 'Rp 0')
+        ) {
+          e.preventDefault();
+          setHasPendingMinus(true);
+          onValueChange('-', 0);
+          return;
+        }
+        onKeyDown?.(e);
+      }}
+      placeholder={placeholder}
+      className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict ${
+        rightAlign ? 'text-right' : 'text-left'
+      } ${compactSize ? 'text-xs px-3' : ''} ${className}`}
+    />
+  );
+}
 
 export type SemanticTone = 'neutral' | 'electric' | 'mint' | 'coral' | 'amber' | 'gold';
 

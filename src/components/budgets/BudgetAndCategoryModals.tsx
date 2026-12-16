@@ -5,6 +5,7 @@ import { formatIDR } from '../../utils/formatters';
 import {
   Button,
   ConfirmDialog,
+  CurrencyInput,
   FH_INPUT_CLASS,
   FH_SELECT_CLASS,
   ModalShell,
@@ -121,15 +122,12 @@ export function BudgetAndCategoryModals({
                 </span>
               )}
             </div>
-            <input
+            <CurrencyInput
               id="edit-budget-amount"
-              type="number"
-              inputMode="numeric"
-              min={0}
               required
               value={editBudgetAmount}
-              onChange={(e) => onChangeEditBudgetAmount(e.target.value)}
-              className={`${FH_INPUT_CLASS} font-mono tabular-nums-strict`}
+              emptyWhenZero={false}
+              onValueChange={(rawStr) => onChangeEditBudgetAmount(rawStr)}
             />
           </div>
           <div className="flex justify-end gap-2.5 pt-2">

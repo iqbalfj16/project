@@ -1,4 +1,12 @@
-import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import {
+  deleteDoc,
+  deleteField,
+  doc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -138,7 +146,13 @@ export async function updateRecurringTransactionRecord(
   recurring: RecurringTransaction,
   updates: Partial<{
     title: string;
+    type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
     amount: number;
+    accountId: string;
+    toAccountId: string;
+    categoryId: string;
+    categoryName: string;
+    paymentMethod: string;
     frequency: RecurringFrequency;
     nextRunDate: string;
     status: RecurringStatus;
@@ -153,15 +167,64 @@ export async function updateRecurringTransactionRecord(
     updatedAt: serverTimestamp(),
   };
 
+  const nextType = updates.type ?? recurring.type;
+  const nextAccountId = updates.accountId ?? recurring.accountId;
+
   if (updates.title !== undefined) {
     const clean = clampString(updates.title, SCHEMA_LIMITS.recurringTitleMaxLength);
     if (!clean) throw new Error('Judul jadwal tidak boleh kosong.');
     payload.title = clean;
   }
+  if (updates.type !== undefined) {
+    payload.type = updates.type;
+  }
   if (updates.amount !== undefined) {
     const cleanAmount = Math.max(0, roundIDR(updates.amount));
     if (cleanAmount <= 0) throw new Error('Nominal harus lebih dari Rp 0.');
     payload.amount = cleanAmount;
+  }
+  if (updates.accountId !== undefined) {
+    if (!updates.accountId || !SCHEMA_LIMITS.idRegex.test(updates.accountId)) {
+      throw new Error('Akun sumber wajib dipilih.');
+    }
+    payload.accountId = updates.accountId;
+  }
+
+  if (nextType === 'TRANSFER') {
+    const nextTo = updates.toAccountId ?? recurring.toAccountId ?? '';
+    if (!nextTo || nextTo === nextAccountId || !SCHEMA_LIMITS.idRegex.test(nextTo)) {
+      throw new Error('Pilih akun tujuan yang berbeda untuk transfer berulang.');
+    }
+    payload.toAccountId = nextTo;
+    payload.categoryId = deleteField();
+    payload.categoryName = deleteField();
+  } else {
+    if (recurring.toAccountId || updates.toAccountId !== undefined) {
+      payload.toAccountId = deleteField();
+    }
+    if (updates.categoryId !== undefined) {
+      if (updates.categoryId) {
+        payload.categoryId = updates.categoryId;
+        if (updates.categoryName !== undefined) {
+          payload.categoryName = clampString(
+            updates.categoryName,
+            SCHEMA_LIMITS.categoryNameMaxLength
+          );
+        }
+      } else {
+        payload.categoryId = deleteField();
+        payload.categoryName = deleteField();
+      }
+    } else if (updates.categoryName !== undefined) {
+      payload.categoryName = updates.categoryName
+        ? clampString(updates.categoryName, SCHEMA_LIMITS.categoryNameMaxLength)
+        : deleteField();
+    }
+  }
+
+  if (updates.paymentMethod !== undefined) {
+    const cleanMethod = clampString(updates.paymentMethod, SCHEMA_LIMITS.paymentMethodMaxLength);
+    payload.paymentMethod = cleanMethod ? cleanMethod : deleteField();
   }
   if (updates.frequency !== undefined) {
     payload.frequency = updates.frequency;
@@ -179,7 +242,8 @@ export async function updateRecurringTransactionRecord(
     payload.autoPost = Boolean(updates.autoPost);
   }
   if (updates.note !== undefined) {
-    payload.note = clampString(updates.note, SCHEMA_LIMITS.recurringNoteMaxLength);
+    const cleanNote = clampString(updates.note, SCHEMA_LIMITS.recurringNoteMaxLength);
+    payload.note = cleanNote ? cleanNote : deleteField();
   }
 
   try {
