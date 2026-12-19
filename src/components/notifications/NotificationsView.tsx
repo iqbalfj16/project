@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCheck,
-  ChevronRight,
-  Info,
-  ShieldAlert,
-  Trash2,
-} from 'lucide-react';
+import { AlertTriangle, CheckCheck, ChevronRight, Info, ShieldAlert, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useWorkspace } from '../../contexts/WorkspaceContext';
 import { subscribeDailyAllowanceSettings } from '../../services/budgetSettingsService';
