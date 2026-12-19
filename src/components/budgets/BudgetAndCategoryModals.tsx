@@ -134,7 +134,7 @@ export function BudgetAndCategoryModals({
             <Button type="button" variant="secondary" size="md" onClick={onCloseEditingBudget}>
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={submitting}>
+            <Button type="submit" variant="teal" size="md" disabled={submitting}>
               {submitting ? 'Menyimpan...' : 'Simpan'}
             </Button>
           </div>
@@ -294,7 +294,7 @@ export function BudgetAndCategoryModals({
             <Button type="button" variant="secondary" size="md" onClick={onCloseEditingCat}>
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={submitting}>
+            <Button type="submit" variant="teal" size="md" disabled={submitting}>
               {submitting ? 'Menyimpan...' : 'Simpan'}
             </Button>
           </div>

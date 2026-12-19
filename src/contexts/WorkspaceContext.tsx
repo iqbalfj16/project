@@ -13,6 +13,7 @@ import {
   deleteDoc,
   doc,
   getDocFromServer,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -129,6 +130,7 @@ interface WorkspaceContextValue {
   goals: SavingsGoal[];
   recurringTransactions: RecurringTransaction[];
   auditLogs: AuditLog[];
+  refreshAuditLogs: () => Promise<void>;
   loadingWorkspaceData: boolean;
   workspaceSyncError: string | null;
   lastSyncedAt: Date | null;
@@ -465,6 +467,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setRealtimeRecentTxs([]);
     setPendingTransactions([]);
     setOlderTransactions([]);
+    setAuditLogs([]);
     setHasMoreTransactions(false);
     setTransactionsError(null);
     setTotalTransactionsCount(null);
@@ -537,17 +540,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setWorkspaceSyncError(parseFriendlySyncError(error));
     };
 
+    let bumpTimer: ReturnType<typeof setTimeout> | null = null;
     const bumpTxVersion = () => {
-      txVersionRef.current += 1;
-      setTxMutationVersion(txVersionRef.current);
-      periodCacheRef.current.clear();
-      void fetchWorkspaceTransactionsCount(wsId)
-        .then((cnt) => {
-          if (!isDisposed) setTotalTransactionsCount(cnt);
-        })
-        .catch(() => {
-          // Non-fatal count refresh failure (e.g., offline)
-        });
+      if (bumpTimer) {
+        clearTimeout(bumpTimer);
+      }
+      bumpTimer = setTimeout(() => {
+        bumpTimer = null;
+        if (isDisposed) return;
+        txVersionRef.current += 1;
+        setTxMutationVersion(txVersionRef.current);
+        periodCacheRef.current.clear();
+        void fetchWorkspaceTransactionsCount(wsId)
+          .then((cnt) => {
+            if (!isDisposed) setTotalTransactionsCount(cnt);
+          })
+          .catch(() => {
+            // Non-fatal count refresh failure (e.g., offline)
+          });
+      }, 150);
     };
 
     const unsubWs = onSnapshot(
@@ -683,23 +694,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
     );
 
-    const unsubLogs = onSnapshot(
-      query(
-        collection(db, 'workspaces', wsId, 'auditLogs'),
-        orderBy('createdAt', 'desc'),
-        limit(50)
-      ),
-      (snap) => {
-        setAuditLogs(snap.docs.map((d) => d.data() as AuditLog));
-        markSynced();
-      },
-      (error) => {
-        handleSyncListenerError(error, `workspaces/${wsId}/auditLogs`);
-      }
-    );
-
     return () => {
       isDisposed = true;
+      if (bumpTimer) {
+        clearTimeout(bumpTimer);
+      }
       unsubWs();
       unsubMembers();
       unsubAccounts();
@@ -709,7 +708,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       unsubBudgets();
       unsubGoals();
       unsubRecurring();
-      unsubLogs();
     };
   }, [authReady, uid, emailVerified, activeWorkspaceId, syncEpoch]);
 
@@ -1292,12 +1290,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [firebaseUser, activeWorkspaceId, currentUserName, memberRole]
   );
 
+  const refreshAuditLogs = useCallback(async () => {
+    if (!authReady || !uid || !emailVerified || !activeWorkspaceId) {
+      setAuditLogs([]);
+      return;
+    }
+    try {
+      const snap = await getDocs(
+        query(
+          collection(db, 'workspaces', activeWorkspaceId, 'auditLogs'),
+          orderBy('createdAt', 'desc'),
+          limit(50)
+        )
+      );
+      setAuditLogs(snap.docs.map((d) => d.data() as AuditLog));
+    } catch {
+      // Non-fatal: keep previously loaded audit logs if offline
+    }
+  }, [authReady, uid, emailVerified, activeWorkspaceId]);
+
   const removeAuditLog = useCallback(
     async (logId: string) => {
       if (!firebaseUser || !activeWorkspaceId) {
         throw new Error('Pilih ruang kerja terlebih dahulu.');
       }
       await deleteAuditLogRecord(activeWorkspaceId, memberRole, logId);
+      setAuditLogs((prev) => prev.filter((item) => item.id !== logId));
     },
     [firebaseUser, activeWorkspaceId, memberRole]
   );
@@ -1543,6 +1561,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       goals,
       recurringTransactions,
       auditLogs,
+      refreshAuditLogs,
       loadingWorkspaceData,
       workspaceSyncError,
       lastSyncedAt,
@@ -1616,6 +1635,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       goals,
       recurringTransactions,
       auditLogs,
+      refreshAuditLogs,
       loadingWorkspaceData,
       workspaceSyncError,
       lastSyncedAt,

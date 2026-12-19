@@ -27,6 +27,7 @@ import {
   type UserRole,
 } from '../types/finance';
 import {
+  buildBulkClearChunks,
   computeBalanceDeltas,
   mergeAndDeduplicateTransactions,
   summarizeTransactionsForBulkClear,
@@ -132,6 +133,9 @@ export async function createTransactionRecord(
     transactionDate: string;
     paymentMethod?: string;
     referenceNumber?: string;
+  },
+  options?: {
+    forcePending?: boolean;
   }
 ): Promise<{ transactionId: string; approvalStatus: ApprovalStatus }> {
   const amount = roundIDR(payload.amount);
@@ -152,6 +156,7 @@ export async function createTransactionRecord(
   }
 
   const canAutoApprove =
+    !options?.forcePending &&
     ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'FINANCE'].includes(memberRole) &&
     (approvalThreshold <= 0 || payload.type !== 'EXPENSE' || amount <= approvalThreshold);
 
@@ -456,7 +461,7 @@ export async function deleteTransactionRecord(
   }
 }
 
-async function fetchAllWorkspaceTransactions(workspaceId: string): Promise<Transaction[]> {
+export async function fetchAllWorkspaceTransactions(workspaceId: string): Promise<Transaction[]> {
   const txCol = collection(db, 'workspaces', workspaceId, 'transactions');
   const all: Transaction[] = [];
   let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
@@ -536,7 +541,7 @@ export async function deleteAllTransactionsRecord(
 
   const revertBalances = options?.revertAccountBalances !== false;
   const summary = summarizeTransactionsForBulkClear(allTxs);
-  const verifiedReversals: Array<[string, number]> = [];
+  const existingAccountIds = new Set<string>();
 
   if (revertBalances) {
     for (const [accId, net] of summary.netReversalByAccount.entries()) {
@@ -544,7 +549,7 @@ export async function deleteAllTransactionsRecord(
       try {
         const accSnap = await getDoc(doc(db, 'workspaces', workspaceId, 'accounts', accId));
         if (accSnap.exists()) {
-          verifiedReversals.push([accId, net]);
+          existingAccountIds.add(accId);
         }
       } catch {
         // Skip account if it was previously deleted or unreadable
@@ -554,24 +559,31 @@ export async function deleteAllTransactionsRecord(
 
   const cleanUserName = clampString(userName || 'Pengguna', SCHEMA_LIMITS.displayNameMaxLength);
   const logId = generateSafeId('log');
-  const CHUNK_SIZE = 350;
+  const chunks = buildBulkClearChunks(allTxs, existingAccountIds, 450);
+  const revertedAccountIds = new Set<string>();
+  let deletedCount = 0;
 
-  for (let i = 0; i < allTxs.length; i += CHUNK_SIZE) {
-    const chunk = allTxs.slice(i, i + CHUNK_SIZE);
-    const isLastChunk = i + CHUNK_SIZE >= allTxs.length;
+  for (let i = 0; i < chunks.length; i += 1) {
+    const chunk = chunks[i];
+    const isLastChunk = i === chunks.length - 1;
     const batch = writeBatch(db);
 
-    for (const tx of chunk) {
+    for (const tx of chunk.transactions) {
       batch.delete(doc(db, 'workspaces', workspaceId, 'transactions', tx.id));
     }
 
+    for (const [accId, net] of chunk.reversals) {
+      batch.update(doc(db, 'workspaces', workspaceId, 'accounts', accId), {
+        currentBalance: increment(net),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     if (isLastChunk) {
-      for (const [accId, net] of verifiedReversals) {
-        batch.update(doc(db, 'workspaces', workspaceId, 'accounts', accId), {
-          currentBalance: increment(net),
-          updatedAt: serverTimestamp(),
-        });
-      }
+      const totalRevertedAccounts = new Set<string>([
+        ...revertedAccountIds,
+        ...chunk.reversals.map(([accId]) => accId),
+      ]).size;
 
       batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
         id: logId,
@@ -584,7 +596,7 @@ export async function deleteAllTransactionsRecord(
         summary: clampString(
           `Menghapus keseluruhan ${allTxs.length} riwayat transaksi (${
             revertBalances
-              ? `saldo ${verifiedReversals.length} akun dikembalikan`
+              ? `saldo ${totalRevertedAccounts} akun dikembalikan secara atomik per batch`
               : 'saldo akun dipertahankan'
           }).`,
           SCHEMA_LIMITS.auditSummaryMaxLength
@@ -595,14 +607,18 @@ export async function deleteAllTransactionsRecord(
 
     try {
       await batch.commit();
+      deletedCount += chunk.transactions.length;
+      for (const [accId] of chunk.reversals) {
+        revertedAccountIds.add(accId);
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/transactions`);
     }
   }
 
   return {
-    deletedCount: allTxs.length,
-    revertedAccountsCount: verifiedReversals.length,
+    deletedCount,
+    revertedAccountsCount: revertedAccountIds.size,
   };
 }
 

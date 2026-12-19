@@ -21,6 +21,29 @@ import {
   SurfaceCard,
 } from '../ui/DesignSystem';
 
+function ApprovalEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <circle cx="44" cy="36" r="24" fill="var(--fh-mint-soft)" />
+      <circle cx="44" cy="36" r="15" fill="var(--fh-mint)" fillOpacity="0.85" />
+      <path
+        d="M37 36.5L42 41.5L51.5 31"
+        stroke="white"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function getTxDirectionMeta(type: Transaction['type']): {
   label: string;
   sign: string;
@@ -105,7 +128,7 @@ export function ApprovalsView() {
 
         {pendingList.length === 0 ? (
           <EmptyState
-            icon={<Check className="h-5 w-5 text-[var(--fh-mint)]" />}
+            illustration={<ApprovalEmptySvg />}
             title="Semua pengajuan telah diproses"
             description="Tidak ada transaksi berstatus menunggu persetujuan pada ruang kerja saat ini."
           />

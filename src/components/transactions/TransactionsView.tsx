@@ -73,6 +73,37 @@ const QUICK_TYPE_CHIPS: Array<{ value: TransactionType | 'ALL'; label: string }>
   { value: 'TRANSFER', label: 'Transfer' },
 ];
 
+function LedgerEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <rect
+        x="14"
+        y="10"
+        width="60"
+        height="52"
+        rx="12"
+        fill="var(--fh-teal-soft)"
+        stroke="var(--fh-teal)"
+        strokeWidth="1.75"
+        strokeOpacity="0.45"
+      />
+      <rect x="24" y="22" width="24" height="6" rx="3" fill="var(--fh-teal)" fillOpacity="0.5" />
+      <rect x="54" y="22" width="10" height="6" rx="3" fill="var(--fh-mint)" fillOpacity="0.65" />
+      <rect x="24" y="34" width="32" height="5" rx="2.5" fill="var(--fh-border-strong)" />
+      <rect x="24" y="45" width="20" height="5" rx="2.5" fill="var(--fh-border-strong)" />
+      <circle cx="66" cy="54" r="10" fill="var(--fh-teal)" />
+      <path d="M66 49.5V58.5M61.5 54H70.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function TransactionsView({
   onOpenQuickAdd,
   onOpenTransfer,
@@ -586,6 +617,7 @@ export function TransactionsView({
             </Button>
             <Button
               type="button"
+              variant="teal"
               size="sm"
               onClick={onOpenQuickAdd}
               className="hidden md:inline-flex"
@@ -618,7 +650,7 @@ export function TransactionsView({
           <button
             type="button"
             onClick={() => setActiveTab('RECURRING')}
-            className="min-h-[48px] px-3 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-amber)] bg-[var(--fh-amber-soft)] hover:opacity-90 transition-opacity cursor-pointer"
+            className="fh-press min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-amber)] bg-[var(--fh-amber-soft)] hover:opacity-90 transition-opacity cursor-pointer"
           >
             <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{dueRecurringCount} jadwal rutin siap dicatat</span>
@@ -701,7 +733,7 @@ export function TransactionsView({
                     type="button"
                     onClick={() => setSearchTerm('')}
                     aria-label="Hapus kata kunci pencarian"
-                    className="min-h-[48px] min-w-[48px] absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+                    className="fh-press min-h-[48px] min-w-[48px] absolute right-0 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -713,9 +745,9 @@ export function TransactionsView({
                 onClick={() => setShowAdvancedFilters((prev) => !prev)}
                 aria-expanded={showAdvancedFilters}
                 aria-label="Tampilkan atau sembunyikan filter lanjutan"
-                className={`min-h-[48px] px-4 rounded-[12px] border inline-flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                className={`fh-press min-h-[48px] px-4 rounded-[12px] border inline-flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
                   showAdvancedFilters || advancedFilterCount > 0
-                    ? 'border-[#1D4ED8] bg-[#1D4ED8]/10 text-[#1D4ED8] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#60A5FA]'
+                    ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)] text-[var(--fh-teal)]'
                     : 'border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
                 }`}
               >
@@ -724,7 +756,7 @@ export function TransactionsView({
                   Filter Lanjutan{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 shrink-0 transition-transform ${
+                  className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
                     showAdvancedFilters ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -744,7 +776,7 @@ export function TransactionsView({
                   <Chip
                     key={opt.value}
                     selected={isActive}
-                    tone={isActive ? 'electric' : 'neutral'}
+                    tone={isActive ? 'teal' : 'neutral'}
                     onClick={() => setTypeFilter(opt.value)}
                   >
                     {opt.label}
@@ -756,7 +788,7 @@ export function TransactionsView({
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer shrink-0 ml-auto"
+                  className="fh-press min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer shrink-0 ml-auto"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Reset</span>
@@ -914,6 +946,7 @@ export function TransactionsView({
             ) : filtered.length === 0 ? (
               <div className="p-5">
                 <EmptyState
+                  illustration={<LedgerEmptySvg />}
                   title="Tidak ada transaksi yang sesuai"
                   description={
                     hasActiveFilters
@@ -927,7 +960,7 @@ export function TransactionsView({
                       {activeHasMore && (
                         <Button
                           type="button"
-                          variant="primary"
+                          variant="teal"
                           size="md"
                           disabled={activeLoadingMore}
                           onClick={() => void handleLoadMore()}
@@ -940,7 +973,7 @@ export function TransactionsView({
                           Reset Filter
                         </Button>
                       ) : (
-                        <Button type="button" size="md" onClick={onOpenQuickAdd}>
+                        <Button type="button" variant="teal" size="md" onClick={onOpenQuickAdd}>
                           <Plus className="h-4 w-4" aria-hidden="true" />
                           Catat Transaksi Pertama
                         </Button>

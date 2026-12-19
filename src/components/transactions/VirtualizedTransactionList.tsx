@@ -15,7 +15,7 @@ import {
   getApprovalStatusLabel,
   getTransactionTypeLabel,
 } from '../../utils/formatters';
-import { StatusLabel } from '../ui/DesignSystem';
+import { CategoryIconBadge, StatusLabel } from '../ui/DesignSystem';
 
 export const VIRTUALIZATION_THRESHOLD = 30;
 const DEFAULT_MOBILE_ROW_HEIGHT = 128;
@@ -91,48 +91,61 @@ function TxDirectionBadge({
   tx,
   isPos,
   isTrf,
+  categoryLabel,
 }: {
   tx: Transaction;
   isPos: boolean;
   isTrf: boolean;
+  categoryLabel: string;
 }) {
   if (isTrf) {
     return (
-      <span
-        aria-hidden="true"
-        className="h-10 w-10 rounded-[12px] bg-[#1D4ED8]/10 dark:bg-[#60A5FA]/15 text-[#1D4ED8] dark:text-[#60A5FA] inline-flex items-center justify-center shrink-0"
-      >
-        <ArrowLeftRight className="h-4 w-4" strokeWidth={2} />
-      </span>
+      <CategoryIconBadge
+        tone="teal"
+        size="md"
+        icon={<ArrowLeftRight className="h-4 w-4" strokeWidth={2} />}
+      />
     );
   }
   if (tx.type === 'ADJUSTMENT') {
     return (
-      <span
-        aria-hidden="true"
-        className="h-10 w-10 rounded-[12px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] inline-flex items-center justify-center shrink-0"
-      >
-        <SlidersHorizontal className="h-4 w-4" strokeWidth={2} />
-      </span>
+      <CategoryIconBadge
+        tone="amber"
+        size="md"
+        icon={<SlidersHorizontal className="h-4 w-4" strokeWidth={2} />}
+      />
+    );
+  }
+  if (categoryLabel) {
+    return (
+      <CategoryIconBadge
+        categoryKey={categoryLabel}
+        size="md"
+        icon={
+          isPos ? (
+            <ArrowDownLeft className="h-4 w-4" strokeWidth={2} />
+          ) : (
+            <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
+          )
+        }
+      />
     );
   }
   if (isPos) {
     return (
-      <span
-        aria-hidden="true"
-        className="h-10 w-10 rounded-[12px] bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] inline-flex items-center justify-center shrink-0"
-      >
-        <ArrowDownLeft className="h-4 w-4" strokeWidth={2} />
-      </span>
+      <CategoryIconBadge
+        tone="mint"
+        size="md"
+        icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={2} />}
+      />
     );
   }
   return (
-    <span
-      aria-hidden="true"
-      className="h-10 w-10 rounded-[12px] bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] inline-flex items-center justify-center shrink-0"
-    >
-      <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
-    </span>
+    <CategoryIconBadge
+      tone="rose"
+      size="md"
+      icon={<ArrowUpRight className="h-4 w-4" strokeWidth={2} />}
+    />
   );
 }
 
@@ -244,10 +257,15 @@ export function VirtualizedTransactionList({
                 type="button"
                 onClick={() => onSelectTx(tx)}
                 aria-label={`Lihat detail transaksi ${tx.description}, ${getTransactionTypeLabel(tx.type)}, ${signPrefix}${formatIDR(tx.amount)}`}
-                className="w-full min-h-[48px] text-left flex items-start justify-between gap-3 cursor-pointer rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-accent)]"
+                className="fh-press w-full min-h-[48px] text-left flex items-start justify-between gap-3 cursor-pointer rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-teal)]"
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <TxDirectionBadge tx={tx} isPos={isPos} isTrf={isTrf} />
+                  <TxDirectionBadge
+                    tx={tx}
+                    isPos={isPos}
+                    isTrf={isTrf}
+                    categoryLabel={formatTxCategoryLabel(tx)}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-[var(--fh-text)] break-words leading-snug">
                       {tx.description}
@@ -271,7 +289,7 @@ export function VirtualizedTransactionList({
                   <p
                     className={`text-sm font-mono tabular-nums-strict font-bold whitespace-nowrap ${
                       isTrf
-                        ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                        ? 'text-[var(--fh-teal)]'
                         : isPos
                           ? 'text-[var(--fh-mint)]'
                           : 'text-[var(--fh-coral)]'
@@ -293,7 +311,7 @@ export function VirtualizedTransactionList({
                       type="button"
                       onClick={() => onEditTx(tx)}
                       aria-label={`Edit transaksi ${tx.description}`}
-                      className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+                      className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                       <span>Edit</span>
@@ -304,7 +322,7 @@ export function VirtualizedTransactionList({
                       type="button"
                       onClick={() => onDeleteTx(tx)}
                       aria-label={`Hapus transaksi ${tx.description}`}
-                      className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 text-xs font-semibold text-[var(--fh-coral)] hover:opacity-90 transition-opacity cursor-pointer"
+                      className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 text-xs font-semibold text-[var(--fh-coral)] hover:opacity-90 transition-opacity cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                       <span>Hapus</span>
@@ -357,7 +375,12 @@ export function VirtualizedTransactionList({
                   </td>
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-3 min-w-0">
-                      <TxDirectionBadge tx={tx} isPos={isPos} isTrf={isTrf} />
+                      <TxDirectionBadge
+                        tx={tx}
+                        isPos={isPos}
+                        isTrf={isTrf}
+                        categoryLabel={formatTxCategoryLabel(tx)}
+                      />
                       <div className="min-w-0">
                         <p className="font-semibold text-[var(--fh-text)] break-words">
                           {tx.description}
@@ -386,7 +409,7 @@ export function VirtualizedTransactionList({
                     <p
                       className={`font-mono tabular-nums-strict font-bold ${
                         isTrf
-                          ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                          ? 'text-[var(--fh-teal)]'
                           : isPos
                             ? 'text-[var(--fh-mint)]'
                             : 'text-[var(--fh-coral)]'
@@ -409,7 +432,7 @@ export function VirtualizedTransactionList({
                           type="button"
                           onClick={() => onEditTx(tx)}
                           aria-label={`Edit transaksi ${tx.description}`}
-                          className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+                          className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
                         >
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -419,7 +442,7 @@ export function VirtualizedTransactionList({
                           type="button"
                           onClick={() => onDeleteTx(tx)}
                           aria-label={`Hapus transaksi ${tx.description}`}
-                          className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
+                          className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>

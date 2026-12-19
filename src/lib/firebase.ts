@@ -9,13 +9,31 @@ import {
   persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
+import { Capacitor } from '@capacitor/core';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { logAppError } from '../services/errorReporting';
 
 const app = initializeApp(firebaseConfig);
 
+function isNativeMobile(): boolean {
+  try {
+    return typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
 function createFirestoreInstance(): Firestore {
+  const transportOptions = isNativeMobile()
+    ? { experimentalAutoDetectLongPolling: true }
+    : {
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 20,
+        },
+      };
+
   try {
     return initializeFirestore(
       app,
@@ -23,25 +41,13 @@ function createFirestoreInstance(): Firestore {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: {
-          timeoutSeconds: 20,
-        },
+        ...transportOptions,
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
     try {
-      return initializeFirestore(
-        app,
-        {
-          experimentalForceLongPolling: true,
-          experimentalLongPollingOptions: {
-            timeoutSeconds: 20,
-          },
-        },
-        firebaseConfig.firestoreDatabaseId
-      );
+      return initializeFirestore(app, transportOptions, firebaseConfig.firestoreDatabaseId);
     } catch {
       return getFirestore(app, firebaseConfig.firestoreDatabaseId);
     }

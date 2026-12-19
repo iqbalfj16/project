@@ -26,6 +26,7 @@ import { getRecurringFrequencyLabel, isRecurringDue } from '../../utils/recurrin
 import { useToast } from '../ToastProvider';
 import {
   Button,
+  CategoryIconBadge,
   ConfirmDialog,
   CurrencyInput,
   EmptyState,
@@ -35,6 +36,35 @@ import {
   StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
+
+function RecurringEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <circle cx="44" cy="36" r="24" fill="var(--fh-teal-soft)" />
+      <path
+        d="M32 30H55M55 30L49 24M55 30L49 36"
+        stroke="var(--fh-teal)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M56 42H33M33 42L39 36M33 42L39 48"
+        stroke="var(--fh-mint)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 const FREQUENCIES: { value: RecurringFrequency; label: string }[] = [
   { value: 'DAILY', label: 'Harian' },
@@ -289,7 +319,7 @@ export function RecurringTransactionsPanel() {
       >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Repeat className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+            <Repeat className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
             <h2 className="font-display text-sm sm:text-base font-bold text-[var(--fh-text)]">
               Jadwal Transaksi Berulang &amp; Tagihan Tetap
             </h2>
@@ -315,6 +345,7 @@ export function RecurringTransactionsPanel() {
           {canManageFinance && (
             <Button
               type="button"
+              variant="teal"
               size="md"
               onClick={openCreateModal}
               disabled={activeAccounts.length === 0}
@@ -329,11 +360,12 @@ export function RecurringTransactionsPanel() {
       {sortedItems.length === 0 ? (
         <SurfaceCard padding="lg">
           <EmptyState
+            illustration={<RecurringEmptySvg />}
             title="Belum Ada Jadwal Transaksi Berulang"
             description="Tambahkan tagihan rutin, gaji, atau transfer tabungan bulanan agar tidak terlewat setiap siklus."
             action={
               canManageFinance && activeAccounts.length > 0 ? (
-                <Button type="button" size="md" onClick={openCreateModal}>
+                <Button type="button" variant="teal" size="md" onClick={openCreateModal}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Tambah Jadwal Pertama
                 </Button>
@@ -361,24 +393,20 @@ export function RecurringTransactionsPanel() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      aria-hidden="true"
-                      className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
-                        isIncome
-                          ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                          : isTransfer
-                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                            : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-                      }`}
-                    >
-                      {isIncome ? (
-                        <ArrowDownLeft className="h-4 w-4" />
-                      ) : isTransfer ? (
-                        <ArrowLeftRight className="h-4 w-4" />
-                      ) : (
-                        <ArrowUpRight className="h-4 w-4" />
-                      )}
-                    </span>
+                    <CategoryIconBadge
+                      size="md"
+                      categoryKey={!isTransfer ? (item.categoryName ?? '') : ''}
+                      tone={isIncome ? 'mint' : isTransfer ? 'teal' : 'rose'}
+                      icon={
+                        isIncome ? (
+                          <ArrowDownLeft className="h-4 w-4" />
+                        ) : isTransfer ? (
+                          <ArrowLeftRight className="h-4 w-4" />
+                        ) : (
+                          <ArrowUpRight className="h-4 w-4" />
+                        )
+                      }
+                    />
                     <div className="min-w-0">
                       <h3 className="font-display text-sm font-bold text-[var(--fh-text)] break-words">
                         {item.title}
@@ -396,7 +424,7 @@ export function RecurringTransactionsPanel() {
                         isIncome
                           ? 'text-[var(--fh-mint)]'
                           : isTransfer
-                            ? 'text-[var(--fh-accent)]'
+                            ? 'text-[var(--fh-teal)]'
                             : 'text-[var(--fh-coral)]'
                       }`}
                     >
@@ -438,7 +466,7 @@ export function RecurringTransactionsPanel() {
                   <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                     <Button
                       type="button"
-                      variant={due ? 'primary' : 'secondary'}
+                      variant={due ? 'teal' : 'secondary'}
                       size="md"
                       disabled={isPaused || busyId === item.id}
                       onClick={() => void handleExecuteSingle(item)}
@@ -474,7 +502,7 @@ export function RecurringTransactionsPanel() {
                       onClick={() => openEditModal(item)}
                       aria-label={`Edit jadwal ${item.title}`}
                       title="Edit jadwal & nominal"
-                      className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer disabled:opacity-50"
+                      className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -483,7 +511,7 @@ export function RecurringTransactionsPanel() {
                       disabled={busyId === item.id}
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Hapus jadwal ${item.title}`}
-                      className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer disabled:opacity-50"
+                      className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -702,7 +730,7 @@ export function RecurringTransactionsPanel() {
             >
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={saving}>
+            <Button type="submit" variant="teal" size="md" disabled={saving}>
               {saving ? 'Menyimpan...' : 'Simpan Jadwal'}
             </Button>
           </div>
@@ -922,7 +950,7 @@ export function RecurringTransactionsPanel() {
             >
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={editSaving}>
+            <Button type="submit" variant="teal" size="md" disabled={editSaving}>
               {editSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
             </Button>
           </div>

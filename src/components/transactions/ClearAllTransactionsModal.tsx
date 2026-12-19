@@ -69,9 +69,16 @@ export function ClearAllTransactionsModal({
         </div>
 
         {loadingInfo ? (
-          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-4 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-secondary)]">
-            <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" aria-hidden="true" />
-            <span>Menghitung seluruh riwayat transaksi ruang kerja...</span>
+          <div
+            className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3"
+            aria-label="Menghitung seluruh riwayat transaksi ruang kerja"
+          >
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="space-y-1.5 flex flex-col items-center">
+                <div className="fh-skeleton h-3 w-14 rounded-[6px]" />
+                <div className="fh-skeleton h-5 w-10 rounded-[8px]" />
+              </div>
+            ))}
           </div>
         ) : info ? (
           <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
@@ -116,9 +123,9 @@ export function ClearAllTransactionsModal({
               </p>
               <div className="space-y-2">
                 <label
-                  className={`min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                  className={`fh-press min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
                     revertBalances
-                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                      ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:bg-[var(--fh-surface-3)]/40'
                   }`}
                 >
@@ -128,7 +135,7 @@ export function ClearAllTransactionsModal({
                     checked={revertBalances}
                     onChange={() => onChangeRevertBalances(true)}
                     disabled={clearing}
-                    className="mt-0.5 h-5 w-5 accent-[var(--fh-accent)]"
+                    className="mt-0.5 h-5 w-5 accent-[var(--fh-teal)]"
                   />
                   <div className="text-xs space-y-0.5">
                     <p className="font-semibold text-[var(--fh-text)]">
@@ -142,9 +149,9 @@ export function ClearAllTransactionsModal({
                 </label>
 
                 <label
-                  className={`min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                  className={`fh-press min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
                     !revertBalances
-                      ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                      ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:bg-[var(--fh-surface-3)]/40'
                   }`}
                 >
@@ -154,7 +161,7 @@ export function ClearAllTransactionsModal({
                     checked={!revertBalances}
                     onChange={() => onChangeRevertBalances(false)}
                     disabled={clearing}
-                    className="mt-0.5 h-5 w-5 accent-[var(--fh-accent)]"
+                    className="mt-0.5 h-5 w-5 accent-[var(--fh-teal)]"
                   />
                   <div className="text-xs space-y-0.5">
                     <p className="font-semibold text-[var(--fh-text)]">

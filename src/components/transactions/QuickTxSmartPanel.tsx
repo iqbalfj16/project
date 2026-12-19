@@ -107,9 +107,9 @@ export function QuickTxSmartPanel({
           role="tab"
           aria-selected={smartTab === 'TEXT'}
           onClick={() => onChangeSmartTab('TEXT')}
-          className={`min-h-[48px] rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+          className={`fh-press min-h-[48px] rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
             smartTab === 'TEXT'
-              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+              ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020]'
               : 'text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)]'
           }`}
         >
@@ -121,9 +121,9 @@ export function QuickTxSmartPanel({
           role="tab"
           aria-selected={smartTab === 'VOICE'}
           onClick={() => onChangeSmartTab('VOICE')}
-          className={`min-h-[48px] rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+          className={`fh-press min-h-[48px] rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
             smartTab === 'VOICE'
-              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+              ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020]'
               : 'text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)]'
           }`}
         >
@@ -135,9 +135,9 @@ export function QuickTxSmartPanel({
           role="tab"
           aria-selected={smartTab === 'RECEIPT'}
           onClick={() => onChangeSmartTab('RECEIPT')}
-          className={`min-h-[48px] rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+          className={`fh-press min-h-[48px] rounded-[12px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
             smartTab === 'RECEIPT'
-              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
+              ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020]'
               : 'text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)]'
           }`}
         >
@@ -243,6 +243,7 @@ export function QuickTxSmartPanel({
           </div>
           <Button
             type="button"
+            variant="teal"
             size="sm"
             className="w-full"
             disabled={parsingAI || !nlInput.trim()}
@@ -309,7 +310,7 @@ export function QuickTxSmartPanel({
           ) : (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button type="button" size="sm" onClick={onStartVoiceRecording}>
+                <Button type="button" variant="teal" size="sm" onClick={onStartVoiceRecording}>
                   <Mic className="h-4 w-4" aria-hidden="true" />
                   Mulai Rekam
                 </Button>
@@ -394,7 +395,7 @@ export function QuickTxSmartPanel({
                     receiptCameraRef.current?.click();
                   }
                 }}
-                className="min-h-[84px] rounded-[12px] border border-[#1D4ED8]/30 dark:border-[#60A5FA]/35 bg-[var(--fh-accent-soft)] p-3 flex flex-col items-center justify-center gap-1.5 text-xs font-semibold text-[var(--fh-accent)] hover:opacity-90 transition-opacity cursor-pointer"
+                className="fh-press min-h-[84px] rounded-[12px] border border-teal-500/35 bg-[var(--fh-teal-soft)] p-3 flex flex-col items-center justify-center gap-1.5 text-xs font-semibold text-[var(--fh-teal)] hover:opacity-95 cursor-pointer"
               >
                 <Camera className="h-5 w-5" aria-hidden="true" />
                 <span>Foto Struk</span>

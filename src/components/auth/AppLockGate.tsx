@@ -130,18 +130,18 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
       className="fixed inset-0 z-[100] bg-[var(--fh-bg)] flex flex-col items-center justify-center p-6 select-none"
     >
       <div className="w-full max-w-xs space-y-6 text-center">
-        <div className="space-y-2">
-          <div className="h-14 w-14 rounded-[18px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] mx-auto flex items-center justify-center border border-blue-500/25">
+        <div className="space-y-2.5">
+          <div className="h-16 w-16 rounded-full bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] mx-auto flex items-center justify-center border border-[var(--fh-teal)]/30">
             {verifying || biometricBusy ? (
-              <ShieldCheck className="h-6 w-6 animate-pulse" aria-hidden="true" />
+              <ShieldCheck className="h-7 w-7 animate-pulse" aria-hidden="true" />
             ) : (
-              <Lock className="h-6 w-6" aria-hidden="true" />
+              <Lock className="h-7 w-7" aria-hidden="true" />
             )}
           </div>
-          <h1 className="font-display text-lg font-bold text-[var(--fh-text)]">
+          <h1 className="font-display text-xl font-bold text-[var(--fh-text)]">
             FINANCE HUB Terkunci
           </h1>
-          <p className="text-xs text-[var(--fh-text-muted)]">
+          <p className="text-sm text-[var(--fh-text-muted)] leading-relaxed">
             {biometricAvailable
               ? `Masukkan PIN 6 digit atau gunakan sidik jari untuk membuka sesi ${userDisplayName}`
               : `Masukkan PIN 6 digit untuk membuka sesi ${userDisplayName}`}
@@ -158,9 +158,9 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
             return (
               <span
                 key={idx}
-                className={`h-3.5 w-3.5 rounded-full transition-all duration-150 ${
+                className={`h-3.5 w-3.5 rounded-full transition-[transform,background-color,border-color] duration-150 ${
                   filled
-                    ? 'bg-[var(--fh-accent)] scale-110'
+                    ? 'bg-[var(--fh-teal)] scale-110'
                     : 'border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]'
                 }`}
               />
@@ -187,7 +187,7 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
                   onClick={() => void triggerBiometricUnlock()}
                   aria-label="Buka kunci dengan sidik jari"
                   title="Buka dengan Sidik Jari"
-                  className="min-h-[56px] rounded-[16px] border border-[#1D4ED8]/30 dark:border-[#60A5FA]/35 bg-[var(--fh-accent-soft)] flex items-center justify-center text-[var(--fh-accent)] hover:bg-[var(--fh-accent)] hover:text-white active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                  className="min-h-[56px] rounded-[16px] border border-[var(--fh-teal)]/35 bg-[var(--fh-teal-soft)] flex items-center justify-center text-[var(--fh-teal)] hover:bg-[var(--fh-teal)] hover:text-white dark:hover:text-[#0A1020] cursor-pointer disabled:opacity-50 fh-press"
                 >
                   <Fingerprint className="h-6 w-6" aria-hidden="true" />
                 </button>
@@ -200,7 +200,7 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
                   type="button"
                   onClick={handleBackspace}
                   aria-label="Hapus satu digit"
-                  className="min-h-[56px] rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] flex items-center justify-center text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] active:scale-95 transition-all cursor-pointer"
+                  className="min-h-[56px] rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] flex items-center justify-center text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] cursor-pointer fh-press"
                 >
                   <Delete className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -211,7 +211,7 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
                 key={key}
                 type="button"
                 onClick={() => handleDigit(key)}
-                className="min-h-[56px] rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface)] font-mono text-lg font-bold text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] hover:bg-[var(--fh-surface-3)] active:scale-95 transition-all cursor-pointer tabular-nums-strict"
+                className="min-h-[56px] rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface)] font-mono text-lg font-bold text-[var(--fh-text)] hover:border-[var(--fh-teal)]/45 hover:bg-[var(--fh-surface-3)] cursor-pointer tabular-nums-strict fh-press"
               >
                 {key}
               </button>
@@ -224,7 +224,7 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
             type="button"
             disabled={biometricBusy || verifying}
             onClick={() => void triggerBiometricUnlock()}
-            className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-xs font-semibold text-[var(--fh-accent)] inline-flex items-center justify-center gap-2 hover:border-[var(--fh-accent)] transition-colors cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-teal)]/35 bg-[var(--fh-teal-soft)]/50 text-xs font-semibold text-[var(--fh-teal)] inline-flex items-center justify-center gap-2 hover:border-[var(--fh-teal)] cursor-pointer disabled:opacity-50 fh-press"
           >
             <Fingerprint className="h-4 w-4" aria-hidden="true" />
             {biometricBusy ? 'Memindai Sidik Jari...' : 'Gunakan Sidik Jari'}
@@ -235,7 +235,7 @@ export function AppLockGate({ uid, userDisplayName, onUnlocked, onSignOut }: App
           <button
             type="button"
             onClick={() => void onSignOut()}
-            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] transition-colors cursor-pointer"
+            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-coral)] cursor-pointer fh-press"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             Keluar dari Akun

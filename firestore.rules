@@ -39,10 +39,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerified() && (
-        request.auth.token.email == 'iqbalfj63@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     // =========================================================
@@ -75,6 +73,16 @@ service cloud.firestore {
 
     function canApproveExpense(workspaceId) {
       return hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER', 'APPROVER']);
+    }
+
+    function workspaceDoc(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data;
+    }
+
+    function withinApprovalThreshold(workspaceId, data) {
+      return data.type != 'EXPENSE' ||
+        workspaceDoc(workspaceId).approvalThreshold <= 0 ||
+        data.amount <= workspaceDoc(workspaceId).approvalThreshold;
     }
 
     function inviteDoc(inviteCode) {
@@ -572,7 +580,15 @@ service cloud.firestore {
               incoming().role == 'OWNER' &&
               getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid
             ) ||
-            hasWorkspaceRole(workspaceId, ['SUPER_ADMIN', 'OWNER', 'ADMIN']) ||
+            hasWorkspaceRole(workspaceId, ['SUPER_ADMIN']) ||
+            (
+              hasWorkspaceRole(workspaceId, ['OWNER']) &&
+              incoming().role != 'SUPER_ADMIN'
+            ) ||
+            (
+              hasWorkspaceRole(workspaceId, ['ADMIN']) &&
+              incoming().role in ['ADMIN', 'FINANCE', 'APPROVER', 'MEMBER']
+            ) ||
             (
               memberId == request.auth.uid &&
               'inviteCode' in incoming() &&
@@ -711,7 +727,11 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (
             incoming().approvalStatus == 'PENDING' ||
-            (incoming().approvalStatus == 'APPROVED' && canManageFinance(workspaceId))
+            (
+              incoming().approvalStatus == 'APPROVED' &&
+              canManageFinance(workspaceId) &&
+              withinApprovalThreshold(workspaceId, incoming())
+            )
           );
         allow update: if isVerified() &&
           isValidId(workspaceId) &&
@@ -757,6 +777,10 @@ service cloud.firestore {
               incoming().type != 'ADJUSTMENT' &&
               canManageFinance(workspaceId) &&
               incoming().approvalStatus == 'APPROVED' &&
+              (
+                (incoming().type == existing().type && incoming().amount == existing().amount) ||
+                withinApprovalThreshold(workspaceId, incoming())
+              ) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['type', 'adjustmentDirection', 'accountId', 'toAccountId', 'categoryId', 'categoryName', 'description', 'amount', 'transactionDate', 'paymentMethod', 'referenceNumber', 'updatedAt'])
             )
           );
@@ -926,6 +950,15 @@ service cloud.firestore {
           isValidId(recurringId) &&
           isValidRecurringTransaction(incoming()) &&
           exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().accountId)) &&
+          (
+            incoming().type != 'TRANSFER' ||
+            (
+              'toAccountId' in incoming() &&
+              isValidId(incoming().toAccountId) &&
+              incoming().toAccountId != incoming().accountId &&
+              exists(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(incoming().toAccountId))
+            )
+          ) &&
           incoming().id == existing().id &&
           incoming().workspaceId == existing().workspaceId &&
           incoming().createdBy == existing().createdBy &&

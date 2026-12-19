@@ -177,6 +177,80 @@ export function summarizeTransactionsForBulkClear(
   };
 }
 
+export interface BulkClearChunk {
+  transactions: Transaction[];
+  reversals: Array<[string, number]>;
+}
+
+/**
+ * Packs deduplicated transactions into Firestore-safe chunks where every chunk carries
+ * its OWN exact balance reversals for the APPROVED transactions in that chunk.
+ * Committing deletes + reversals per chunk prevents balance drift if interrupted mid-way.
+ */
+export function buildBulkClearChunks(
+  transactions: Transaction[],
+  existingAccountIds: ReadonlySet<string>,
+  maxOpsPerBatch = 450
+): BulkClearChunk[] {
+  const unique = mergeAndDeduplicateTransactions(transactions);
+  if (unique.length === 0) return [];
+
+  const safeMax = Math.max(10, Math.min(490, maxOpsPerBatch));
+  const chunks: BulkClearChunk[] = [];
+
+  let currentTxs: Transaction[] = [];
+  let currentReversals = new Map<string, number>();
+
+  const flush = () => {
+    if (currentTxs.length === 0) return;
+    const reversals: Array<[string, number]> = [];
+    for (const [accId, val] of currentReversals.entries()) {
+      if (val !== 0) {
+        reversals.push([accId, val]);
+      }
+    }
+    chunks.push({ transactions: currentTxs, reversals });
+    currentTxs = [];
+    currentReversals = new Map<string, number>();
+  };
+
+  for (const tx of unique) {
+    const nextDeltas: Array<[string, number]> = [];
+    if (tx.approvalStatus === 'APPROVED') {
+      const deltas = computeBalanceDeltas(tx);
+      for (const [accId, delta] of deltas.entries()) {
+        if (delta !== 0 && existingAccountIds.has(accId)) {
+          nextDeltas.push([accId, -delta]);
+        }
+      }
+    }
+
+    const projectedAccounts = new Set<string>(currentReversals.keys());
+    for (const [accId] of nextDeltas) {
+      projectedAccounts.add(accId);
+    }
+
+    // Reserve 1 op slot for the final audit log write
+    const projectedOps = currentTxs.length + 1 + projectedAccounts.size + 1;
+    if (currentTxs.length > 0 && projectedOps > safeMax) {
+      flush();
+    }
+
+    currentTxs.push(tx);
+    for (const [accId, rev] of nextDeltas) {
+      const next = (currentReversals.get(accId) ?? 0) + rev;
+      if (next === 0) {
+        currentReversals.delete(accId);
+      } else {
+        currentReversals.set(accId, next);
+      }
+    }
+  }
+
+  flush();
+  return chunks;
+}
+
 /**
  * Computes validated financial summary metrics without double-counting transfers or adjustments.
  * Pending transactions are excluded from approved totals unless `includePending: true` is explicitly passed.

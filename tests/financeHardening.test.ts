@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Timestamp } from 'firebase/firestore';
 import type { Budget, FinancialAccount, Transaction } from '../src/types/finance';
 import {
+  buildBulkClearChunks,
   computeBalanceDeltas,
   computeBudgetProgress,
   computeCategoryBreakdown,
@@ -15,6 +16,7 @@ import {
   mergeAndDeduplicateTransactions,
   summarizeTransactionsForBulkClear,
 } from '../src/utils/financialCalculations';
+import { planTransactionRestore, type BackupDataPayload } from '../src/utils/encryptedBackup';
 import {
   formatDateID,
   formatIDR,
@@ -544,4 +546,180 @@ test('13. Bulk clear summary: counts statuses, deduplicates, and computes exact 
   // acc_cash applied delta: +300_000 + 50_000 - 20_000 = +330_000 => reversal = -330_000
   assert.equal(summary.netReversalByAccount.get('acc_bca'), -450_000);
   assert.equal(summary.netReversalByAccount.get('acc_cash'), -330_000);
+});
+
+test('Priority 2: buildBulkClearChunks commits exact per-chunk reversals and respects batch limits', () => {
+  const txs: Transaction[] = [];
+  for (let i = 0; i < 25; i += 1) {
+    txs.push(
+      makeTx({
+        id: `c_${String(i).padStart(2, '0')}`,
+        type: i % 3 === 0 ? 'INCOME' : 'EXPENSE',
+        accountId: i % 2 === 0 ? 'acc_bca' : 'acc_cash',
+        amount: 10_000 * (i + 1),
+        approvalStatus: i % 5 === 0 ? 'PENDING' : 'APPROVED',
+      })
+    );
+  }
+  txs.push(
+    makeTx({
+      id: 'c_missing_acc',
+      type: 'EXPENSE',
+      accountId: 'acc_deleted',
+      amount: 50_000,
+      approvalStatus: 'APPROVED',
+    })
+  );
+
+  const existingAccountIds = new Set(['acc_bca', 'acc_cash']);
+  const chunks = buildBulkClearChunks(txs, existingAccountIds, 12);
+  assert.ok(chunks.length >= 3, 'Should split into multiple chunks under batch cap');
+
+  const combinedReversals = new Map<string, number>();
+  let totalPackedTxs = 0;
+  for (const chunk of chunks) {
+    const ops = chunk.transactions.length + chunk.reversals.length + 1;
+    assert.ok(ops <= 12, `Chunk ops (${ops}) must stay within batch limit`);
+    totalPackedTxs += chunk.transactions.length;
+    for (const [accId, rev] of chunk.reversals) {
+      assert.ok(existingAccountIds.has(accId));
+      combinedReversals.set(accId, (combinedReversals.get(accId) ?? 0) + rev);
+    }
+  }
+
+  assert.equal(totalPackedTxs, txs.length);
+  const fullSummary = summarizeTransactionsForBulkClear(txs);
+  assert.equal(combinedReversals.get('acc_bca'), fullSummary.netReversalByAccount.get('acc_bca'));
+  assert.equal(combinedReversals.get('acc_cash'), fullSummary.netReversalByAccount.get('acc_cash'));
+  assert.equal(combinedReversals.has('acc_deleted'), false);
+});
+
+test('Priority 2: planTransactionRestore prevents duplicates, keeps legitimate same-day repeats, and checks accounts/sourceId', () => {
+  const accountIdMap = new Map([
+    ['src_bca', 'target_bca'],
+    ['src_cash', 'target_cash'],
+  ]);
+
+  const backupTxs: BackupDataPayload['transactions'] = [
+    // New coffee appears BEFORE existing coffee with same details
+    {
+      sourceId: 'tx_coffee_new',
+      type: 'EXPENSE',
+      accountSourceId: 'src_cash',
+      description: 'Kopi Susu',
+      amount: 15_000,
+      transactionDate: '2026-12-01',
+      approvalStatus: 'APPROVED',
+    },
+    {
+      sourceId: 'tx_coffee_existing',
+      type: 'EXPENSE',
+      accountSourceId: 'src_cash',
+      description: 'Kopi Susu',
+      amount: 15_000,
+      transactionDate: '2026-12-01',
+      approvalStatus: 'APPROVED',
+    },
+    // Same description/amount/date but DIFFERENT account -> MUST be inserted
+    {
+      type: 'EXPENSE',
+      accountSourceId: 'src_bca',
+      description: 'Kopi Susu',
+      amount: 15_000,
+      transactionDate: '2026-12-01',
+      approvalStatus: 'APPROVED',
+    },
+    // Different reference number -> MUST be inserted
+    {
+      type: 'EXPENSE',
+      accountSourceId: 'src_cash',
+      description: 'Kopi Susu',
+      amount: 15_000,
+      transactionDate: '2026-12-01',
+      referenceNumber: 'INV-002',
+      approvalStatus: 'APPROVED',
+    },
+    // Rejected / adjustment -> MUST be skipped
+    {
+      type: 'EXPENSE',
+      accountSourceId: 'src_cash',
+      description: 'Ditolak',
+      amount: 20_000,
+      transactionDate: '2026-12-01',
+      approvalStatus: 'REJECTED',
+    },
+  ];
+
+  const existing = [
+    {
+      id: 'tx_coffee_existing',
+      transactionDate: '2026-12-01',
+      type: 'EXPENSE',
+      amount: 15_000,
+      description: 'Kopi Susu',
+      accountId: 'target_cash',
+    },
+  ];
+
+  const plan = planTransactionRestore({
+    backupTransactions: backupTxs,
+    existingTransactions: existing,
+    accountIdMap,
+  });
+
+  assert.equal(plan.toInsert.length, 3);
+  assert.equal(plan.skippedCount, 2);
+  assert.deepEqual(
+    plan.toInsert.map((p) => [
+      p.srcTx.sourceId ?? '',
+      p.mappedAccountId,
+      p.srcTx.referenceNumber ?? '',
+    ]),
+    [
+      ['tx_coffee_new', 'target_cash', ''],
+      ['', 'target_bca', ''],
+      ['', 'target_cash', 'INV-002'],
+    ]
+  );
+
+  // Full second restore into workspace containing all items must skip 100%
+  const afterRestoreExisting = [
+    ...existing,
+    ...plan.toInsert.map((p, idx) => ({
+      id: p.srcTx.sourceId ?? `restored_${idx}`,
+      transactionDate: p.srcTx.transactionDate,
+      type: p.srcTx.type,
+      amount: p.srcTx.amount,
+      description: p.srcTx.description,
+      accountId: p.mappedAccountId,
+      toAccountId: p.mappedToAccountId,
+      referenceNumber: p.srcTx.referenceNumber,
+    })),
+  ];
+  const secondPlan = planTransactionRestore({
+    backupTransactions: backupTxs,
+    existingTransactions: afterRestoreExisting,
+    accountIdMap,
+  });
+  assert.equal(secondPlan.toInsert.length, 0);
+  assert.equal(secondPlan.skippedCount, backupTxs.length);
+});
+
+test('Priority 2 static invariants: backup removes 2000 limit, fetches authoritative state, and respects approvalThreshold', () => {
+  const backupSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/services/backupService.ts'),
+    'utf8'
+  );
+  assert.doesNotMatch(backupSrc, /limit\(2000\)/);
+  assert.match(backupSrc, /fetchAllWorkspaceTransactions\(/);
+  assert.match(backupSrc, /planTransactionRestore\(/);
+  assert.match(backupSrc, /effectiveApprovalThreshold/);
+  assert.match(backupSrc, /forcePending:\s*srcTx\.approvalStatus === 'PENDING'/);
+
+  const txSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/services/transactionService.ts'),
+    'utf8'
+  );
+  assert.match(txSrc, /buildBulkClearChunks\(/);
+  assert.match(txSrc, /for \(const \[accId, net\] of chunk\.reversals\)/);
 });

@@ -293,6 +293,39 @@ test('Step 2 Beranda: DashboardView enforces exact section order, hideable balan
   for (const src of [dashSrc, allowanceSrc, chartsSrc]) {
     assert.equal(/text-\[(?:9|10|11)px\]/.test(src), false);
   }
+
+  // Priority 3: beginner quick-start prompt on zero transactions + starter wallet seeding after batch.commit()
+  assert.ok(dashSrc.includes('Langkah Awal: Catat Transaksi Pertama'));
+  assert.ok(dashSrc.includes('Catat Sekarang'));
+  const wsServiceSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/services/workspaceService.ts'),
+    'utf8'
+  );
+  assert.ok(wsServiceSrc.includes('seedStarterPersonalWalletAndCategories'));
+  assert.ok(wsServiceSrc.includes("name: 'Dompet Tunai'"));
+  const commitIdx = wsServiceSrc.indexOf('await batch.commit();');
+  const seedCallIdx = wsServiceSrc.indexOf(
+    'await seedStarterPersonalWalletAndCategories(workspaceId, user);'
+  );
+  assert.ok(
+    commitIdx > 0 && seedCallIdx > commitIdx,
+    'Starter seeding must run after batch.commit() so members/{uid} exists for Firestore rules'
+  );
+
+  // Priority 5: Mode Sederhana toggle & lightweight DashboardView mode
+  const simpleModeSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/utils/simpleMode.ts'),
+    'utf8'
+  );
+  assert.ok(simpleModeSrc.includes('fh_simple_mode'));
+  assert.ok(simpleModeSrc.includes('useSimpleMode'));
+  assert.ok(dashSrc.includes('Mode Sederhana aktif'));
+  assert.ok(dashSrc.includes('Tampilkan Grafik'));
+  const profileSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/profile/ProfileSettingsView.tsx'),
+    'utf8'
+  );
+  assert.ok(profileSrc.includes('Mode Sederhana (Pemula)'));
 });
 
 test('Step 3 Catat Transaksi: QuickTransactionModal enforces large nominal, inline category chips, account/date, text/voice/receipt tabs, mandatory AI confirmation, and always-visible Simpan button', () => {

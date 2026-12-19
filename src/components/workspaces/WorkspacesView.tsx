@@ -112,6 +112,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
     memberRole,
     members,
     auditLogs,
+    refreshAuditLogs,
     workspaceSyncError,
     lastSyncedAt,
     resyncWorkspace,
@@ -148,6 +149,12 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
   useEffect(() => {
     setSectionFilter(initialSection);
   }, [initialSection]);
+
+  useEffect(() => {
+    if (activeWorkspaceId && (sectionFilter === 'ALL' || sectionFilter === 'AUDIT')) {
+      void refreshAuditLogs();
+    }
+  }, [activeWorkspaceId, sectionFilter, refreshAuditLogs]);
 
   // Join workspace via invite state
   const [showJoinPanel, setShowJoinPanel] = useState(Boolean(initialPendingInvite));
@@ -652,7 +659,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
           <SectionHeader
             title="Gabung Ruang Kerja Keluarga / Tim"
             subtitle="Tempel kode undangan, tautan, atau seluruh pesan undangan WhatsApp agar data keuangan langsung tersinkronisasi"
-            action={<Users className="h-4 w-4 text-[var(--fh-accent)]" />}
+            action={<Users className="h-4 w-4 text-[var(--fh-teal)]" />}
             className="mb-4"
           />
 
@@ -701,7 +708,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
             <div className="mt-4 rounded-[16px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Chip size="sm" tone="electric">
+                  <Chip size="sm" tone="teal">
                     {getWorkspaceTypeLabel(invitePreview.workspaceType)}
                   </Chip>
                   <Chip size="sm" tone="gold">
@@ -815,7 +822,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
               >
                 Batal
               </Button>
-              <Button type="submit" size="md" disabled={submitting}>
+              <Button type="submit" variant="teal" size="md" disabled={submitting}>
                 {submitting ? 'Membuat...' : 'Buat Ruang Kerja'}
               </Button>
             </div>
@@ -834,16 +841,16 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
                 key={ws.workspaceId}
                 type="button"
                 onClick={() => void switchWorkspace(ws.workspaceId)}
-                className={`text-left rounded-[16px] p-5 transition-all cursor-pointer min-h-[112px] ${
+                className={`fh-press text-left rounded-[16px] p-5 transition-all cursor-pointer min-h-[112px] ${
                   isActive
-                    ? 'fh-surface-hero text-white border border-[#60A5FA]/50'
+                    ? 'fh-surface-hero text-white border border-[#2DD4BF]/50'
                     : 'fh-surface-card hover:border-[var(--fh-border-strong)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`text-xs font-medium ${
-                      isActive ? 'text-[#93C5FD]' : 'text-[var(--fh-text-muted)]'
+                      isActive ? 'text-[#99F6E4]' : 'text-[var(--fh-text-muted)]'
                     }`}
                   >
                     {getWorkspaceTypeLabel(ws.type)} ·{' '}
@@ -933,7 +940,13 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
               </select>
             </div>
             <div className="sm:col-span-3">
-              <Button type="submit" size="md" className="w-full" disabled={creatingInvite}>
+              <Button
+                type="submit"
+                variant="teal"
+                size="md"
+                className="w-full"
+                disabled={creatingInvite}
+              >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {creatingInvite ? 'Membuat...' : 'Buat Kode Undangan'}
               </Button>
@@ -1024,7 +1037,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
                         <>
                           <Button
                             type="button"
-                            variant="primary"
+                            variant="teal"
                             size="md"
                             disabled={busy}
                             onClick={() => void handleShareInvite(inv)}
@@ -1395,7 +1408,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
             >
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={savingWs}>
+            <Button type="submit" variant="teal" size="md" disabled={savingWs}>
               {savingWs ? 'Menyimpan...' : 'Simpan Perubahan'}
             </Button>
           </div>

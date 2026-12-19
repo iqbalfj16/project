@@ -524,7 +524,7 @@ export function FinanceAIView() {
             {isOnline && backendReady ? (
               <StatusLabel tone="mint" label="Online · Gemini AI Siap" />
             ) : isOnline ? (
-              <StatusLabel tone="electric" label="Online · Analisis Lokal Cerdas" />
+              <StatusLabel tone="teal" label="Online · Analisis Lokal Cerdas" />
             ) : (
               <StatusLabel tone="amber" label="Offline · Analisis Lokal Cerdas" />
             )}
@@ -657,7 +657,7 @@ export function FinanceAIView() {
         {messages.length === 0 ? (
           <div className="space-y-4 py-2">
             <div className="flex items-center gap-2 font-display text-sm font-bold text-[var(--fh-text)]">
-              <Sparkles className="h-4 w-4 text-[var(--fh-accent)] shrink-0" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-[var(--fh-teal)] shrink-0" aria-hidden="true" />
               <span>Ajukan Pertanyaan Analisis Keuangan</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -666,7 +666,7 @@ export function FinanceAIView() {
                   key={q}
                   type="button"
                   onClick={() => void askAI(q)}
-                  className="min-h-[48px] text-left rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 p-3.5 text-xs font-medium text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)] hover:text-[var(--fh-text)] hover:border-[var(--fh-border-strong)] transition-colors cursor-pointer"
+                  className="fh-press min-h-[48px] text-left rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/70 p-3.5 text-xs font-medium text-[var(--fh-text-secondary)] hover:bg-[var(--fh-teal-soft)]/45 hover:text-[var(--fh-text)] hover:border-[var(--fh-teal)]/40 transition-colors cursor-pointer"
                 >
                   {q}
                 </button>
@@ -683,7 +683,7 @@ export function FinanceAIView() {
                 <div
                   className={`max-w-[88%] sm:max-w-[85%] rounded-[16px] px-4 py-3 text-sm whitespace-pre-wrap break-words leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] font-medium'
+                      ? 'bg-[var(--fh-teal)] text-white dark:text-[#0A1020] font-medium'
                       : m.isError
                         ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border border-rose-500/25'
                         : 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border)]'
@@ -694,8 +694,9 @@ export function FinanceAIView() {
               </div>
             ))}
             {loading && (
-              <div className="text-xs text-[var(--fh-text-secondary)]">
-                FINANCE AI sedang menganalisis data ruang kerja Anda...
+              <div className="space-y-2 py-1" aria-label="FINANCE AI sedang menganalisis">
+                <div className="fh-skeleton h-4 w-3/5 rounded-[8px]" />
+                <div className="fh-skeleton h-4 w-2/5 rounded-[8px]" />
               </div>
             )}
           </div>
@@ -713,7 +714,7 @@ export function FinanceAIView() {
             placeholder="Tanyakan arus kas, pengeluaran, atau anggaran..."
             className={`${FH_INPUT_CLASS} flex-1 min-w-0`}
           />
-          <Button type="submit" size="md" disabled={loading || !question.trim()}>
+          <Button type="submit" variant="teal" size="md" disabled={loading || !question.trim()}>
             <Send className="h-4 w-4" aria-hidden="true" />
             <span>Kirim</span>
           </Button>

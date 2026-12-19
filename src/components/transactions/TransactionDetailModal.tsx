@@ -14,7 +14,7 @@ import {
   getApprovalStatusLabel,
   getTransactionTypeLabel,
 } from '../../utils/formatters';
-import { Button, ModalShell, StatusLabel } from '../ui/DesignSystem';
+import { Button, CategoryIconBadge, ModalShell, StatusLabel } from '../ui/DesignSystem';
 
 interface TransactionDetailModalProps {
   transaction: Transaction | null;
@@ -58,33 +58,49 @@ export function TransactionDetailModal({
           {(() => {
             const { isPos, isTrf } = getAmountDisplayMeta(transaction);
             const signPrefix = isTrf ? '' : isPos ? '+' : '-';
+            const categoryLabel = formatTxCategoryLabel(transaction);
+            const heroToneClass = isTrf
+              ? 'border-[var(--fh-teal)]/25 bg-[var(--fh-teal-soft)]/55'
+              : transaction.type === 'ADJUSTMENT'
+                ? 'border-amber-500/25 bg-[var(--fh-amber-soft)]/60'
+                : isPos
+                  ? 'border-emerald-500/25 bg-[var(--fh-mint-soft)]/55'
+                  : 'border-rose-500/25 bg-[var(--fh-coral-soft)]/55';
+            const badgeIcon = isTrf ? (
+              <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
+            ) : transaction.type === 'ADJUSTMENT' ? (
+              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+            ) : isPos ? (
+              <ArrowDownLeft className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
+            );
             return (
-              <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-4 text-center space-y-1.5">
-                <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[var(--fh-text-secondary)]">
-                  {isTrf ? (
-                    <ArrowLeftRight
-                      className="h-4 w-4 text-[#1D4ED8] dark:text-[#60A5FA]"
-                      aria-hidden="true"
-                    />
-                  ) : transaction.type === 'ADJUSTMENT' ? (
-                    <SlidersHorizontal
-                      className="h-4 w-4 text-[var(--fh-amber)]"
-                      aria-hidden="true"
-                    />
-                  ) : isPos ? (
-                    <ArrowDownLeft className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
-                  ) : (
-                    <ArrowUpRight className="h-4 w-4 text-[var(--fh-coral)]" aria-hidden="true" />
-                  )}
-                  <span>
-                    {getTransactionTypeLabel(transaction.type)} (
-                    {isTrf ? 'Transfer' : isPos ? 'Dana Masuk' : 'Dana Keluar'})
-                  </span>
+              <div className={`rounded-[20px] border p-5 text-center space-y-2 ${heroToneClass}`}>
+                <div className="flex justify-center">
+                  <CategoryIconBadge
+                    size="lg"
+                    tone={
+                      isTrf
+                        ? 'teal'
+                        : transaction.type === 'ADJUSTMENT'
+                          ? 'amber'
+                          : isPos
+                            ? 'mint'
+                            : 'rose'
+                    }
+                    categoryKey={!isTrf && transaction.type !== 'ADJUSTMENT' ? categoryLabel : ''}
+                    icon={badgeIcon}
+                  />
                 </div>
+                <p className="text-xs font-semibold text-[var(--fh-text-secondary)]">
+                  {getTransactionTypeLabel(transaction.type)} (
+                  {isTrf ? 'Transfer' : isPos ? 'Dana Masuk' : 'Dana Keluar'})
+                </p>
                 <p
-                  className={`font-display text-2xl sm:text-3xl font-bold font-mono tabular-nums-strict ${
+                  className={`font-display text-3xl font-bold font-mono tabular-nums-strict ${
                     isTrf
-                      ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                      ? 'text-[var(--fh-teal)]'
                       : isPos
                         ? 'text-[var(--fh-mint)]'
                         : 'text-[var(--fh-coral)]'
@@ -100,7 +116,7 @@ export function TransactionDetailModal({
             );
           })()}
 
-          <div className="divide-y divide-[var(--fh-border)] text-xs sm:text-sm">
+          <div className="rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)]/60 px-4 divide-y divide-[var(--fh-border)] text-xs sm:text-sm">
             <div className="py-3 flex items-center justify-between gap-4">
               <span className="text-[var(--fh-text-secondary)]">Status</span>
               <StatusLabel
@@ -220,7 +236,7 @@ export function TransactionDetailModal({
                 Hapus
               </Button>
             )}
-            <Button type="button" variant="primary" size="md" onClick={onClose}>
+            <Button type="button" variant="teal" size="md" onClick={onClose}>
               Tutup
             </Button>
           </div>

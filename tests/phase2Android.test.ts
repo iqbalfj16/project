@@ -148,4 +148,11 @@ test('GitHub Actions Android release workflow enforces lint, rules ESLint, tests
   assert.match(workflow, /emulators:exec --only firestore/);
   assert.match(workflow, /build-tools;36\.0\.0/);
   assert.match(workflow, /grep -rnIE .*GEMINI_API_KEY.*dist\/assets/);
+  assert.doesNotMatch(workflow, /FinanceHubRelease2026/);
+  assert.doesNotMatch(workflow, /SIGNING_MODE=ephemeral/);
+  assert.match(workflow, /ANDROID_KEYSTORE_BASE64/);
+  assert.match(workflow, /ANDROID_KEYSTORE_PASSWORD/);
+  assert.match(workflow, /ANDROID_KEY_ALIAS/);
+  assert.match(workflow, /ANDROID_KEY_PASSWORD/);
+  assert.match(workflow, /SIGNING_MODE=persistent/);
 });

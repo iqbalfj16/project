@@ -241,6 +241,12 @@ test('Static security audit: Android manifest, Storage rules, Firestore rules, a
   assert.match(firestoreRules, /allow read, write: if false;/);
   assert.match(firestoreRules, /allow update: if false;/);
   assert.match(firestoreRules, /isWorkspaceAdmin\(workspaceId\)/);
+  assert.doesNotMatch(firestoreRules, /iqbalfj63@gmail\.com/);
+  assert.match(firestoreRules, /function withinApprovalThreshold\(/);
+  assert.match(
+    firestoreRules,
+    /incoming\(\)\.role in \['ADMIN', 'FINANCE', 'APPROVER', 'MEMBER'\]/
+  );
 
   const apiClientSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/apiClient.ts'), 'utf8');
   assert.doesNotMatch(apiClientSrc, /localStorage\.setItem/);

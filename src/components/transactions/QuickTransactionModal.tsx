@@ -83,7 +83,7 @@ import {
   type KeypadToken,
 } from '../../utils/transactionEntry';
 import { useToast } from '../ToastProvider';
-import { Button, FH_INPUT_CLASS, FH_SELECT_CLASS } from '../ui/DesignSystem';
+import { Button, CategoryIconBadge, FH_INPUT_CLASS, FH_SELECT_CLASS } from '../ui/DesignSystem';
 import { QuickTxCalculatorPanel } from './QuickTxCalculatorPanel';
 import { QuickTxSmartPanel, type SmartToolTab } from './QuickTxSmartPanel';
 
@@ -1314,9 +1314,9 @@ export function QuickTransactionModal({
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
-      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fh-backdrop-enter fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-[520px] rounded-t-[16px] sm:rounded-[16px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
+      <div className="fh-sheet-enter w-full sm:max-w-[520px] rounded-t-[20px] sm:rounded-[20px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-400/40 dark:bg-slate-600" />
@@ -1397,9 +1397,9 @@ export function QuickTransactionModal({
                 type="button"
                 onClick={() => setActivePanel('KEYPAD')}
                 aria-pressed={activePanel !== 'SMART'}
-                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
                   activePanel !== 'SMART'
-                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
                     : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                 }`}
               >
@@ -1414,9 +1414,9 @@ export function QuickTransactionModal({
                   setActivePanel('SMART');
                 }}
                 aria-pressed={activePanel === 'SMART' && smartTab === 'TEXT'}
-                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
                   activePanel === 'SMART' && smartTab === 'TEXT'
-                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
                     : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                 }`}
               >
@@ -1431,9 +1431,9 @@ export function QuickTransactionModal({
                   setActivePanel('SMART');
                 }}
                 aria-pressed={activePanel === 'SMART' && smartTab === 'VOICE'}
-                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
                   activePanel === 'SMART' && smartTab === 'VOICE'
-                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
                     : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                 }`}
               >
@@ -1448,9 +1448,9 @@ export function QuickTransactionModal({
                   setActivePanel('SMART');
                 }}
                 aria-pressed={activePanel === 'SMART' && smartTab === 'RECEIPT'}
-                className={`min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
                   activePanel === 'SMART' && smartTab === 'RECEIPT'
-                    ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
                     : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                 }`}
               >
@@ -1631,27 +1631,34 @@ export function QuickTransactionModal({
                 onClick={() => {
                   if (activePanel !== 'KEYPAD') setActivePanel('KEYPAD');
                 }}
-                className={`rounded-[16px] border px-4 py-3.5 transition-colors cursor-pointer ${
+                className={`rounded-[20px] border px-4 py-4 transition-colors cursor-pointer ${
                   activePanel === 'KEYPAD'
-                    ? 'border-[#1D4ED8]/45 dark:border-[#60A5FA]/45 bg-[var(--fh-accent-soft)]'
+                    ? type === 'TRANSFER'
+                      ? 'border-blue-500/40 bg-[var(--fh-accent-soft)]'
+                      : isInflow
+                        ? 'border-emerald-500/40 bg-[var(--fh-mint-soft)]'
+                        : 'border-rose-500/35 bg-[var(--fh-coral-soft)]'
                     : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
                 }`}
               >
                 <div className="flex items-center gap-3.5">
-                  <div
-                    style={heroColorStyle}
-                    className={`h-12 w-12 rounded-[12px] flex items-center justify-center shrink-0 ${
-                      heroColorStyle
-                        ? ''
-                        : isInflow
-                          ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                          : type === 'TRANSFER'
-                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                            : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-                    }`}
-                  >
-                    <CategoryGlyphIcon categoryName={selectedCategory?.name} txType={type} />
-                  </div>
+                  {heroColorStyle ? (
+                    <div
+                      style={heroColorStyle}
+                      className="h-12 w-12 rounded-full flex items-center justify-center shrink-0"
+                    >
+                      <CategoryGlyphIcon categoryName={selectedCategory?.name} txType={type} />
+                    </div>
+                  ) : (
+                    <CategoryIconBadge
+                      categoryKey={selectedCategory?.name || type}
+                      tone={type === 'TRANSFER' ? 'blue' : isInflow ? 'mint' : 'rose'}
+                      size="lg"
+                      icon={
+                        <CategoryGlyphIcon categoryName={selectedCategory?.name} txType={type} />
+                      }
+                    />
+                  )}
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -1703,7 +1710,7 @@ export function QuickTransactionModal({
                             e.stopPropagation();
                             handleEvaluateExpression();
                           }}
-                          className="min-h-[48px] px-3 rounded-[12px] bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold cursor-pointer"
+                          className="fh-press min-h-[48px] px-3 rounded-[12px] bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold cursor-pointer"
                         >
                           = Hitung
                         </button>
@@ -1753,7 +1760,7 @@ export function QuickTransactionModal({
                       onClick={() =>
                         setActivePanel((p) => (p === 'CATEGORY' ? 'KEYPAD' : 'CATEGORY'))
                       }
-                      className="min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)] cursor-pointer"
+                      className="fh-press min-h-[48px] px-2.5 rounded-[12px] text-xs font-semibold text-[var(--fh-teal)] hover:bg-[var(--fh-teal-soft)] cursor-pointer"
                     >
                       {activePanel === 'CATEGORY' ? 'Tutup Semua' : 'Semua Kategori'}
                     </button>
@@ -1771,15 +1778,25 @@ export function QuickTransactionModal({
                           type="button"
                           onClick={() => setCategoryId(isSelected ? '' : cat.id)}
                           aria-pressed={isSelected}
-                          className={`min-h-[48px] px-3.5 rounded-[12px] border inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          className={`fh-press min-h-[48px] pl-2 pr-3.5 rounded-[12px] border inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                             isSelected
-                              ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] border-transparent'
+                              ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
                               : 'bg-[var(--fh-surface-1)] text-[var(--fh-text)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                           }`}
                         >
-                          <CategoryGlyphIcon categoryName={cat.name} txType={type} />
+                          {isSelected ? (
+                            <span className="h-7 w-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            </span>
+                          ) : (
+                            <CategoryIconBadge
+                              categoryKey={cat.name}
+                              size="sm"
+                              className="!h-7 !w-7 [&_svg]:h-3.5 [&_svg]:w-3.5"
+                              icon={<CategoryGlyphIcon categoryName={cat.name} txType={type} />}
+                            />
+                          )}
                           <span>{cat.name}</span>
-                          {isSelected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
                         </button>
                       );
                     })}
@@ -1789,7 +1806,7 @@ export function QuickTransactionModal({
                         setCreatingCategory(true);
                         setActivePanel('CATEGORY');
                       }}
-                      className="min-h-[48px] px-3.5 rounded-[12px] border border-dashed border-[#1D4ED8]/45 dark:border-[#60A5FA]/45 bg-[var(--fh-accent-soft)] text-xs font-semibold text-[var(--fh-accent)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="fh-press min-h-[48px] px-3.5 rounded-[12px] border border-dashed border-teal-600/45 dark:border-teal-400/45 bg-[var(--fh-teal-soft)] text-xs font-semibold text-[var(--fh-teal)] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>Baru</span>
@@ -2050,15 +2067,18 @@ export function QuickTransactionModal({
                               setCategoryId(cat.id);
                               setActivePanel('KEYPAD');
                             }}
-                            className={`min-h-[56px] rounded-[12px] border px-3 py-2 flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                            className={`fh-press min-h-[56px] rounded-[12px] border px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer ${
                               isSelected
-                                ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold'
+                                ? 'border-teal-500/45 bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] font-bold'
                                 : 'border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text)] hover:border-[var(--fh-border-strong)]'
                             }`}
                           >
-                            <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-surface-3)] flex items-center justify-center shrink-0">
-                              <CategoryGlyphIcon categoryName={cat.name} txType={type} />
-                            </span>
+                            <CategoryIconBadge
+                              categoryKey={cat.name}
+                              size="sm"
+                              className="[&_svg]:h-4 [&_svg]:w-4"
+                              icon={<CategoryGlyphIcon categoryName={cat.name} txType={type} />}
+                            />
                             <span className="text-xs font-semibold leading-tight line-clamp-2 break-words flex-1">
                               {cat.name}
                             </span>
@@ -2069,12 +2089,12 @@ export function QuickTransactionModal({
                       <button
                         type="button"
                         onClick={() => setCreatingCategory(true)}
-                        className="min-h-[56px] rounded-[12px] border border-dashed border-[#1D4ED8]/50 dark:border-[#60A5FA]/50 bg-[var(--fh-accent-soft)]/50 px-3 py-2 flex items-center gap-2.5 text-left hover:bg-[var(--fh-accent-soft)] transition-colors cursor-pointer"
+                        className="fh-press min-h-[56px] rounded-[12px] border border-dashed border-teal-600/45 dark:border-teal-400/45 bg-[var(--fh-teal-soft)]/60 px-3 py-2 flex items-center gap-2.5 text-left hover:bg-[var(--fh-teal-soft)] cursor-pointer"
                       >
-                        <span className="h-8 w-8 rounded-[10px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
+                        <span className="h-9 w-9 rounded-full bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] flex items-center justify-center shrink-0">
                           <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                         </span>
-                        <span className="text-xs font-semibold text-[var(--fh-accent)]">
+                        <span className="text-xs font-semibold text-[var(--fh-teal)]">
                           Kategori Baru
                         </span>
                       </button>
@@ -2419,6 +2439,7 @@ export function QuickTransactionModal({
                     </Button>
                     <Button
                       type="submit"
+                      variant="teal"
                       className="flex-1"
                       disabled={submitting || evaluatedAmount <= 0}
                     >
@@ -2443,6 +2464,7 @@ export function QuickTransactionModal({
                     </Button>
                     <Button
                       type="submit"
+                      variant="teal"
                       className="flex-1"
                       disabled={
                         submitting ||

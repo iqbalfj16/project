@@ -659,7 +659,7 @@ export function BudgetJarEditorModal({
               type="checkbox"
               checked={jarSyncMonthlyBudgets}
               onChange={(e) => onChangeSyncMonthlyBudgets(e.target.checked)}
-              className="h-5 w-5 rounded accent-[var(--fh-accent)] shrink-0"
+              className="h-5 w-5 rounded accent-[var(--fh-teal)] shrink-0"
             />
             <span className="text-[var(--fh-text-secondary)] leading-relaxed">
               Sekaligus perbarui batas{' '}
@@ -673,7 +673,7 @@ export function BudgetJarEditorModal({
           <button
             type="button"
             onClick={onOpenWizard}
-            className="min-h-[48px] px-2 rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer"
+            className="fh-press min-h-[48px] px-2 rounded-[12px] text-xs font-semibold text-[var(--fh-teal)] hover:underline cursor-pointer"
           >
             Buka Panduan 5 Langkah →
           </button>
@@ -681,7 +681,7 @@ export function BudgetJarEditorModal({
             <Button type="button" variant="secondary" size="md" onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={saving}>
+            <Button type="submit" variant="teal" size="md" disabled={saving}>
               {saving ? 'Menyimpan...' : 'Simpan Isi Toples'}
             </Button>
           </div>

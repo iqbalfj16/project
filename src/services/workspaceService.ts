@@ -42,6 +42,7 @@ export {
   createTransactionRecord,
   deleteAllTransactionsRecord,
   deleteTransactionRecord,
+  fetchAllWorkspaceTransactions,
   fetchTransactionsInDateRange,
   fetchTransactionsPage,
   fetchWorkspaceTransactionsCount,
@@ -245,6 +246,12 @@ export async function ensureUserProfileAndWorkspace(
     handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
   }
 
+  try {
+    await seedStarterPersonalWalletAndCategories(workspaceId, user);
+  } catch {
+    // Non-fatal if starter wallet/category seeding fails offline
+  }
+
   await writeAuditLog(
     workspaceId,
     user.uid,
@@ -381,9 +388,13 @@ export async function createWorkspaceRecord(
   }
 
   try {
-    await seedIndonesianDefaultCategories(workspaceId, user);
+    if (payload.type === 'PERSONAL') {
+      await seedStarterPersonalWalletAndCategories(workspaceId, user);
+    } else {
+      await seedIndonesianDefaultCategories(workspaceId, user);
+    }
   } catch {
-    // Non-fatal if category seeding fails offline
+    // Non-fatal if starter seeding fails offline
   }
 
   try {
@@ -949,23 +960,77 @@ export async function reconcileAccountBalanceRecord(
   }
 }
 
+const DEFAULT_INDONESIAN_CATEGORIES: Array<{
+  name: string;
+  type: CategoryType;
+  icon: string;
+  color: string;
+}> = [
+  { name: 'Gaji & Honor', type: 'INCOME', icon: '💼', color: '#16A36A' },
+  { name: 'Pendapatan Usaha', type: 'INCOME', icon: '🏪', color: '#0D9488' },
+  { name: 'Makanan & Minuman', type: 'EXPENSE', icon: '🍽️', color: '#EA580C' },
+  { name: 'Transportasi', type: 'EXPENSE', icon: '🚗', color: '#2563EB' },
+  { name: 'Hunian & Utilitas', type: 'EXPENSE', icon: '🏠', color: '#7C3AED' },
+  { name: 'Operasional Bisnis', type: 'EXPENSE', icon: '⚙️', color: '#14213D' },
+  { name: 'Kesehatan', type: 'EXPENSE', icon: '🩺', color: '#DC2626' },
+  { name: 'Lainnya', type: 'EXPENSE', icon: '📦', color: '#64748B' },
+];
+
+/**
+ * Seeds 1 starter CASH account ("Dompet Tunai") + 8 Indonesian starter categories
+ * (9 docs total, single batch) ONCE immediately after a new personal workspace is created.
+ * Must run after members/{uid} commits so Firestore RBAC rules allow creation.
+ */
+export async function seedStarterPersonalWalletAndCategories(
+  workspaceId: string,
+  user: User
+): Promise<void> {
+  const batch = writeBatch(db);
+  const accId = generateSafeId('acc');
+
+  batch.set(doc(db, 'workspaces', workspaceId, 'accounts', accId), {
+    id: accId,
+    workspaceId,
+    name: 'Dompet Tunai',
+    accountType: 'CASH' as AccountType,
+    initialBalance: 0,
+    currentBalance: 0,
+    currency: 'IDR',
+    ownerId: user.uid,
+    status: 'ACTIVE',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  for (const item of DEFAULT_INDONESIAN_CATEGORIES) {
+    const catId = generateSafeId('cat');
+    batch.set(doc(db, 'workspaces', workspaceId, 'categories', catId), {
+      id: catId,
+      workspaceId,
+      name: item.name,
+      type: item.type,
+      icon: item.icon,
+      color: item.color,
+      isActive: true,
+      createdBy: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/accounts`);
+  }
+}
+
 export async function seedIndonesianDefaultCategories(
   workspaceId: string,
   user: User
 ): Promise<void> {
-  const defaults: Array<{ name: string; type: CategoryType; icon: string; color: string }> = [
-    { name: 'Gaji & Honor', type: 'INCOME', icon: '💼', color: '#16A36A' },
-    { name: 'Pendapatan Usaha', type: 'INCOME', icon: '🏪', color: '#0D9488' },
-    { name: 'Makanan & Minuman', type: 'EXPENSE', icon: '🍽️', color: '#EA580C' },
-    { name: 'Transportasi', type: 'EXPENSE', icon: '🚗', color: '#2563EB' },
-    { name: 'Hunian & Utilitas', type: 'EXPENSE', icon: '🏠', color: '#7C3AED' },
-    { name: 'Operasional Bisnis', type: 'EXPENSE', icon: '⚙️', color: '#14213D' },
-    { name: 'Kesehatan', type: 'EXPENSE', icon: '🩺', color: '#DC2626' },
-    { name: 'Lainnya', type: 'EXPENSE', icon: '📦', color: '#64748B' },
-  ];
-
   const batch = writeBatch(db);
-  for (const item of defaults) {
+  for (const item of DEFAULT_INDONESIAN_CATEGORIES) {
     const catId = generateSafeId('cat');
     batch.set(doc(db, 'workspaces', workspaceId, 'categories', catId), {
       id: catId,

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Bell,
   CheckCheck,
   ChevronRight,
   Info,
@@ -19,6 +18,28 @@ import {
   type NotificationReadState,
 } from '../../utils/notificationEngine';
 import { Button, EmptyState, PageHeader, StatusLabel, SurfaceCard } from '../ui/DesignSystem';
+
+function NotifEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <circle cx="44" cy="36" r="24" fill="var(--fh-teal-soft)" />
+      <path
+        d="M44 19a10 10 0 0 0-10 10v6l-3 5h26l-3-5v-6a10 10 0 0 0-10-10Z"
+        fill="var(--fh-teal)"
+        fillOpacity="0.8"
+      />
+      <circle cx="44" cy="45" r="3" fill="var(--fh-teal)" />
+      <circle cx="57" cy="22" r="5" fill="var(--fh-mint)" />
+    </svg>
+  );
+}
 
 interface NotificationsViewProps {
   onNavigate: (page: AppPage) => void;
@@ -155,7 +176,7 @@ export function NotificationsView({
       {visibleNotifications.length === 0 ? (
         <SurfaceCard padding="lg">
           <EmptyState
-            icon={<Bell className="h-6 w-6 text-[var(--fh-mint)]" />}
+            illustration={<NotifEmptySvg />}
             title="Semua Kondisi Keuangan Terpantau Aman"
             description="Tidak ada tagihan jatuh tempo, anggaran kritis, atau transaksi tertunda saat ini."
           />
@@ -175,7 +196,7 @@ export function NotificationsView({
                 ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
                 : notif.severity === 'warning'
                   ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
-                  : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
+                  : 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)]';
 
             return (
               <SurfaceCard
@@ -187,7 +208,7 @@ export function NotificationsView({
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div
-                    className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${iconBoxClass}`}
+                    className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${iconBoxClass}`}
                   >
                     <SeverityIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                   </div>
@@ -197,7 +218,7 @@ export function NotificationsView({
                         {notif.title}
                       </h3>
                       {!isRead ? (
-                        <StatusLabel tone="electric" label="Baru" />
+                        <StatusLabel tone="teal" label="Baru" />
                       ) : (
                         <StatusLabel tone="neutral" label="Dibaca" />
                       )}
@@ -211,7 +232,7 @@ export function NotificationsView({
                 <div className="flex items-center gap-2 shrink-0 justify-end">
                   <Button
                     type="button"
-                    variant={isRead ? 'secondary' : 'primary'}
+                    variant={isRead ? 'secondary' : 'teal'}
                     size="md"
                     onClick={() => {
                       markAsRead(notif.id);
@@ -225,7 +246,7 @@ export function NotificationsView({
                     type="button"
                     onClick={() => dismissOne(notif.id)}
                     aria-label={`Sembunyikan notifikasi: ${notif.title}`}
-                    className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+                    className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>

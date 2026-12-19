@@ -643,3 +643,169 @@ test('13. Workspace invite creation, atomic join, role-escalation rejection, and
   await assertSucceeds(getDoc(doc(ownerB, 'workspaces', WORKSPACE_A)));
   await assertSucceeds(deleteDoc(doc(ownerB, 'workspaces', WORKSPACE_A, 'members', UID_OWNER_B)));
 });
+
+test('14. Hardcoded email no longer grants cross-workspace admin access without /admins/{uid}', async () => {
+  const randomEmailUser = authedDb('user_email_spoof', true, 'iqbalfj63@gmail.com');
+  await assertFails(getDoc(doc(randomEmailUser, 'workspaces', WORKSPACE_A)));
+  await assertFails(getDoc(doc(randomEmailUser, 'workspaces', WORKSPACE_A, 'accounts', 'acc_a_1')));
+});
+
+test('15. ADMIN cannot create OWNER or SUPER_ADMIN members but can create non-owner members', async () => {
+  const UID_ADMIN_A = 'user_admin_a';
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const now = Timestamp.now();
+    await setDoc(doc(db, 'workspaces', WORKSPACE_A, 'members', UID_ADMIN_A), {
+      userId: UID_ADMIN_A,
+      workspaceId: WORKSPACE_A,
+      displayName: 'Admin A',
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const adminA = authedDb(UID_ADMIN_A);
+  await assertFails(
+    setDoc(doc(adminA, 'workspaces', WORKSPACE_A, 'members', 'user_new_owner'), {
+      userId: 'user_new_owner',
+      workspaceId: WORKSPACE_A,
+      displayName: 'Escalated Owner',
+      role: 'OWNER',
+      status: 'ACTIVE',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    setDoc(doc(adminA, 'workspaces', WORKSPACE_A, 'members', 'user_new_sa'), {
+      userId: 'user_new_sa',
+      workspaceId: WORKSPACE_A,
+      displayName: 'Escalated Super Admin',
+      role: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    setDoc(doc(adminA, 'workspaces', WORKSPACE_A, 'members', 'user_new_member'), {
+      userId: 'user_new_member',
+      workspaceId: WORKSPACE_A,
+      displayName: 'New Member',
+      role: 'FINANCE',
+      status: 'ACTIVE',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+
+test('16. approvalThreshold is enforced on transaction create and APPROVED amount/type updates', async () => {
+  const financeA = authedDb(UID_FINANCE_A);
+
+  // Workspace A approvalThreshold is 1_000_000
+  await assertFails(
+    setDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'transactions', 'tx_over_limit_approved'), {
+      id: 'tx_over_limit_approved',
+      workspaceId: WORKSPACE_A,
+      type: 'EXPENSE',
+      accountId: 'acc_a_1',
+      description: 'Bypass threshold expense',
+      amount: 1_500_000,
+      transactionDate: '2026-12-02',
+      approvalStatus: 'APPROVED',
+      approvedBy: UID_FINANCE_A,
+      createdBy: UID_FINANCE_A,
+      createdByName: 'Finance A',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await assertSucceeds(
+    setDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'transactions', 'tx_over_limit_pending'), {
+      id: 'tx_over_limit_pending',
+      workspaceId: WORKSPACE_A,
+      type: 'EXPENSE',
+      accountId: 'acc_a_1',
+      description: 'Proper pending expense',
+      amount: 1_500_000,
+      transactionDate: '2026-12-02',
+      approvalStatus: 'PENDING',
+      createdBy: UID_FINANCE_A,
+      createdByName: 'Finance A',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await assertSucceeds(
+    setDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'transactions', 'tx_at_limit_approved'), {
+      id: 'tx_at_limit_approved',
+      workspaceId: WORKSPACE_A,
+      type: 'EXPENSE',
+      accountId: 'acc_a_1',
+      description: 'Exact threshold expense',
+      amount: 1_000_000,
+      transactionDate: '2026-12-02',
+      approvalStatus: 'APPROVED',
+      approvedBy: UID_FINANCE_A,
+      createdBy: UID_FINANCE_A,
+      createdByName: 'Finance A',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  // Updating metadata on APPROVED tx succeeds; raising amount above threshold fails
+  await assertSucceeds(
+    updateDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'transactions', 'tx_approved_finance'), {
+      description: 'Langganan cloud (koreksi catatan)',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'transactions', 'tx_approved_finance'), {
+      amount: 2_000_000,
+      updatedAt: serverTimestamp(),
+    })
+  );
+});
+
+test('17. recurringTransactions update validates TRANSFER toAccountId', async () => {
+  const financeA = authedDb(UID_FINANCE_A);
+  await assertSucceeds(
+    setDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'recurringTransactions', 'rec_upd'), {
+      id: 'rec_upd',
+      workspaceId: WORKSPACE_A,
+      title: 'Tagihan Rutin',
+      type: 'EXPENSE',
+      amount: 200_000,
+      accountId: 'acc_a_1',
+      frequency: 'MONTHLY',
+      startDate: '2026-12-01',
+      nextRunDate: '2026-12-01',
+      status: 'ACTIVE',
+      createdBy: UID_FINANCE_A,
+      createdByName: 'Finance A',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+
+  await assertFails(
+    updateDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'recurringTransactions', 'rec_upd'), {
+      type: 'TRANSFER',
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await assertFails(
+    updateDoc(doc(financeA, 'workspaces', WORKSPACE_A, 'recurringTransactions', 'rec_upd'), {
+      type: 'TRANSFER',
+      toAccountId: 'acc_a_1',
+      updatedAt: serverTimestamp(),
+    })
+  );
+});

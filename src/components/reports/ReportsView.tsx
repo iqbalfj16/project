@@ -30,7 +30,9 @@ import {
 import { useToast } from '../ToastProvider';
 import {
   Button,
+  EmptyState,
   FH_INPUT_CLASS,
+  getCategoryChartColor,
   PageHeader,
   ProgressBar,
   SegmentedControl,
@@ -38,6 +40,24 @@ import {
   StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
+
+function ReportEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <rect x="16" y="10" width="56" height="52" rx="12" fill="var(--fh-teal-soft)" />
+      <rect x="26" y="38" width="9" height="14" rx="3" fill="var(--fh-teal)" fillOpacity="0.45" />
+      <rect x="39.5" y="28" width="9" height="24" rx="3" fill="var(--fh-teal)" fillOpacity="0.7" />
+      <rect x="53" y="22" width="9" height="30" rx="3" fill="var(--fh-mint)" fillOpacity="0.65" />
+    </svg>
+  );
+}
 
 const REPORT_PRESETS: { value: DateFilterPreset; label: string }[] = [
   { value: 'MONTH', label: 'Bulan Ini' },
@@ -276,6 +296,7 @@ export function ReportsView() {
             </Button>
             <Button
               type="button"
+              variant="teal"
               size="md"
               disabled={effectiveTxs.length === 0}
               onClick={() => void handleExportCSV()}
@@ -336,14 +357,14 @@ export function ReportsView() {
         />
         <StatTile
           label="Total Pemasukan"
-          value={formatIDR(summary.income)}
+          value={`+${formatIDR(summary.income)}`}
           tone="positive"
           caption="Arus masuk periode terpilih"
           icon={<ArrowDownLeft className="h-4 w-4" />}
         />
         <StatTile
           label="Pengeluaran Netto"
-          value={formatIDR(summary.netExpense)}
+          value={`-${formatIDR(summary.netExpense)}`}
           tone="negative"
           caption={
             summary.refunds > 0
@@ -355,11 +376,95 @@ export function ReportsView() {
         <StatTile
           label="Arus Kas Bersih"
           value={`${summary.netCashFlow >= 0 ? '+' : ''}${formatIDR(summary.netCashFlow)}`}
-          tone={summary.netCashFlow >= 0 ? 'electric' : 'negative'}
+          tone={summary.netCashFlow >= 0 ? 'positive' : 'negative'}
           caption={savingsRate !== null ? `Rasio simpanan ${savingsRate}%` : 'Belum ada pemasukan'}
           icon={<TrendingUp className="h-4 w-4" />}
         />
       </div>
+
+      {/* Lightweight Income vs Expense Visual Comparison */}
+      <SurfaceCard padding="lg" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
+              Perbandingan Pemasukan vs Pengeluaran
+            </h2>
+            <p className="text-xs text-[var(--fh-text-secondary)] mt-0.5">
+              Ringkasan langsung arus uang pada periode terpilih
+            </p>
+          </div>
+          <span className="text-xs font-mono tabular-nums-strict text-[var(--fh-text-secondary)]">
+            {approvedTxs.length} mutasi disetujui
+          </span>
+        </div>
+
+        {loadingPeriod ? (
+          <div className="space-y-3" aria-label="Memuat grafik perbandingan">
+            <div className="fh-skeleton h-10 w-full rounded-[12px]" />
+            <div className="fh-skeleton h-10 w-3/4 rounded-[12px]" />
+          </div>
+        ) : (
+          (() => {
+            const maxVal = Math.max(1, summary.income, summary.netExpense);
+            const incomePct =
+              summary.income > 0 ? Math.max(8, Math.round((summary.income / maxVal) * 100)) : 0;
+            const expensePct =
+              summary.netExpense > 0
+                ? Math.max(8, Math.round((summary.netExpense / maxVal) * 100))
+                : 0;
+            const summaryText =
+              summary.income === 0 && summary.netExpense === 0
+                ? 'Belum ada pemasukan maupun pengeluaran yang tercatat pada periode ini.'
+                : summary.netCashFlow >= 0
+                  ? `Periode ini surplus +${formatIDR(summary.netCashFlow)}${savingsRate !== null ? ` (${savingsRate}% dari pemasukan tersimpan).` : '.'}`
+                  : `Pengeluaran melebihi pemasukan sebesar -${formatIDR(Math.abs(summary.netCashFlow))}, pertimbangkan cek pos terbesar di bawah.`;
+
+            return (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--fh-mint)]">
+                      <ArrowDownLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Pemasukan
+                    </span>
+                    <span className="font-mono tabular-nums-strict font-bold text-[var(--fh-mint)]">
+                      +{formatIDR(summary.income)}
+                    </span>
+                  </div>
+                  <div className="h-3 w-full rounded-full bg-[var(--fh-surface-3)]/70 overflow-hidden">
+                    <div
+                      style={{ width: `${incomePct}%` }}
+                      className="h-full rounded-full bg-[var(--fh-mint)] transition-[width] duration-300"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--fh-coral)]">
+                      <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Pengeluaran
+                    </span>
+                    <span className="font-mono tabular-nums-strict font-bold text-[var(--fh-coral)]">
+                      -{formatIDR(summary.netExpense)}
+                    </span>
+                  </div>
+                  <div className="h-3 w-full rounded-full bg-[var(--fh-surface-3)]/70 overflow-hidden">
+                    <div
+                      style={{ width: `${expensePct}%` }}
+                      className="h-full rounded-full bg-[var(--fh-coral)] transition-[width] duration-300"
+                    />
+                  </div>
+                </div>
+
+                <p className="pt-2 border-t border-[var(--fh-border)] text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                  {summaryText}
+                </p>
+              </div>
+            );
+          })()
+        )}
+      </SurfaceCard>
 
       {/* Category Breakdowns */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -369,31 +474,55 @@ export function ReportsView() {
               <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
                 Struktur Pengeluaran per Kategori
               </h2>
-              <p className="text-xs text-[var(--fh-text-muted)] mt-0.5">
+              <p className="text-xs text-[var(--fh-text-secondary)] mt-0.5">
                 Proporsi pengeluaran disetujui periode terpilih
               </p>
             </div>
-            <FileText className="h-4 w-4 text-[var(--fh-text-muted)]" />
+            <FileText className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
           </div>
 
-          {expenseCategories.length === 0 ? (
-            <p className="text-xs text-[var(--fh-text-muted)] py-4">
-              Belum ada pengeluaran disetujui pada rentang tanggal ini.
-            </p>
+          {loadingPeriod ? (
+            <div className="space-y-3" aria-label="Memuat rincian kategori">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="space-y-1.5">
+                  <div className="fh-skeleton h-4 w-2/3 rounded-[6px]" />
+                  <div className="fh-skeleton h-2.5 w-full rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : expenseCategories.length === 0 ? (
+            <EmptyState
+              illustration={<ReportEmptySvg />}
+              title="Belum ada pengeluaran"
+              description="Belum ada pengeluaran disetujui pada rentang tanggal ini."
+            />
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {expenseCategories.map((row) => {
                 const pct =
                   summary.netExpense > 0 ? Math.round((row.value / summary.netExpense) * 100) : 0;
+                const dotColor = getCategoryChartColor(row.name);
                 return (
-                  <div key={row.name} className="space-y-1">
+                  <div key={row.name} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-medium text-[var(--fh-text)] truncate">{row.name}</span>
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--fh-text)] truncate">
+                        <span
+                          style={{ backgroundColor: dotColor }}
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{row.name}</span>
+                      </span>
                       <span className="font-mono tabular-nums-strict text-[var(--fh-text-secondary)] shrink-0">
-                        {formatIDR(row.value)} ({pct}%)
+                        -{formatIDR(row.value)} ({pct}%)
                       </span>
                     </div>
-                    <ProgressBar progress={pct} tone={pct >= 40 ? 'amber' : 'electric'} />
+                    <ProgressBar
+                      progress={pct}
+                      size="md"
+                      tone={pct >= 40 ? 'amber' : 'teal'}
+                      label={`Porsi ${row.name}`}
+                    />
                   </div>
                 );
               })}
@@ -479,6 +608,11 @@ export function ReportsView() {
                   <tr key={b.id}>
                     <td className="py-3 pr-3 font-medium text-[var(--fh-text)]">
                       <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          style={{ backgroundColor: getCategoryChartColor(b.categoryName) }}
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          aria-hidden="true"
+                        />
                         <span>{b.categoryName}</span>
                         <StatusLabel
                           tone={b.remaining < 0 ? 'coral' : b.pct >= 80 ? 'amber' : 'mint'}

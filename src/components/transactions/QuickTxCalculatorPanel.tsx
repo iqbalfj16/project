@@ -48,7 +48,7 @@ export function QuickTxCalculatorPanel({
             <button
               type="button"
               onClick={() => onKeypadTap('CLEAR')}
-              className="min-h-[48px] px-3.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] cursor-pointer"
+              className="fh-press min-h-[48px] px-3.5 rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] cursor-pointer"
             >
               Reset Rp 0
             </button>
@@ -56,7 +56,7 @@ export function QuickTxCalculatorPanel({
               <button
                 type="button"
                 onClick={onOpenCategoryPicker}
-                className="min-h-[48px] px-3.5 rounded-[12px] border border-[#1D4ED8]/30 dark:border-[#60A5FA]/35 bg-[var(--fh-accent-soft)] text-xs font-semibold text-[var(--fh-accent)] cursor-pointer"
+                className="fh-press min-h-[48px] px-3.5 rounded-[12px] border border-teal-500/35 bg-[var(--fh-teal-soft)] text-xs font-semibold text-[var(--fh-teal)] cursor-pointer"
               >
                 Semua Kategori
               </button>
@@ -66,7 +66,7 @@ export function QuickTxCalculatorPanel({
             <button
               type="button"
               onClick={onEvaluateExpression}
-              className="min-h-[48px] px-3.5 rounded-[12px] bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold cursor-pointer"
+              className="fh-press min-h-[48px] px-3.5 rounded-[12px] bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] text-xs tabular-nums-strict font-bold cursor-pointer"
             >
               = {formatIDR(evaluatedAmount)}
             </button>
@@ -81,10 +81,10 @@ export function QuickTxCalculatorPanel({
             type="button"
             onClick={() => onKeypadTap(btn.token)}
             aria-label={btn.ariaLabel}
-            className={`min-h-[48px] sm:min-h-[52px] rounded-[12px] border flex items-center justify-center font-display text-base sm:text-lg font-bold tabular-nums-strict transition-all active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+            className={`fh-press min-h-[48px] sm:min-h-[52px] rounded-[12px] border flex items-center justify-center font-display text-base sm:text-lg font-bold tabular-nums-strict cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
               btn.kind === 'op'
-                ? 'bg-[var(--fh-surface-1)] border-[var(--fh-border-strong)] text-[var(--fh-accent)] hover:bg-[var(--fh-accent-soft)]'
-                : 'bg-[var(--fh-surface-3)]/70 border-[var(--fh-border)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
+                ? 'bg-[var(--fh-teal-soft)]/70 border-teal-500/25 text-[var(--fh-teal)] hover:bg-[var(--fh-teal-soft)]'
+                : 'bg-[var(--fh-surface-3)]/75 border-[var(--fh-border)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)]'
             }`}
           >
             {btn.label === 'DEL' ? (

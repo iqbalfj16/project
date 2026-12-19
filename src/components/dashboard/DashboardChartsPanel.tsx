@@ -5,6 +5,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -18,6 +19,7 @@ import {
   ChartCard,
   EmptyState,
   FH_CHART_THEME,
+  getCategoryChartColor,
   SegmentedControl,
 } from '../ui/DesignSystem';
 
@@ -46,14 +48,39 @@ interface DashboardChartsPanelProps {
   onOpenQuickAdd: () => void;
 }
 
+function ChartEmptySvg() {
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" className="text-[var(--fh-teal)]">
+      <circle cx="32" cy="32" r="28" fill="currentColor" fillOpacity="0.1" />
+      <rect x="18" y="34" width="6" height="12" rx="3" fill="currentColor" fillOpacity="0.45" />
+      <rect x="29" y="24" width="6" height="22" rx="3" fill="currentColor" fillOpacity="0.7" />
+      <rect x="40" y="18" width="6" height="28" rx="3" fill="currentColor" />
+    </svg>
+  );
+}
+
+function formatTinyValue(val: unknown): string {
+  const num = Number(val ?? 0);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(num >= 10_000_000 ? 0 : 1)}Jt`;
+  if (num >= 1_000) return `${Math.round(num / 1_000)}Rb`;
+  return String(Math.round(num));
+}
+
 export function DashboardChartsPanel({
   chartMode,
   onChangeChartMode,
   cashFlowChartData,
   expenseByCategory,
-  chartColors = FH_CHART_THEME.palette,
   onOpenQuickAdd,
 }: DashboardChartsPanelProps) {
+  const totalIncome = cashFlowChartData.reduce((s, p) => s + p.pemasukan, 0);
+  const totalExpense = cashFlowChartData.reduce((s, p) => s + p.pengeluaran, 0);
+  const netFlow = totalIncome - totalExpense;
+  const totalCategoryExpense = expenseByCategory.reduce((s, item) => s + item.value, 0);
+  const topCategory = expenseByCategory[0];
+  const showDirectBarLabels = cashFlowChartData.length <= 7;
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
       {/* Income vs Expense / Cash Flow Trend */}
@@ -79,10 +106,11 @@ export function DashboardChartsPanel({
       >
         {cashFlowChartData.length === 0 ? (
           <EmptyState
+            illustration={<ChartEmptySvg />}
             title="Belum ada data arus kas pada periode ini"
             description="Catat pemasukan atau pengeluaran yang disetujui untuk menampilkan grafik analisis."
             action={
-              <Button type="button" size="sm" onClick={onOpenQuickAdd}>
+              <Button type="button" variant="teal" size="sm" onClick={onOpenQuickAdd}>
                 Catat Transaksi Pertama
               </Button>
             }
@@ -113,7 +141,7 @@ export function DashboardChartsPanel({
                 {chartMode === 'comparison' ? (
                   <BarChart
                     data={cashFlowChartData}
-                    margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                    margin={{ top: showDirectBarLabels ? 20 : 8, right: 8, left: 0, bottom: 0 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -142,19 +170,37 @@ export function DashboardChartsPanel({
                       dataKey="pemasukan"
                       name="Pemasukan"
                       fill={FH_CHART_THEME.income}
-                      radius={[6, 6, 0, 0]}
-                    />
+                      radius={[8, 8, 0, 0]}
+                    >
+                      {showDirectBarLabels && (
+                        <LabelList
+                          dataKey="pemasukan"
+                          position="top"
+                          formatter={formatTinyValue}
+                          style={{ fontSize: 12, fill: '#047857', fontWeight: 600 }}
+                        />
+                      )}
+                    </Bar>
                     <Bar
                       dataKey="pengeluaran"
                       name="Pengeluaran"
                       fill={FH_CHART_THEME.expense}
-                      radius={[6, 6, 0, 0]}
-                    />
+                      radius={[8, 8, 0, 0]}
+                    >
+                      {showDirectBarLabels && (
+                        <LabelList
+                          dataKey="pengeluaran"
+                          position="top"
+                          formatter={formatTinyValue}
+                          style={{ fontSize: 12, fill: '#BE123C', fontWeight: 600 }}
+                        />
+                      )}
+                    </Bar>
                   </BarChart>
                 ) : (
                   <AreaChart
                     data={cashFlowChartData}
-                    margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                    margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
                   >
                     <defs>
                       <linearGradient id="fhCashFlowGrad" x1="0" y1="0" x2="0" y2="1">
@@ -197,6 +243,11 @@ export function DashboardChartsPanel({
                 )}
               </ResponsiveContainer>
             </div>
+            <p className="rounded-[12px] bg-[var(--fh-surface-3)]/55 px-3.5 py-2.5 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+              {netFlow >= 0
+                ? `Ringkasan: Pemasukan lebih besar dari pengeluaran sebesar +${formatIDR(netFlow)}.`
+                : `Ringkasan: Pengeluaran melebihi pemasukan sebesar ${formatIDR(netFlow)}.`}
+            </p>
           </div>
         )}
       </ChartCard>
@@ -205,13 +256,14 @@ export function DashboardChartsPanel({
       <ChartCard title="Distribusi Pengeluaran" subtitle="Proporsi kategori teratas periode ini">
         {expenseByCategory.length === 0 ? (
           <EmptyState
+            illustration={<ChartEmptySvg />}
             title="Belum ada pengeluaran"
             description="Pengeluaran yang disetujui akan dikelompokkan otomatis per kategori."
             className="h-64"
           />
         ) : (
           <div className="space-y-4">
-            <div className="h-44 w-full">
+            <div className="relative h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -220,13 +272,13 @@ export function DashboardChartsPanel({
                     nameKey="name"
                     cx="50%"
                     cy="50%"
-                    innerRadius={46}
-                    outerRadius={72}
+                    innerRadius={50}
+                    outerRadius={74}
                     paddingAngle={2.5}
                     stroke="none"
                   >
-                    {expenseByCategory.map((_, idx) => (
-                      <Cell key={idx} fill={chartColors[idx % chartColors.length]} />
+                    {expenseByCategory.map((item) => (
+                      <Cell key={item.name} fill={getCategoryChartColor(item.name)} />
                     ))}
                   </Pie>
                   <Tooltip
@@ -235,15 +287,21 @@ export function DashboardChartsPanel({
                   />
                 </PieChart>
               </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+                <span className="text-xs text-[var(--fh-text-muted)] leading-tight">Total</span>
+                <span className="text-xs font-bold text-[var(--fh-text)] tabular-nums-strict leading-tight mt-0.5">
+                  {formatCompactIDR(totalCategoryExpense)}
+                </span>
+              </div>
             </div>
             <div className="space-y-2.5">
-              {expenseByCategory.map((item, idx) => (
+              {expenseByCategory.map((item) => (
                 <div key={item.name} className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       aria-hidden="true"
                       className="h-2.5 w-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: chartColors[idx % chartColors.length] }}
+                      style={{ backgroundColor: getCategoryChartColor(item.name) }}
                     />
                     <span className="truncate text-[var(--fh-text-secondary)]">{item.name}</span>
                   </div>
@@ -258,6 +316,13 @@ export function DashboardChartsPanel({
                 </div>
               ))}
             </div>
+            {topCategory && (
+              <p className="rounded-[12px] bg-[var(--fh-surface-3)]/55 px-3.5 py-2.5 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                Ringkasan: Paling besar dipakai untuk{' '}
+                <strong className="text-[var(--fh-text)]">{topCategory.name}</strong> (
+                {topCategory.sharePct}%).
+              </p>
+            )}
           </div>
         )}
       </ChartCard>

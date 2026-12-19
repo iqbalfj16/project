@@ -36,7 +36,7 @@ import type { AppPage } from '../../types/finance';
 import { getRoleLabel, getWorkspaceTypeLabel } from '../../utils/formatters';
 import { useResolvedProfilePhoto } from '../../utils/profileAvatar';
 import { AppUpdateBanner, OfflineBanner, PWAInstallButton } from '../pwa/PWAInstallButton';
-import { ConfirmDialog } from '../ui/DesignSystem';
+import { CategoryIconBadge, ConfirmDialog, type CategoryTone } from '../ui/DesignSystem';
 import { GlobalSearchModal } from './GlobalSearchModal';
 
 export type SubFocusKey = 'anggaran' | 'smart-budget' | 'profil' | 'keamanan' | 'backup' | null;
@@ -58,6 +58,7 @@ interface NavItem {
   label: string;
   description: string;
   icon: typeof LayoutDashboard;
+  tone?: CategoryTone;
   badgeCount?: number;
   badgeText?: string;
   subFocus?: Exclude<SubFocusKey, null>;
@@ -228,6 +229,7 @@ export function AppShell({
       label: 'Anggaran',
       description: 'Batas pengeluaran bulanan, tahunan, dan kategori',
       icon: PieChart,
+      tone: 'teal',
       subFocus: 'anggaran',
       matchPages: ['budgets', 'categories'],
     },
@@ -237,6 +239,7 @@ export function AppShell({
       label: 'Smart Budget',
       description: 'Atur alokasi rasio pos kebutuhan dan tabungan',
       icon: Wand2,
+      tone: 'violet',
       subFocus: 'smart-budget',
     },
     {
@@ -245,6 +248,7 @@ export function AppShell({
       label: 'Target Tabungan',
       description: 'Pantau progres dana darurat dan impian keluarga',
       icon: Target,
+      tone: 'mint',
     },
     {
       key: 'rencana-berulang',
@@ -252,6 +256,7 @@ export function AppShell({
       label: 'Transaksi Berulang',
       description: 'Kelola tagihan rutin dan pemasukan terjadwal',
       icon: Repeat,
+      tone: 'amber',
       matchPages: ['bills', 'installments'],
     },
   ];
@@ -266,6 +271,7 @@ export function AppShell({
           label: 'Akun Keuangan',
           description: 'Rekening bank, dompet digital, kas, dan saldo awal',
           icon: Wallet,
+          tone: 'blue',
         },
         {
           key: 'lainnya-laporan',
@@ -273,6 +279,7 @@ export function AppShell({
           label: 'Laporan Keuangan',
           description: 'Arus kas, ringkasan kategori, dan ekspor PDF/CSV',
           icon: FileBarChart2,
+          tone: 'teal',
         },
         {
           key: 'lainnya-finance-ai',
@@ -280,6 +287,7 @@ export function AppShell({
           label: 'Finance AI',
           description: 'Asisten analisis keuangan dan tanya jawab data',
           icon: Sparkles,
+          tone: 'amber',
         },
         {
           key: 'lainnya-persetujuan',
@@ -287,6 +295,7 @@ export function AppShell({
           label: 'Persetujuan',
           description: 'Tinjau pengajuan transaksi anggota ruang kerja',
           icon: CheckSquare,
+          tone: 'mint',
           badgeCount: pendingCount > 0 ? pendingCount : undefined,
           badgeText: pendingCount > 0 ? `${pendingCount} menunggu` : undefined,
         },
@@ -296,6 +305,7 @@ export function AppShell({
           label: 'Notifikasi',
           description: 'Peringatan anggaran, tagihan jatuh tempo, dan info',
           icon: Bell,
+          tone: 'orange',
           badgeCount: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
           badgeText: unreadNotificationsCount > 0 ? `${unreadNotificationsCount} baru` : undefined,
         },
@@ -310,6 +320,7 @@ export function AppShell({
           label: 'Ruang Kerja',
           description: 'Sinkronisasi keluarga, undangan, dan hak akses anggota',
           icon: Building2,
+          tone: 'violet',
           matchPages: ['workspaces', 'users'],
         },
         {
@@ -318,6 +329,7 @@ export function AppShell({
           label: 'Jejak Audit',
           description: 'Riwayat aktivitas perubahan data ruang kerja',
           icon: History,
+          tone: 'slate',
         },
       ],
     },
@@ -330,6 +342,7 @@ export function AppShell({
           label: 'Profil',
           description: 'Nama tampilan, tema aplikasi, dan panduan awal',
           icon: UserIcon,
+          tone: 'blue',
           subFocus: 'profil',
         },
         {
@@ -338,6 +351,7 @@ export function AppShell({
           label: 'Keamanan',
           description: 'Kunci PIN, sidik jari, layar privasi, dan sandi akun',
           icon: Lock,
+          tone: 'rose',
           subFocus: 'keamanan',
         },
         {
@@ -346,6 +360,7 @@ export function AppShell({
           label: 'Backup & Pulihkan',
           description: 'Ekspor cadangan terenkripsi dan pemulihan data',
           icon: Download,
+          tone: 'teal',
           subFocus: 'backup',
         },
       ],
@@ -424,7 +439,7 @@ export function AppShell({
       <aside className="fh-no-print hidden md:flex md:w-68 lg:w-72 flex-col border-r border-[var(--fh-border)] bg-[var(--fh-surface-1)] shrink-0 sticky top-0 h-screen">
         {/* Brand */}
         <div className="min-h-[64px] px-5 py-3 flex items-center gap-3 border-b border-[var(--fh-border)] shrink-0">
-          <div className="h-10 w-10 rounded-[12px] bg-[#111A2E] border border-[#60A5FA]/35 flex items-center justify-center text-[#60A5FA] font-display text-xs font-bold tracking-tight shrink-0">
+          <div className="h-10 w-10 rounded-[12px] fh-surface-hero flex items-center justify-center text-[#5EEAD4] font-display text-xs font-bold tracking-tight shrink-0">
             FH
           </div>
           <div className="min-w-0">
@@ -567,23 +582,23 @@ export function AppShell({
                       type="button"
                       onClick={() => handleSelectNavItem(item)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative w-full min-h-[48px] flex items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
+                      className={`fh-press relative w-full min-h-[48px] flex items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer ${
                         isActive
-                          ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border border-[#1D4ED8]/25 dark:border-[#60A5FA]/35 font-bold'
-                          : 'text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]/70 hover:text-[var(--fh-text)] border border-transparent font-medium'
+                          ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] font-bold'
+                          : 'text-[var(--fh-text-secondary)] hover:bg-[var(--fh-surface-3)]/70 hover:text-[var(--fh-text)] font-medium'
                       }`}
                     >
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[var(--fh-accent)]"
+                          className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-[var(--fh-teal)]"
                         />
                       )}
                       <span className="flex items-center gap-3 min-w-0">
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
                             isActive
-                              ? 'text-[var(--fh-accent)]'
+                              ? 'text-[var(--fh-teal)]'
                               : isGoldAccent
                                 ? 'text-[var(--fh-gold)]'
                                 : 'text-[var(--fh-text-muted)]'
@@ -658,7 +673,7 @@ export function AppShell({
           <div className="min-h-[60px] md:min-h-[64px] px-4 md:px-8 py-2 flex items-center justify-between gap-2.5">
             {/* Zone 1: Brand / Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="md:hidden h-9 w-9 rounded-[12px] bg-[#111A2E] border border-[#60A5FA]/35 text-[#60A5FA] font-display text-xs font-bold flex items-center justify-center shrink-0">
+              <span className="md:hidden h-9 w-9 rounded-[12px] fh-surface-hero text-[#5EEAD4] font-display text-xs font-bold flex items-center justify-center shrink-0">
                 FH
               </span>
               <div className="min-w-0">
@@ -749,9 +764,9 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onOpenQuickAdd}
-                className="hidden md:inline-flex min-h-[48px] items-center gap-2 rounded-[12px] bg-[#1D4ED8] text-white hover:bg-[#1E40AF] dark:bg-[#60A5FA] dark:text-[#0A1020] dark:hover:bg-[#93C5FD] px-4 text-sm font-semibold border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer"
+                className="hidden md:inline-flex min-h-[48px] fh-press items-center gap-2 rounded-[12px] bg-[#0F766E] text-white hover:bg-[#115E59] dark:bg-[#2DD4BF] dark:text-[#0A1020] dark:hover:bg-[#5EEAD4] px-4 text-sm font-semibold border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] cursor-pointer"
               >
-                <Plus className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
+                <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                 <span>Catat Transaksi</span>
               </button>
             </div>
@@ -769,7 +784,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation: Beranda, Transaksi, + Catat, Rencana, Lainnya */}
       <nav
         aria-label="Navigasi seluler"
-        className="fh-no-print md:hidden fixed bottom-0 left-0 right-0 z-40 fh-glass-panel border-t border-[var(--fh-border)] pb-safe"
+        className="fh-no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--fh-surface-1)]/98 border-t border-[var(--fh-border)] shadow-[0_-4px_16px_-10px_rgba(15,23,42,0.12)] pb-safe"
       >
         <div className="grid grid-cols-5 items-stretch min-h-[68px] px-1.5 py-1.5 gap-1">
           <button
@@ -780,10 +795,10 @@ export function AppShell({
               onNavigate('dashboard');
             }}
             aria-current={isBerandaActive ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+            className={`fh-press relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
               isBerandaActive && !rencanaMenuOpen && !lainnyaMenuOpen
-                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
-                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
+                ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] font-bold'
+                : 'text-[var(--fh-text-secondary)] font-medium hover:bg-[var(--fh-surface-3)]/70'
             }`}
           >
             <LayoutDashboard
@@ -802,10 +817,10 @@ export function AppShell({
               onNavigate('transactions');
             }}
             aria-current={isTransaksiActive ? 'page' : undefined}
-            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+            className={`fh-press relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
               isTransaksiActive && !rencanaMenuOpen && !lainnyaMenuOpen
-                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
-                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
+                ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] font-bold'
+                : 'text-[var(--fh-text-secondary)] font-medium hover:bg-[var(--fh-surface-3)]/70'
             }`}
           >
             <ArrowLeftRight
@@ -825,10 +840,10 @@ export function AppShell({
             }}
             aria-label="Catat transaksi baru"
             aria-haspopup="dialog"
-            className="flex flex-col items-center justify-center min-h-[52px] px-1 py-1 rounded-[12px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
+            className="flex flex-col items-center justify-center min-h-[52px] px-0.5 py-0.5 rounded-[14px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
           >
-            <span className="min-h-[48px] w-full max-w-[68px] rounded-[12px] bg-[#1D4ED8] dark:bg-[#60A5FA] text-white dark:text-[#0A1020] flex flex-col items-center justify-center gap-0.5 px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] active:scale-95 transition-transform">
-              <Plus className="h-4 w-4 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+            <span className="fh-press -mt-3 min-h-[52px] w-full max-w-[74px] rounded-[14px] bg-[#0F766E] dark:bg-[#2DD4BF] text-white dark:text-[#0A1020] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 shadow-[0_6px_14px_-6px_rgba(15,118,110,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]">
+              <Plus className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
               <span className="text-xs font-bold leading-none">Catat</span>
             </span>
           </button>
@@ -842,10 +857,10 @@ export function AppShell({
             aria-expanded={rencanaMenuOpen}
             aria-haspopup="dialog"
             aria-label="Menu Rencana: Anggaran, Smart Budget, Target, dan Berulang"
-            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+            className={`fh-press relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
               isRencanaActive || rencanaMenuOpen
-                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
-                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
+                ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] font-bold'
+                : 'text-[var(--fh-text-secondary)] font-medium hover:bg-[var(--fh-surface-3)]/70'
             }`}
           >
             <PieChart
@@ -869,10 +884,10 @@ export function AppShell({
                 ? `Menu Lainnya, ${totalAttentionCount} pemberitahuan menunggu`
                 : 'Menu Lainnya: Akun, Laporan, Finance AI, Ruang Kerja, Audit, Profil, Keamanan, dan Backup'
             }
-            className={`relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
+            className={`fh-press relative flex flex-col items-center justify-center min-h-[52px] px-1 py-1.5 rounded-[12px] gap-1 text-xs leading-tight cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] ${
               isLainnyaActive || lainnyaMenuOpen
-                ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] font-bold border border-[#1D4ED8]/25 dark:border-[#60A5FA]/30'
-                : 'text-[var(--fh-text-secondary)] font-medium border border-transparent'
+                ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] font-bold'
+                : 'text-[var(--fh-text-secondary)] font-medium hover:bg-[var(--fh-surface-3)]/70'
             }`}
           >
             <span className="relative inline-flex items-center justify-center">
@@ -901,16 +916,16 @@ export function AppShell({
           role="dialog"
           aria-modal="true"
           aria-label="Menu Rencana"
-          className="md:hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end"
+          className="fh-backdrop-enter md:hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end"
           onClick={(e) => {
             if (e.target === e.currentTarget) setRencanaMenuOpen(false);
           }}
         >
-          <div className="w-full rounded-t-[16px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
+          <div className="fh-sheet-enter w-full rounded-t-[20px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
             <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="min-w-0">
-                <h2 className="font-display text-base font-bold text-[var(--fh-text)]">Rencana</h2>
+                <h2 className="font-display text-lg font-bold text-[var(--fh-text)]">Rencana</h2>
                 <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
                   Kelola anggaran, Smart Budget, target tabungan, dan transaksi berulang
                 </p>
@@ -919,7 +934,7 @@ export function AppShell({
                 type="button"
                 onClick={() => setRencanaMenuOpen(false)}
                 aria-label="Tutup menu Rencana"
-                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] shrink-0 cursor-pointer"
+                className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:bg-[var(--fh-surface-3)] shrink-0 cursor-pointer"
               >
                 <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -935,22 +950,25 @@ export function AppShell({
                     type="button"
                     onClick={() => handleSelectNavItem(item)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`w-full min-h-[60px] flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left border transition-colors cursor-pointer ${
+                    className={`fh-press w-full min-h-[60px] flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left border cursor-pointer ${
                       isActive
-                        ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-[#1D4ED8]/30 dark:border-[#60A5FA]/35'
+                        ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] border-teal-500/30 dark:border-teal-400/35'
                         : 'bg-[var(--fh-surface-1)] text-[var(--fh-text)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                     }`}
                   >
                     <span className="flex items-center gap-3.5 min-w-0">
-                      <span
-                        className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
-                          isActive
-                            ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
-                            : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)]'
-                        }`}
-                      >
-                        <Icon className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
-                      </span>
+                      {isActive ? (
+                        <span className="h-10 w-10 rounded-full bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] flex items-center justify-center shrink-0">
+                          <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                        </span>
+                      ) : (
+                        <CategoryIconBadge
+                          tone={item.tone}
+                          categoryKey={item.label}
+                          size="md"
+                          icon={<Icon className="h-5 w-5" strokeWidth={1.85} />}
+                        />
+                      )}
                       <span className="min-w-0">
                         <span className="block text-sm font-bold leading-snug">{item.label}</span>
                         <span className="block text-xs text-[var(--fh-text-secondary)] leading-relaxed">
@@ -960,7 +978,7 @@ export function AppShell({
                     </span>
                     {isActive ? (
                       <Check
-                        className="h-5 w-5 text-[var(--fh-accent)] shrink-0"
+                        className="h-5 w-5 text-[var(--fh-teal)] shrink-0"
                         strokeWidth={2.2}
                         aria-hidden="true"
                       />
@@ -985,16 +1003,16 @@ export function AppShell({
           role="dialog"
           aria-modal="true"
           aria-label="Menu Lainnya"
-          className="md:hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end"
+          className="fh-backdrop-enter md:hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end"
           onClick={(e) => {
             if (e.target === e.currentTarget) setLainnyaMenuOpen(false);
           }}
         >
-          <div className="w-full rounded-t-[16px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[88vh] overflow-y-auto">
+          <div className="fh-sheet-enter w-full rounded-t-[20px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[88vh] overflow-y-auto">
             <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="min-w-0">
-                <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
+                <h2 className="font-display text-lg font-bold text-[var(--fh-text)]">
                   Menu Lainnya
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] truncate">
@@ -1084,31 +1102,31 @@ export function AppShell({
                     {section.items.map((item) => {
                       const Icon = item.icon;
                       const isActive = isNavItemActive(item);
-                      const isGoldAccent = item.id === 'finance-ai';
                       return (
                         <button
                           key={item.key}
                           type="button"
                           onClick={() => handleSelectNavItem(item)}
                           aria-current={isActive ? 'page' : undefined}
-                          className={`w-full min-h-[56px] flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left border transition-colors cursor-pointer ${
+                          className={`fh-press w-full min-h-[56px] flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left border cursor-pointer ${
                             isActive
-                              ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-[#1D4ED8]/30 dark:border-[#60A5FA]/35'
+                              ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] border-teal-500/30 dark:border-teal-400/35'
                               : 'text-[var(--fh-text)] bg-[var(--fh-surface-1)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
                           }`}
                         >
                           <span className="flex items-center gap-3 min-w-0">
-                            <span
-                              className={`h-9 w-9 rounded-[12px] flex items-center justify-center shrink-0 ${
-                                isActive
-                                  ? 'bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020]'
-                                  : isGoldAccent
-                                    ? 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]'
-                                    : 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)]'
-                              }`}
-                            >
-                              <Icon className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
-                            </span>
+                            {isActive ? (
+                              <span className="h-10 w-10 rounded-full bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] flex items-center justify-center shrink-0">
+                                <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                              </span>
+                            ) : (
+                              <CategoryIconBadge
+                                tone={item.tone}
+                                categoryKey={item.label}
+                                size="md"
+                                icon={<Icon className="h-4 w-4" strokeWidth={1.85} />}
+                              />
+                            )}
                             <span className="min-w-0">
                               <span className="block text-sm font-semibold">{item.label}</span>
                               <span className="block text-xs text-[var(--fh-text-secondary)] leading-snug">
@@ -1124,7 +1142,7 @@ export function AppShell({
                             )}
                             {isActive && (
                               <Check
-                                className="h-4 w-4 text-[var(--fh-accent)]"
+                                className="h-4 w-4 text-[var(--fh-teal)]"
                                 strokeWidth={2.2}
                                 aria-hidden="true"
                               />

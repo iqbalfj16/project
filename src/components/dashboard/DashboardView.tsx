@@ -57,13 +57,16 @@ import {
   shiftISODate,
 } from '../../utils/formatters';
 import { countRecurringDue } from '../../utils/recurringUtils';
+import { useSimpleMode } from '../../utils/simpleMode';
 import {
   Button,
   Card,
+  CategoryIconBadge,
   Chip,
   CountUpValue,
   EmptyState,
   FH_CHART_THEME,
+  getCategoryChartColor,
   ProgressBar,
   SectionHeader,
   SegmentedControl,
@@ -113,6 +116,66 @@ function getWitaGreeting(): string {
   }
 }
 
+function WalletEmptySvg() {
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" className="text-[var(--fh-teal)]">
+      <circle cx="32" cy="32" r="28" fill="currentColor" fillOpacity="0.1" />
+      <rect
+        x="15"
+        y="21"
+        width="34"
+        height="24"
+        rx="6"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        fill="var(--fh-surface)"
+      />
+      <path d="M15 28H49" stroke="currentColor" strokeWidth="2" strokeOpacity="0.4" />
+      <circle cx="40" cy="35" r="3" fill="currentColor" />
+    </svg>
+  );
+}
+
+function ReceiptEmptySvg() {
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" className="text-[var(--fh-accent)]">
+      <circle cx="32" cy="32" r="28" fill="currentColor" fillOpacity="0.1" />
+      <rect
+        x="20"
+        y="16"
+        width="24"
+        height="32"
+        rx="5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        fill="var(--fh-surface)"
+      />
+      <path
+        d="M26 26H38M26 33H35M26 40H32"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeOpacity="0.7"
+      />
+    </svg>
+  );
+}
+
+function SparkEmptySvg() {
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" className="text-[var(--fh-amber)]">
+      <circle cx="32" cy="32" r="28" fill="currentColor" fillOpacity="0.12" />
+      <path
+        d="M32 18L35.5 28.5L46 32L35.5 35.5L32 46L28.5 35.5L18 32L28.5 28.5L32 18Z"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+        fill="var(--fh-surface)"
+      />
+    </svg>
+  );
+}
+
 export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: DashboardViewProps) {
   const { userProfile, firebaseUser } = useAuth();
   const {
@@ -130,6 +193,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
   } = useWorkspace();
 
   const todayISO = getTodayISO();
+  const [simpleMode, setSimpleMode] = useSimpleMode();
   const [hideBalance, setHideBalance] = useState<boolean>(() => {
     try {
       return (
@@ -614,9 +678,9 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
 
   if (loadingWorkspaceData && !activeWorkspace) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-12 w-72 rounded-[16px] bg-[var(--fh-surface-3)]" />
-        <div className="h-44 rounded-[16px] fh-surface-card" />
+      <div className="space-y-5 fh-skeleton" aria-busy="true" aria-label="Memuat beranda">
+        <div className="h-12 w-72 max-w-full rounded-[16px] bg-[var(--fh-surface-3)]" />
+        <div className="h-48 rounded-[20px] fh-surface-card" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-28 rounded-[16px] fh-surface-card" />
@@ -706,30 +770,30 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
             className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
           >
             <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-bold text-white">
+              <h2 className="font-display text-lg font-bold text-white">
                 Mulai Siapkan Akun Keuangan Pertama Anda
               </h2>
-              <p className="mt-1 text-xs text-slate-200 max-w-xl leading-relaxed">
+              <p className="mt-1 text-sm text-slate-200 max-w-xl leading-relaxed">
                 Tambahkan rekening bank, kas tunai, atau dompet digital pada ruang kerja ini agar
                 saldo dan transaksi dapat dihitung secara akurat.
               </p>
             </div>
-            <Button type="button" variant="primary" onClick={() => onNavigate('accounts')}>
-              <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            <Button type="button" variant="teal" onClick={() => onNavigate('accounts')}>
+              <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
               Tambah Akun Keuangan
             </Button>
           </Card>
         ) : (
           <Card variant="hero" padding="lg" className="relative overflow-hidden">
             <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-200 min-w-0">
-                    <span className="h-7 w-7 rounded-[8px] bg-[#60A5FA]/20 text-[#60A5FA] flex items-center justify-center shrink-0">
-                      <Wallet className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <div className="flex items-center gap-2.5 text-xs font-medium text-slate-200 min-w-0">
+                    <span className="h-8 w-8 rounded-full bg-white/12 text-[#5EEAD4] flex items-center justify-center shrink-0">
+                      <Wallet className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
                     </span>
                     <span className="truncate">
-                      Total Saldo ({activeAccounts.length} Akun Aktif)
+                      Total Saldo · {activeAccounts.length} Akun Aktif
                     </span>
                   </div>
 
@@ -738,7 +802,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                     onClick={handleToggleHideBalance}
                     aria-label={hideBalance ? 'Tampilkan total saldo' : 'Sembunyikan total saldo'}
                     aria-pressed={hideBalance}
-                    className="min-h-[48px] min-w-[48px] px-3 rounded-[12px] border border-white/15 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] cursor-pointer"
+                    className="fh-press min-h-[48px] min-w-[48px] px-3 rounded-[12px] border border-white/20 bg-white/10 hover:bg-white/18 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5EEAD4] cursor-pointer"
                   >
                     {hideBalance ? (
                       <>
@@ -758,7 +822,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                   </button>
                 </div>
 
-                <p className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-white tabular-nums-strict break-words">
+                <p className="mt-3 font-display text-[32px] sm:text-4xl lg:text-[40px] font-bold leading-tight tracking-tight text-white tabular-nums-strict break-words">
                   {hideBalance ? (
                     <span aria-label="Total saldo disembunyikan">Rp ••••••••</span>
                   ) : (
@@ -766,36 +830,53 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                   )}
                 </p>
 
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-200">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>Arus Kas Periode:</span>
-                    <span
-                      className={`font-semibold tabular-nums-strict ${
-                        metrics.netCashFlow >= 0 ? 'text-[#34D399]' : 'text-[#FB7185]'
-                      }`}
-                    >
-                      {metrics.netCashFlow >= 0 ? 'Surplus +' : 'Defisit '}
-                      {hideBalance ? 'Rp ••••••' : formatIDR(metrics.netCashFlow)}
+                {/* Two summary chips: Masuk (+) & Keluar (−) */}
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg">
+                  <div className="flex items-center gap-2.5 rounded-[14px] bg-white/10 border border-white/12 px-3.5 py-2.5 min-w-0">
+                    <span className="h-8 w-8 rounded-full bg-[#34D399]/20 text-[#6EE7B7] flex items-center justify-center shrink-0">
+                      <ArrowDownLeft className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     </span>
-                  </span>
-                  {hideBalance && (
-                    <span className="px-2 py-0.5 rounded-[8px] bg-white/10 text-xs font-medium text-slate-200">
-                      Mode Privasi Aktif
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-200 leading-tight truncate">
+                        Masuk periode ini
+                      </p>
+                      <p className="text-sm font-bold text-[#6EE7B7] tabular-nums-strict truncate">
+                        {hideBalance ? '+Rp ••••••' : `+${formatIDR(metrics.income)}`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 rounded-[14px] bg-white/10 border border-white/12 px-3.5 py-2.5 min-w-0">
+                    <span className="h-8 w-8 rounded-full bg-[#FB7185]/22 text-[#FDA4AF] flex items-center justify-center shrink-0">
+                      <ArrowUpRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     </span>
-                  )}
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-200 leading-tight truncate">
+                        Keluar periode ini
+                      </p>
+                      <p className="text-sm font-bold text-[#FDA4AF] tabular-nums-strict truncate">
+                        {hideBalance ? '-Rp ••••••' : `-${formatIDR(metrics.expense)}`}
+                      </p>
+                    </div>
+                  </div>
                 </div>
+
+                {hideBalance && (
+                  <p className="mt-2.5 text-xs font-medium text-[#5EEAD4]">
+                    Mode Privasi Aktif · Nominal disembunyikan
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <Button type="button" variant="primary" onClick={onOpenQuickAdd}>
-                  <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                <Button type="button" variant="teal" onClick={onOpenQuickAdd}>
+                  <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                   Catat Transaksi
                 </Button>
                 {activeAccounts.length >= 2 && onOpenTransfer && (
                   <button
                     type="button"
                     onClick={onOpenTransfer}
-                    className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/20 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-white/16 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="fh-press min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/22 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-white/18 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <ArrowLeftRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     Transfer
@@ -804,7 +885,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                 <button
                   type="button"
                   onClick={() => onNavigate('accounts')}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/20 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-white/16 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="fh-press min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-white/22 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-white/18 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Kelola Akun
                 </button>
@@ -812,6 +893,40 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
             </div>
           </Card>
         )}
+
+        {activeAccounts.length > 0 &&
+          transactions.length === 0 &&
+          pendingTransactions.length === 0 &&
+          !loadingWorkspaceData && (
+            <Card
+              padding="md"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border border-teal-500/30 bg-[var(--fh-teal-soft)]/55"
+            >
+              <div className="min-w-0">
+                <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
+                  Langkah Awal: Catat Transaksi Pertama
+                </h2>
+                <p className="mt-0.5 text-sm text-[var(--fh-text-secondary)] leading-relaxed">
+                  Dompet dan kategori dasar sudah siap dipakai. Langsung catat pengeluaran atau
+                  pemasukan pertama Anda, atau sesuaikan saldo awal akun terlebih dahulu.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button type="button" variant="teal" size="sm" onClick={onOpenQuickAdd}>
+                  <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                  Catat Sekarang
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('accounts')}
+                >
+                  Atur Saldo Awal
+                </Button>
+              </div>
+            </Card>
+          )}
 
         {/* KPI Summary Grid (2x2 mobile, 4-col desktop) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1062,11 +1177,16 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
 
           {activeAccounts.length === 0 ? (
             <EmptyState
-              icon={<Wallet className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+              illustration={<WalletEmptySvg />}
               title="Belum ada akun aktif"
               description="Buat akun bank, kas tunai, atau e-wallet untuk melihat komposisi saldo."
               action={
-                <Button type="button" size="sm" onClick={() => onNavigate('accounts')}>
+                <Button
+                  type="button"
+                  variant="teal"
+                  size="sm"
+                  onClick={() => onNavigate('accounts')}
+                >
                   Tambah Akun
                 </Button>
               }
@@ -1149,7 +1269,7 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
 
           {(activityTab === 'all' ? transactions : recentTransfers).length === 0 ? (
             <EmptyState
-              icon={<ArrowLeftRight className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />}
+              illustration={<ReceiptEmptySvg />}
               title={
                 activityTab === 'all' ? 'Belum ada transaksi' : 'Belum ada transfer antar akun'
               }
@@ -1157,6 +1277,14 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                 activityTab === 'all'
                   ? 'Semua transaksi yang Anda catat di ruang kerja ini akan muncul di sini.'
                   : 'Gunakan fitur transfer untuk memindahkan saldo antar rekening tanpa memengaruhi arus kas.'
+              }
+              action={
+                activityTab === 'all' ? (
+                  <Button type="button" variant="teal" size="sm" onClick={onOpenQuickAdd}>
+                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                    Catat Transaksi
+                  </Button>
+                ) : undefined
               }
             />
           ) : (
@@ -1171,6 +1299,9 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                 const fromAccount = accountNameMap.get(tx.accountId);
                 const toAccount = tx.toAccountId ? accountNameMap.get(tx.toAccountId) : undefined;
                 const directionLabel = isTransfer ? 'Transfer' : isPositive ? 'Masuk' : 'Keluar';
+                const catKey = isTransfer
+                  ? 'transfer'
+                  : tx.categoryName || getTransactionTypeLabel(tx.type);
 
                 return (
                   <div
@@ -1178,31 +1309,20 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                     className="py-3.5 min-h-[60px] flex items-center justify-between gap-3.5"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`h-10 w-10 rounded-[12px] flex items-center justify-center shrink-0 ${
-                          isTransfer
-                            ? 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
-                            : isPositive
-                              ? 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]'
-                              : 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
-                        }`}
-                      >
-                        {isTransfer ? (
-                          <ArrowLeftRight
-                            className="h-4 w-4"
-                            strokeWidth={1.85}
-                            aria-hidden="true"
-                          />
-                        ) : isPositive ? (
-                          <ArrowDownLeft
-                            className="h-4 w-4"
-                            strokeWidth={1.85}
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <ArrowUpRight className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
-                        )}
-                      </span>
+                      <CategoryIconBadge
+                        categoryKey={catKey}
+                        tone={isTransfer ? 'blue' : isPositive ? 'mint' : undefined}
+                        size="md"
+                        icon={
+                          isTransfer ? (
+                            <ArrowLeftRight className="h-4 w-4" strokeWidth={2} />
+                          ) : isPositive ? (
+                            <ArrowDownLeft className="h-4 w-4" strokeWidth={2} />
+                          ) : (
+                            <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
+                          )
+                        }
+                      />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-[var(--fh-text)] truncate">
                           {tx.description}
@@ -1243,193 +1363,225 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
 
       {/* 6. GRAFIK (Pemasukan vs Pengeluaran, Tren Arus Kas, Distribusi Pengeluaran) */}
       <section aria-label="Grafik analisis keuangan">
-        <Suspense fallback={<ChartSkeleton />}>
-          <DashboardChartsPanel
-            chartMode={chartMode}
-            onChangeChartMode={setChartMode}
-            cashFlowChartData={cashFlowChartData}
-            expenseByCategory={expenseByCategory}
-            chartColors={CHART_COLORS}
-            onOpenQuickAdd={onOpenQuickAdd}
-          />
-        </Suspense>
+        {simpleMode ? (
+          <Card
+            padding="md"
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[var(--fh-text)]">Mode Sederhana aktif</p>
+              <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
+                Grafik dan ringkasan lanjutan disembunyikan supaya layar lebih ringkas dan ringan di
+                HP.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setSimpleMode(false)}
+            >
+              Tampilkan Grafik
+            </Button>
+          </Card>
+        ) : (
+          <Suspense fallback={<ChartSkeleton />}>
+            <DashboardChartsPanel
+              chartMode={chartMode}
+              onChangeChartMode={setChartMode}
+              cashFlowChartData={cashFlowChartData}
+              expenseByCategory={expenseByCategory}
+              chartColors={CHART_COLORS}
+              onOpenQuickAdd={onOpenQuickAdd}
+            />
+          </Suspense>
+        )}
       </section>
 
       {/* Ringkasan Rencana & Wawasan Pelengkap */}
-      <section
-        aria-label="Ringkasan anggaran, target, dan wawasan"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6"
-      >
-        <Card>
-          <SectionHeader
-            title="Progres Anggaran"
-            action={
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate('budgets')}
-              >
-                Kelola
-              </Button>
-            }
-            className="mb-4"
-          />
-          {budgetProgress.length === 0 ? (
-            <p className="text-xs text-[var(--fh-text-secondary)] leading-relaxed">
-              Belum ada pos anggaran aktif. Tetapkan batas anggaran kategori untuk memantau
-              pengeluaran.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {budgetProgress.slice(0, 4).map((b) => {
-                const statusTone = b.over ? 'coral' : b.rawPct >= 80 ? 'amber' : 'mint';
-                return (
-                  <div key={b.id}>
-                    <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                      <span className="font-semibold text-[var(--fh-text)] truncate">
-                        {b.categoryName}
-                      </span>
-                      <Chip tone={statusTone}>
-                        <span className="tabular-nums-strict">{b.rawPct}%</span> ·{' '}
-                        {b.over ? 'Melebihi' : b.rawPct >= 80 ? 'Waspada' : 'Aman'}
-                      </Chip>
-                    </div>
-                    <ProgressBar
-                      progress={b.pct}
-                      tone={statusTone}
-                      label={`Progres anggaran ${b.categoryName} ${b.rawPct}%`}
-                    />
-                    <p className="mt-1.5 text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
-                      {hideBalance
-                        ? 'Rp •••••• / Rp ••••••'
-                        : `${formatCompactIDR(b.used)} / ${formatCompactIDR(b.allocatedAmount)}`}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-
-        <Card>
-          <SectionHeader
-            title="Target Tabungan"
-            action={
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate('goals')}
-              >
-                Kelola
-              </Button>
-            }
-            className="mb-4"
-          />
-          {goals.filter((g) => g.status !== 'ARCHIVED').length === 0 ? (
-            <div className="space-y-3">
+      {!simpleMode && (
+        <section
+          aria-label="Ringkasan anggaran, target, dan wawasan"
+          className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6"
+        >
+          <Card>
+            <SectionHeader
+              title="Progres Anggaran"
+              action={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('budgets')}
+                >
+                  Kelola
+                </Button>
+              }
+              className="mb-4"
+            />
+            {budgetProgress.length === 0 ? (
               <p className="text-xs text-[var(--fh-text-secondary)] leading-relaxed">
-                Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian Anda.
+                Belum ada pos anggaran aktif. Tetapkan batas anggaran kategori untuk memantau
+                pengeluaran.
               </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onNavigate('goals')}
-                className="w-full"
-              >
-                <Target className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
-                Buka Target Tabungan
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3.5">
-              {goals
-                .filter((g) => g.status !== 'ARCHIVED')
-                .slice(0, 3)
-                .map((goal) => {
-                  const pct =
-                    goal.targetAmount > 0
-                      ? Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100))
-                      : 0;
+            ) : (
+              <div className="space-y-4">
+                {budgetProgress.slice(0, 4).map((b) => {
+                  const statusTone = b.over ? 'coral' : b.rawPct >= 80 ? 'amber' : 'mint';
                   return (
-                    <div key={goal.id}>
+                    <div key={b.id}>
                       <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                        <span className="font-semibold text-[var(--fh-text)] truncate">
-                          {goal.name}
+                        <span className="inline-flex items-center gap-2 font-semibold text-[var(--fh-text)] truncate">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: getCategoryChartColor(b.categoryName) }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{b.categoryName}</span>
                         </span>
-                        <span className="tabular-nums-strict font-semibold text-[var(--fh-mint)] shrink-0">
-                          {pct}% tercapai
-                        </span>
+                        <Chip tone={statusTone}>
+                          <span className="tabular-nums-strict">{b.rawPct}%</span> ·{' '}
+                          {b.over ? 'Melebihi' : b.rawPct >= 80 ? 'Waspada' : 'Aman'}
+                        </Chip>
                       </div>
                       <ProgressBar
-                        progress={pct}
-                        tone={pct >= 100 ? 'mint' : 'electric'}
-                        size="sm"
-                        label={`Progres ${goal.name} ${pct}%`}
+                        progress={b.pct}
+                        autoTone
+                        label={`Progres anggaran ${b.categoryName} ${b.rawPct}%`}
                       />
                       <p className="mt-1.5 text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
                         {hideBalance
                           ? 'Rp •••••• / Rp ••••••'
-                          : `${formatCompactIDR(goal.currentAmount)} / ${formatCompactIDR(goal.targetAmount)}`}
+                          : `${formatCompactIDR(b.used)} / ${formatCompactIDR(b.allocatedAmount)}`}
                       </p>
                     </div>
                   );
                 })}
-            </div>
-          )}
-        </Card>
+              </div>
+            )}
+          </Card>
 
-        <Card>
-          <SectionHeader
-            title="Wawasan Keuangan Otomatis"
-            subtitle="Ringkasan analitis berbasis data transaksi"
-            action={
-              <span className="h-9 w-9 rounded-[12px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] flex items-center justify-center">
-                <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              </span>
-            }
-            className="mb-4"
-          />
-
-          {insights.length === 0 ? (
-            <EmptyState
-              title="Belum cukup data untuk wawasan"
-              description="Catat beberapa pemasukan dan pengeluaran agar sistem dapat menganalisis pola arus kas Anda."
+          <Card>
+            <SectionHeader
+              title="Target Tabungan"
+              action={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('goals')}
+                >
+                  Kelola
+                </Button>
+              }
+              className="mb-4"
             />
-          ) : (
-            <div className="divide-y divide-[var(--fh-border)]">
-              {insights.map((item, idx) => (
-                <div key={idx} className="py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[var(--fh-text)]">{item.title}</p>
-                    <StatusLabel
-                      tone={
-                        item.tone === 'positive'
-                          ? 'mint'
-                          : item.tone === 'warning'
-                            ? 'amber'
-                            : 'neutral'
-                      }
-                      label={
-                        item.tone === 'positive'
-                          ? 'Positif'
-                          : item.tone === 'warning'
-                            ? 'Perhatian'
-                            : 'Info'
-                      }
-                    />
+            {goals.filter((g) => g.status !== 'ARCHIVED').length === 0 ? (
+              <div className="space-y-3">
+                <p className="text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                  Belum ada target tabungan tercatat. Mulai buat Dana Darurat atau target impian
+                  Anda.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('goals')}
+                  className="w-full"
+                >
+                  <Target className="h-4 w-4 text-[var(--fh-mint)]" aria-hidden="true" />
+                  Buka Target Tabungan
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {goals
+                  .filter((g) => g.status !== 'ARCHIVED')
+                  .slice(0, 3)
+                  .map((goal) => {
+                    const pct =
+                      goal.targetAmount > 0
+                        ? Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100))
+                        : 0;
+                    return (
+                      <div key={goal.id}>
+                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                          <span className="font-semibold text-[var(--fh-text)] truncate">
+                            {goal.name}
+                          </span>
+                          <span className="tabular-nums-strict font-semibold text-[var(--fh-mint)] shrink-0">
+                            {pct}% tercapai
+                          </span>
+                        </div>
+                        <ProgressBar
+                          progress={pct}
+                          tone={pct >= 100 ? 'mint' : 'electric'}
+                          size="sm"
+                          label={`Progres ${goal.name} ${pct}%`}
+                        />
+                        <p className="mt-1.5 text-xs tabular-nums-strict text-[var(--fh-text-secondary)]">
+                          {hideBalance
+                            ? 'Rp •••••• / Rp ••••••'
+                            : `${formatCompactIDR(goal.currentAmount)} / ${formatCompactIDR(goal.targetAmount)}`}
+                        </p>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <SectionHeader
+              title="Wawasan Keuangan Otomatis"
+              subtitle="Ringkasan analitis berbasis data transaksi"
+              action={
+                <span className="h-9 w-9 rounded-[12px] bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] flex items-center justify-center">
+                  <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </span>
+              }
+              className="mb-4"
+            />
+
+            {insights.length === 0 ? (
+              <EmptyState
+                illustration={<SparkEmptySvg />}
+                title="Belum cukup data untuk wawasan"
+                description="Catat beberapa pemasukan dan pengeluaran agar sistem dapat menganalisis pola arus kas Anda."
+              />
+            ) : (
+              <div className="divide-y divide-[var(--fh-border)]">
+                {insights.map((item, idx) => (
+                  <div key={idx} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[var(--fh-text)]">{item.title}</p>
+                      <StatusLabel
+                        tone={
+                          item.tone === 'positive'
+                            ? 'mint'
+                            : item.tone === 'warning'
+                              ? 'amber'
+                              : 'neutral'
+                        }
+                        label={
+                          item.tone === 'positive'
+                            ? 'Positif'
+                            : item.tone === 'warning'
+                              ? 'Perhatian'
+                              : 'Info'
+                        }
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
+                      {item.detail}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-[var(--fh-text-secondary)] leading-relaxed">
-                    {item.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      </section>
+                ))}
+              </div>
+            )}
+          </Card>
+        </section>
+      )}
 
       <DailyAllowanceSetupModal
         open={allowanceSetupOpen}

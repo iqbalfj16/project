@@ -39,6 +39,7 @@ import { formatCompactIDR, formatDateID, formatIDR, getTodayISO } from '../../ut
 import { useToast } from '../ToastProvider';
 import {
   Button,
+  ConfettiBurst,
   ConfirmDialog,
   CurrencyInput,
   EmptyState,
@@ -46,12 +47,45 @@ import {
   FH_SELECT_CLASS,
   ModalShell,
   PageHeader,
+  ProgressBar,
   ProgressRing,
   SegmentedControl,
   StatTile,
   StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
+
+function GoalEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      aria-hidden="true"
+      className="mx-auto"
+    >
+      <circle cx="44" cy="36" r="26" fill="var(--fh-teal-soft)" />
+      <circle
+        cx="44"
+        cy="36"
+        r="17"
+        fill="none"
+        stroke="var(--fh-teal)"
+        strokeWidth="2.5"
+        strokeOpacity="0.55"
+      />
+      <circle cx="44" cy="36" r="8" fill="var(--fh-teal)" fillOpacity="0.85" />
+      <path
+        d="M52 28L66 14M66 14H58M66 14V22"
+        stroke="var(--fh-mint)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 type GoalFilterTab = 'ACTIVE' | 'COMPLETED' | 'ARCHIVED' | 'ALL';
 
@@ -138,6 +172,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
   } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [celebrateGoalId, setCelebrateGoalId] = useState<string | null>(null);
 
   const activeAccounts = useMemo(() => accounts.filter((a) => a.status === 'ACTIVE'), [accounts]);
 
@@ -302,6 +337,12 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
         'success'
       );
       const goalId = depositGoal.id;
+      const reachedTarget =
+        depositGoal.currentAmount < depositGoal.targetAmount &&
+        depositGoal.currentAmount + amount >= depositGoal.targetAmount;
+      if (reachedTarget) {
+        setCelebrateGoalId(goalId);
+      }
       setDepositGoal(null);
       if (expandedGoalIds[goalId] || depositsByGoal[goalId]) {
         void loadDeposits(goalId);
@@ -407,7 +448,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
               Cara Kerja
             </Button>
             {canManageFinance && (
-              <Button type="button" variant="primary" size="md" onClick={openCreateModal}>
+              <Button type="button" variant="teal" size="md" onClick={openCreateModal}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Tambah Target
               </Button>
@@ -425,7 +466,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
           <button
             type="button"
             onClick={() => onNavigate('budgets')}
-            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+            className="fh-press min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
           >
             <PieChart className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Anggaran &amp; Smart Budget</span>
@@ -433,7 +474,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
           <button
             type="button"
             aria-current="page"
-            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] cursor-default"
+            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold bg-[var(--fh-teal)] text-white dark:text-[#0A1020] cursor-default"
           >
             <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Target Tabungan</span>
@@ -441,7 +482,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
           <button
             type="button"
             onClick={() => onNavigate('bills')}
-            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+            className="fh-press min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
           >
             <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Transaksi Berulang</span>
@@ -549,7 +590,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
       {filteredGoals.length === 0 ? (
         <SurfaceCard>
           <EmptyState
-            icon={<Target className="h-6 w-6" />}
+            illustration={<GoalEmptySvg />}
             title={
               filterTab === 'ACTIVE'
                 ? 'Belum ada target tabungan aktif'
@@ -558,7 +599,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
             description="Buat target Dana Darurat, Liburan, Rumah, atau rencana tabungan pribadi agar setiap setoran terpantau jelas."
             action={
               canManageFinance && filterTab === 'ACTIVE' ? (
-                <Button type="button" size="md" onClick={openCreateModal}>
+                <Button type="button" variant="teal" size="md" onClick={openCreateModal}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Buat Target Pertama
                 </Button>
@@ -581,14 +622,18 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                 : stats.isCompleted
                   ? 'mint'
                   : stats.rawPct >= 60
-                    ? 'electric'
+                    ? 'teal'
                     : 'amber';
             const isExpanded = Boolean(expandedGoalIds[goal.id]);
             const deposits = depositsByGoal[goal.id] ?? [];
             const isLoadingDep = Boolean(loadingDeposits[goal.id]);
 
             return (
-              <SurfaceCard key={goal.id} className="space-y-4">
+              <SurfaceCard key={goal.id} className="relative overflow-hidden space-y-4">
+                <ConfettiBurst
+                  active={celebrateGoalId === goal.id}
+                  onComplete={() => setCelebrateGoalId(null)}
+                />
                 {/* Header & Quick Actions */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -598,7 +643,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                         color: goal.color || '#047857',
                         borderColor: `${goal.color || '#047857'}40`,
                       }}
-                      className="h-12 w-12 rounded-[12px] border flex items-center justify-center shrink-0"
+                      className="h-12 w-12 rounded-full border flex items-center justify-center shrink-0"
                     >
                       {renderGoalIcon(goal.iconKey, 'h-5 w-5')}
                     </div>
@@ -748,6 +793,14 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                   </div>
                 </div>
 
+                {/* Rounded linear progress bar */}
+                <ProgressBar
+                  progress={stats.pct}
+                  tone={stats.isCompleted ? 'mint' : stats.rawPct >= 60 ? 'teal' : 'amber'}
+                  size="md"
+                  label={`Progres ${goal.name}`}
+                />
+
                 {/* ETA / Plan Strip */}
                 <div className="rounded-[12px] bg-[var(--fh-surface-1)] border border-[var(--fh-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--fh-text-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
@@ -784,7 +837,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                 {canManageFinance && goal.status !== 'ARCHIVED' && (
                   <Button
                     type="button"
-                    variant="emerald"
+                    variant="teal"
                     size="md"
                     className="w-full"
                     onClick={() => openDepositModal(goal)}
@@ -819,9 +872,10 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                   {isExpanded && (
                     <div className="mt-2 space-y-2">
                       {isLoadingDep ? (
-                        <p className="text-xs text-[var(--fh-text-secondary)] py-2">
-                          Memuat riwayat setoran...
-                        </p>
+                        <div className="space-y-2 py-1" aria-label="Memuat riwayat setoran">
+                          <div className="fh-skeleton h-11 w-full rounded-[12px]" />
+                          <div className="fh-skeleton h-11 w-full rounded-[12px]" />
+                        </div>
                       ) : deposits.length === 0 ? (
                         <p className="text-xs text-[var(--fh-text-secondary)] py-2">
                           Belum ada catatan setoran untuk target ini.
@@ -1160,7 +1214,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
             >
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={submitting}>
+            <Button type="submit" variant="teal" size="md" disabled={submitting}>
               {submitting ? 'Menyimpan...' : editingGoal ? 'Simpan Perubahan' : 'Buat Target'}
             </Button>
           </div>
@@ -1182,7 +1236,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
                   backgroundColor: `${depositGoal.color || '#047857'}25`,
                   color: depositGoal.color || '#047857',
                 }}
-                className="h-12 w-12 rounded-[12px] flex items-center justify-center shrink-0"
+                className="h-12 w-12 rounded-full flex items-center justify-center shrink-0"
               >
                 {renderGoalIcon(depositGoal.iconKey, 'h-5 w-5')}
               </div>
@@ -1316,7 +1370,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
               >
                 Batal
               </Button>
-              <Button type="submit" variant="emerald" size="md" disabled={submitting}>
+              <Button type="submit" variant="teal" size="md" disabled={submitting}>
                 {submitting ? 'Menyimpan...' : 'Simpan Setoran'}
               </Button>
             </div>

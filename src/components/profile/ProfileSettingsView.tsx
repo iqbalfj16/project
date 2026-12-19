@@ -70,6 +70,7 @@ import {
 } from '../../utils/appLock';
 import type { BackupDataPayload } from '../../utils/encryptedBackup';
 import { getTodayISO } from '../../utils/formatters';
+import { useSimpleMode } from '../../utils/simpleMode';
 import {
   clearLocalProfileAvatar,
   compressAvatarSourceToDataUrl,
@@ -129,6 +130,7 @@ export function ProfileSettingsView({
     canManageFinance,
   } = useWorkspace();
   const { theme, setTheme } = useTheme();
+  const [simpleMode, setSimpleMode] = useSimpleMode();
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
 
@@ -577,6 +579,7 @@ export function ProfileSettingsView({
         user: firebaseUser,
         userName: displayName || firebaseUser.email || 'Pengguna',
         role: memberRole,
+        approvalThreshold: activeWorkspace?.approvalThreshold,
         existingAccounts: accounts,
         existingCategories: categories,
         existingBudgets: budgets,
@@ -587,7 +590,7 @@ export function ProfileSettingsView({
       });
       setRestoreReport(report);
       showToast(
-        `Pemulihan selesai: +${report.transactionsAdded} transaksi, +${report.accountsAdded} akun baru.`,
+        `Pemulihan selesai: +${report.transactionsAdded} transaksi${report.transactionsPending > 0 ? ` (${report.transactionsPending} menunggu persetujuan)` : ''}, +${report.accountsAdded} akun baru.`,
         'success'
       );
     } catch (err) {
@@ -684,7 +687,7 @@ export function ProfileSettingsView({
                     className="h-16 w-16 rounded-full object-cover border border-[var(--fh-border-strong)] shrink-0"
                   />
                 ) : (
-                  <div className="h-16 w-16 rounded-full bg-[var(--fh-accent-soft)] flex items-center justify-center text-[var(--fh-accent)] shrink-0 border border-[var(--fh-border)]">
+                  <div className="h-16 w-16 rounded-full bg-[var(--fh-teal-soft)] flex items-center justify-center text-[var(--fh-teal)] shrink-0 border border-[var(--fh-border)]">
                     <UserIcon className="h-7 w-7" aria-hidden="true" />
                   </div>
                 )}
@@ -708,11 +711,11 @@ export function ProfileSettingsView({
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <label
                   htmlFor="profile-avatar-file"
-                  className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-accent)] transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-2 min-h-[48px] px-3.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-teal)] transition-colors cursor-pointer fh-press ${
                     updatingAvatar ? 'opacity-50 pointer-events-none' : ''
                   }`}
                 >
-                  <ImagePlus className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+                  <ImagePlus className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
                   <span>{updatingAvatar ? 'Memproses...' : 'Pilih Foto dari File'}</span>
                   <input
                     id="profile-avatar-file"
@@ -809,7 +812,7 @@ export function ProfileSettingsView({
             </div>
 
             <div className="flex justify-end">
-              <Button type="submit" size="md" disabled={savingProfile}>
+              <Button type="submit" variant="teal" size="md" disabled={savingProfile}>
                 {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
               </Button>
             </div>
@@ -836,6 +839,35 @@ export function ProfileSettingsView({
               onChange={(next) => void handleThemeChange(next)}
             />
           </div>
+          <div className="pt-3 border-t border-[var(--fh-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h3 className="font-display text-sm font-bold text-[var(--fh-text)]">
+                Mode Sederhana (Pemula)
+              </h3>
+              <p className="text-xs text-[var(--fh-text-muted)] mt-0.5 leading-relaxed">
+                Sembunyikan grafik berat dan ringkasan lanjutan di Beranda agar tampilan lebih
+                ringkas, mudah dipahami, dan ringan di HP.
+              </p>
+            </div>
+            <SegmentedControl<'full' | 'simple'>
+              ariaLabel="Pilih mode tampilan Beranda"
+              options={[
+                { value: 'full', label: 'Lengkap' },
+                { value: 'simple', label: 'Sederhana' },
+              ]}
+              value={simpleMode ? 'simple' : 'full'}
+              onChange={(next) => {
+                const isSimple = next === 'simple';
+                setSimpleMode(isSimple);
+                showToast(
+                  isSimple
+                    ? 'Mode Sederhana aktif. Beranda kini lebih ringkas dan ringan.'
+                    : 'Mode Lengkap aktif. Grafik dan ringkasan lanjutan ditampilkan kembali.',
+                  'success'
+                );
+              }}
+            />
+          </div>
           {onOpenOnboarding && (
             <div className="pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-[var(--fh-text-muted)]">
@@ -856,7 +888,7 @@ export function ProfileSettingsView({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+                <KeyRound className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
                 <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
                   Kunci PIN Aplikasi, Sidik Jari &amp; Layar Privasi
                 </h2>
@@ -943,7 +975,7 @@ export function ProfileSettingsView({
                   Nonaktifkan PIN
                 </Button>
               )}
-              <Button type="submit" size="md" disabled={savingPin}>
+              <Button type="submit" variant="teal" size="md" disabled={savingPin}>
                 <Shield className="h-4 w-4" aria-hidden="true" />
                 {appLock.enabled ? 'Ubah PIN' : 'Aktifkan PIN 6 Digit'}
               </Button>
@@ -956,15 +988,15 @@ export function ProfileSettingsView({
               disabled={togglingBiometric}
               onClick={() => void handleToggleBiometric()}
               aria-pressed={appLock.biometricEnabled}
-              className={`min-h-[48px] rounded-[16px] border p-3.5 text-left transition-colors cursor-pointer disabled:opacity-60 ${
+              className={`min-h-[48px] rounded-[16px] border p-3.5 text-left transition-colors cursor-pointer disabled:opacity-60 fh-press ${
                 appLock.biometricEnabled
-                  ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                  ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)]'
                   : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--fh-text)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <Fingerprint className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+                  <Fingerprint className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
                   Buka Kunci dengan Sidik Jari
                 </span>
                 <StatusLabel
@@ -988,15 +1020,15 @@ export function ProfileSettingsView({
               type="button"
               onClick={() => void handleTogglePrivacyScreen()}
               aria-pressed={appLock.privacyScreenEnabled}
-              className={`min-h-[48px] rounded-[16px] border p-3.5 text-left transition-colors cursor-pointer ${
+              className={`min-h-[48px] rounded-[16px] border p-3.5 text-left transition-colors cursor-pointer fh-press ${
                 appLock.privacyScreenEnabled
-                  ? 'border-[var(--fh-accent)] bg-[var(--fh-accent-soft)]'
+                  ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)]'
                   : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--fh-text)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <EyeOff className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+                  <EyeOff className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
                   Layar Privasi (Tetap Bisa Screenshot)
                 </span>
                 <StatusLabel
@@ -1036,7 +1068,7 @@ export function ProfileSettingsView({
       {showKeamananSection && (
         <SurfaceCard padding="lg">
           <div className="flex items-center gap-2 mb-3">
-            <Lock className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+            <Lock className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
             <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
               Keamanan &amp; Kata Sandi
             </h2>
@@ -1080,7 +1112,7 @@ export function ProfileSettingsView({
                 </div>
               </div>
               <div className="flex justify-end">
-                <Button type="submit" size="md" disabled={savingPassword}>
+                <Button type="submit" variant="teal" size="md" disabled={savingPassword}>
                   {savingPassword ? 'Memperbarui...' : 'Perbarui Kata Sandi'}
                 </Button>
               </div>
@@ -1145,7 +1177,7 @@ export function ProfileSettingsView({
             <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
               <label
                 htmlFor="backup-import-file"
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-accent)] cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-xs font-semibold text-[var(--fh-text)] hover:border-[var(--fh-teal)] cursor-pointer shrink-0 fh-press"
               >
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 {importFileName ? importFileName : 'Pilih Berkas Backup'}
@@ -1198,13 +1230,14 @@ export function ProfileSettingsView({
                     type="checkbox"
                     checked={restoreSettingsFlag}
                     onChange={(e) => setRestoreSettingsFlag(e.target.checked)}
-                    className="h-5 w-5 rounded accent-[var(--fh-accent)]"
+                    className="h-5 w-5 rounded accent-[var(--fh-teal)]"
                   />
                   <span>Pulihkan juga pengaturan Jatah Harian &amp; Smart Budget</span>
                 </label>
                 <div className="flex justify-end">
                   <Button
                     type="button"
+                    variant="teal"
                     size="md"
                     disabled={restoringBackup || !canManageFinance}
                     onClick={() => void handleRestoreImportBackup()}
@@ -1220,8 +1253,11 @@ export function ProfileSettingsView({
                 Pemulihan selesai: +{restoreReport.accountsAdded} akun, +
                 {restoreReport.categoriesAdded} kategori, +{restoreReport.budgetsAdded} anggaran, +
                 {restoreReport.goalsAdded} target, +{restoreReport.recurringAdded} jadwal rutin, +
-                {restoreReport.transactionsAdded} transaksi ({restoreReport.transactionsSkipped}{' '}
-                duplikat dilewati).
+                {restoreReport.transactionsAdded} transaksi
+                {restoreReport.transactionsPending > 0
+                  ? ` (${restoreReport.transactionsPending} menunggu persetujuan)`
+                  : ''}{' '}
+                ({restoreReport.transactionsSkipped} duplikat dilewati).
               </div>
             )}
           </div>
@@ -1234,7 +1270,7 @@ export function ProfileSettingsView({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <Server className="h-4 w-4 text-[var(--fh-accent)]" aria-hidden="true" />
+                <Server className="h-4 w-4 text-[var(--fh-teal)]" aria-hidden="true" />
                 <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
                   Koneksi Server AI (Voice Note &amp; Baca Struk)
                 </h2>

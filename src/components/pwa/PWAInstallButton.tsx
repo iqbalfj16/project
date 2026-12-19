@@ -14,9 +14,9 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => void install()}
-        className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+        className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer fh-press"
       >
-        <Download className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
+        <Download className="h-4 w-4 text-[var(--fh-teal)]" />
         Pasang Aplikasi (PWA)
       </button>
     );
@@ -28,23 +28,24 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+          className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer fh-press"
         >
-          <Download className="h-3.5 w-3.5 text-[var(--fh-accent)]" />
+          <Download className="h-4 w-4 text-[var(--fh-teal)]" />
           Pasang di iOS
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4">
-            <div className="w-full max-w-sm rounded-[22px] fh-surface-card fh-surface-modal p-6">
-              <div className="flex items-center justify-between mb-2">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 fh-backdrop-enter">
+            <div className="w-full max-w-sm rounded-[20px] fh-surface-card fh-surface-modal p-6 fh-sheet-enter">
+              <div className="flex items-center justify-between gap-2 mb-2">
                 <h3 className="font-display text-base font-bold text-[var(--fh-text)]">
                   Pasang FINANCE HUB di iOS
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="p-1.5 rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+                  aria-label="Tutup panduan instalasi iOS"
+                  className="min-h-[48px] min-w-[48px] -mr-2 inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer fh-press"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -58,7 +59,7 @@ export function PWAInstallButton() {
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-4 w-full min-h-[42px] rounded-[14px] bg-[var(--fh-accent)] text-xs font-semibold text-white cursor-pointer"
+                className="mt-4 w-full min-h-[48px] rounded-[12px] bg-[var(--fh-teal)] hover:bg-[var(--fh-teal-hover)] text-sm font-semibold text-white dark:text-[#0A1020] cursor-pointer fh-press"
               >
                 Mengerti
               </button>
@@ -128,16 +129,16 @@ export function AppUpdateBanner() {
         <button
           type="button"
           onClick={() => void openExternalUrl(updateInfo.downloadUrl)}
-          className="min-h-[36px] inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--fh-mint)] px-3 text-[11px] font-semibold text-slate-950 cursor-pointer"
+          className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--fh-mint)] px-4 text-xs font-semibold text-white dark:text-slate-950 cursor-pointer fh-press"
         >
-          <Download className="h-3.5 w-3.5" />
+          <Download className="h-4 w-4" />
           Unduh Update
         </button>
         <button
           type="button"
           onClick={() => setDismissed(true)}
           aria-label="Tutup pemberitahuan update"
-          className="p-1.5 rounded-[10px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+          className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer fh-press"
         >
           <X className="h-4 w-4" />
         </button>

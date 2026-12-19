@@ -64,15 +64,15 @@ export function DailyAllowanceCard({
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <div className="flex items-start gap-3.5 min-w-0">
-          <div className="h-11 w-11 rounded-[12px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
-            <Gauge className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <div className="h-11 w-11 rounded-full bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] flex items-center justify-center shrink-0">
+            <Gauge className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-sm sm:text-base font-bold text-[var(--fh-text)]">
+              <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
                 Jatah Harian
               </h2>
-              <Chip tone="electric">Kontrol Belanja</Chip>
+              <Chip tone="teal">Kontrol Belanja</Chip>
             </div>
             <p className="mt-1 text-xs text-[var(--fh-text-secondary)] leading-relaxed max-w-2xl">
               {settings && !settings.isEnabled
@@ -86,7 +86,7 @@ export function DailyAllowanceCard({
             </p>
           </div>
         </div>
-        <Button type="button" variant="primary" size="sm" onClick={onOpenSetup}>
+        <Button type="button" variant="teal" size="sm" onClick={onOpenSetup}>
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
           {settings ? 'Aktifkan Jatah Harian' : 'Atur Jatah Harian'}
         </Button>
@@ -129,12 +129,12 @@ export function DailyAllowanceCard({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="h-10 w-10 rounded-[12px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center shrink-0">
-            <ShieldCheck className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <span className="h-10 w-10 rounded-full bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] flex items-center justify-center shrink-0">
+            <ShieldCheck className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-sm sm:text-base font-bold text-[var(--fh-text)]">
+              <h2 className="font-display text-base font-bold text-[var(--fh-text)]">
                 Jatah Harian
               </h2>
               <Chip
@@ -161,7 +161,7 @@ export function DailyAllowanceCard({
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
             Atur Batas
           </Button>
-          <Button type="button" variant="primary" size="sm" onClick={onOpenQuickAdd}>
+          <Button type="button" variant="teal" size="sm" onClick={onOpenQuickAdd}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Catat
           </Button>
@@ -285,7 +285,7 @@ export function DailyAllowanceCard({
                     hideAmounts ? 'nominal disembunyikan' : `terpakai ${formatIDR(day.spent)}`
                   }, status ${dayStatusText}`}
                   aria-pressed={isSelected}
-                  className={`flex-1 min-h-[48px] h-full flex flex-col items-center justify-end group cursor-pointer rounded-[8px] p-0.5 transition-colors ${
+                  className={`fh-press flex-1 min-h-[48px] h-full flex flex-col items-center justify-end group cursor-pointer rounded-[8px] p-0.5 ${
                     isSelected
                       ? 'bg-[var(--fh-surface)] border border-[var(--fh-border-strong)]'
                       : 'hover:bg-[var(--fh-surface)]/60'
@@ -293,8 +293,8 @@ export function DailyAllowanceCard({
                 >
                   <div
                     style={{ height: `${heightPct}%` }}
-                    className={`w-full rounded-t-[4px] transition-all duration-200 ${barColor} ${
-                      day.isToday ? 'ring-1 ring-[var(--fh-accent)]' : ''
+                    className={`w-full rounded-full transition-[opacity,transform] duration-200 ${barColor} ${
+                      day.isToday ? 'ring-1 ring-[var(--fh-teal)]' : ''
                     }`}
                   />
                 </button>

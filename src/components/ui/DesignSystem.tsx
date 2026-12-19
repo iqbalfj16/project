@@ -5,6 +5,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type ChangeEvent,
+  type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
 } from 'react';
@@ -38,11 +39,22 @@ export const FH_DESIGN_TOKENS = {
   },
   colors: {
     primary: { dark: '#60A5FA', light: '#1D4ED8' },
+    teal: { dark: '#2DD4BF', light: '#0F766E' },
     champagne: { dark: '#FBBF24', light: '#B45309' },
     mint: { dark: '#34D399', light: '#047857' },
     coral: { dark: '#FB7185', light: '#BE123C' },
     amber: { dark: '#FBBF24', light: '#B45309' },
   },
+  categoryPalette: [
+    { key: 'blue', light: '#1D4ED8', dark: '#93C5FD' },
+    { key: 'teal', light: '#0F766E', dark: '#5EEAD4' },
+    { key: 'mint', light: '#047857', dark: '#6EE7B7' },
+    { key: 'amber', light: '#B45309', dark: '#FCD34D' },
+    { key: 'orange', light: '#C2410C', dark: '#FDBA74' },
+    { key: 'rose', light: '#BE123C', dark: '#FDA4AF' },
+    { key: 'violet', light: '#6D28D9', dark: '#C4B5FD' },
+    { key: 'slate', light: '#334155', dark: '#CBD5E1' },
+  ] as const,
   spacing: {
     baseUnitPx: 4,
     scale: [4, 8, 12, 16, 20, 24, 32, 40, 48] as const,
@@ -52,10 +64,12 @@ export const FH_DESIGN_TOKENS = {
     sm: '12px',
     md: '12px',
     lg: '16px',
-    xl: '16px',
+    xl: '20px',
     card: '16px',
+    heroCard: '20px',
     button: '12px',
-    modal: '16px',
+    modal: '20px',
+    sheet: '20px',
   },
   shadows: {
     glow: 'var(--fh-glow)',
@@ -71,14 +85,29 @@ export const FH_DESIGN_TOKENS = {
     body: 'Plus Jakarta Sans',
     mono: 'Plus Jakarta Sans',
     tabularClass: 'tabular-nums-strict',
+    scale: {
+      balance: '32px',
+      title: '20px',
+      body: '16px',
+      caption: '12px',
+    },
   },
 } as const;
 
 export const FH_CHART_THEME = {
-  palette: ['#1D4ED8', '#047857', '#B45309', '#BE123C', '#60A5FA', '#A7B4C8'] as const,
+  palette: [
+    '#1D4ED8',
+    '#0F766E',
+    '#047857',
+    '#B45309',
+    '#C2410C',
+    '#BE123C',
+    '#6D28D9',
+    '#64748B',
+  ] as const,
   income: '#34D399',
   expense: '#FB7185',
-  trend: '#60A5FA',
+  trend: '#2DD4BF',
   gold: '#FBBF24',
   amber: '#FBBF24',
   gridStroke: '#A7B4C8',
@@ -236,7 +265,85 @@ export function CurrencyInput({
   );
 }
 
-export type SemanticTone = 'neutral' | 'electric' | 'mint' | 'coral' | 'amber' | 'gold';
+export type SemanticTone = 'neutral' | 'electric' | 'teal' | 'mint' | 'coral' | 'amber' | 'gold';
+
+export type CategoryTone =
+  'blue' | 'teal' | 'mint' | 'amber' | 'orange' | 'rose' | 'violet' | 'slate';
+
+const CATEGORY_TONE_ORDER: readonly CategoryTone[] = [
+  'blue',
+  'teal',
+  'mint',
+  'amber',
+  'orange',
+  'rose',
+  'violet',
+  'slate',
+];
+
+const CATEGORY_TONE_STYLE: Record<CategoryTone, CSSProperties> = {
+  blue: { backgroundColor: 'var(--fh-cat-blue-bg)', color: 'var(--fh-cat-blue-fg)' },
+  teal: { backgroundColor: 'var(--fh-cat-teal-bg)', color: 'var(--fh-cat-teal-fg)' },
+  mint: { backgroundColor: 'var(--fh-cat-mint-bg)', color: 'var(--fh-cat-mint-fg)' },
+  amber: { backgroundColor: 'var(--fh-cat-amber-bg)', color: 'var(--fh-cat-amber-fg)' },
+  orange: { backgroundColor: 'var(--fh-cat-orange-bg)', color: 'var(--fh-cat-orange-fg)' },
+  rose: { backgroundColor: 'var(--fh-cat-rose-bg)', color: 'var(--fh-cat-rose-fg)' },
+  violet: { backgroundColor: 'var(--fh-cat-violet-bg)', color: 'var(--fh-cat-violet-fg)' },
+  slate: { backgroundColor: 'var(--fh-cat-slate-bg)', color: 'var(--fh-cat-slate-fg)' },
+};
+
+/**
+ * Picks a deterministic soft palette tone from a category name or ID
+ * so lists, charts, and budgets stay visually consistent.
+ */
+export function resolveCategoryTone(key: string): CategoryTone {
+  const normalized = key.trim().toLowerCase();
+  if (!normalized) return 'slate';
+  let hash = 0;
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
+  }
+  return CATEGORY_TONE_ORDER[hash % CATEGORY_TONE_ORDER.length];
+}
+
+export function getCategoryChartColor(key: string): string {
+  const tone = resolveCategoryTone(key);
+  const idx = CATEGORY_TONE_ORDER.indexOf(tone);
+  return FH_CHART_THEME.palette[idx >= 0 ? idx : 0];
+}
+
+interface CategoryIconBadgeProps {
+  icon: ReactNode;
+  categoryKey?: string;
+  tone?: CategoryTone;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
+}
+
+const BADGE_SIZE_MAP = {
+  sm: 'h-9 w-9',
+  md: 'h-10 w-10',
+  lg: 'h-12 w-12',
+} as const;
+
+export function CategoryIconBadge({
+  icon,
+  categoryKey = '',
+  tone,
+  size = 'md',
+  className = '',
+}: CategoryIconBadgeProps) {
+  const resolved = tone ?? resolveCategoryTone(categoryKey);
+  return (
+    <span
+      style={CATEGORY_TONE_STYLE[resolved]}
+      className={`${BADGE_SIZE_MAP[size]} rounded-full inline-flex items-center justify-center shrink-0 transition-transform duration-150 ${className}`}
+      aria-hidden="true"
+    >
+      {icon}
+    </span>
+  );
+}
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
@@ -387,7 +494,7 @@ const PADDING_MAP = {
 
 const CARD_VARIANT_CLASS: Record<CardVariant, string> = {
   default: 'fh-surface-card rounded-[16px]',
-  hero: 'fh-surface-hero rounded-[16px] text-white',
+  hero: 'fh-surface-hero rounded-[20px] text-white',
   elevated:
     'bg-[var(--fh-surface-3)] border border-[var(--fh-border-strong)] shadow-[var(--fh-glow)] rounded-[16px]',
   subtle: 'bg-[var(--fh-surface-1)] border border-[var(--fh-border)] rounded-[16px]',
@@ -488,7 +595,7 @@ interface StatTileProps {
   value: string;
   caption?: string;
   icon?: ReactNode;
-  tone?: 'default' | 'positive' | 'negative' | 'warning' | 'electric' | 'gold';
+  tone?: 'default' | 'positive' | 'negative' | 'warning' | 'electric' | 'teal' | 'gold';
   deltaText?: string;
   deltaTone?: 'positive' | 'negative' | 'neutral';
   onClick?: () => void;
@@ -513,9 +620,11 @@ export function StatTile({
           ? 'text-[var(--fh-amber)]'
           : tone === 'electric'
             ? 'text-[var(--fh-accent)]'
-            : tone === 'gold'
-              ? 'text-[var(--fh-gold)]'
-              : 'text-[var(--fh-text)]';
+            : tone === 'teal'
+              ? 'text-[var(--fh-teal)]'
+              : tone === 'gold'
+                ? 'text-[var(--fh-gold)]'
+                : 'text-[var(--fh-text)]';
 
   const iconBgClass =
     tone === 'positive'
@@ -524,9 +633,11 @@ export function StatTile({
         ? 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]'
         : tone === 'warning'
           ? 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]'
-          : tone === 'gold'
-            ? 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]'
-            : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
+          : tone === 'teal'
+            ? 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)]'
+            : tone === 'gold'
+              ? 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)]'
+              : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]';
 
   const deltaToneClass =
     deltaTone === 'positive'
@@ -595,6 +706,7 @@ interface ChipProps {
 const INTERACTIVE_CHIP_TONE_CLASS: Record<SemanticTone, string> = {
   neutral: 'bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] border-[var(--fh-border)]',
   electric: 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] border-blue-500/25',
+  teal: 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] border-teal-500/25',
   mint: 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)] border-emerald-500/25',
   coral: 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)] border-rose-500/25',
   amber: 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)] border-amber-500/25',
@@ -604,6 +716,7 @@ const INTERACTIVE_CHIP_TONE_CLASS: Record<SemanticTone, string> = {
 const STATIC_LABEL_TONE_CLASS: Record<SemanticTone, string> = {
   neutral: 'bg-[var(--fh-surface-3)]/85 text-[var(--fh-text-secondary)]',
   electric: 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]',
+  teal: 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)]',
   mint: 'bg-[var(--fh-mint-soft)] text-[var(--fh-mint)]',
   coral: 'bg-[var(--fh-coral-soft)] text-[var(--fh-coral)]',
   amber: 'bg-[var(--fh-amber-soft)] text-[var(--fh-amber)]',
@@ -660,6 +773,7 @@ interface StatusLabelProps {
 const STATUS_DOT_COLOR: Record<SemanticTone, string> = {
   neutral: 'bg-[var(--fh-text-muted)]',
   electric: 'bg-[var(--fh-accent)]',
+  teal: 'bg-[var(--fh-teal)]',
   mint: 'bg-[var(--fh-mint)]',
   coral: 'bg-[var(--fh-coral)]',
   amber: 'bg-[var(--fh-amber)]',
@@ -669,6 +783,7 @@ const STATUS_DOT_COLOR: Record<SemanticTone, string> = {
 const STATUS_TEXT_COLOR: Record<SemanticTone, string> = {
   neutral: 'text-[var(--fh-text-secondary)]',
   electric: 'text-[var(--fh-accent)]',
+  teal: 'text-[var(--fh-teal)]',
   mint: 'text-[var(--fh-mint)]',
   coral: 'text-[var(--fh-coral)]',
   amber: 'text-[var(--fh-amber)]',
@@ -697,8 +812,9 @@ export function StatusLabel({ label, tone = 'neutral', icon, className = '' }: S
 interface ProgressBarProps {
   progress: number;
   tone?: SemanticTone;
+  autoTone?: boolean;
   customColor?: string;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
   label?: string;
   className?: string;
 }
@@ -706,6 +822,7 @@ interface ProgressBarProps {
 const PROGRESS_TONE_COLOR: Record<SemanticTone, string> = {
   neutral: 'bg-slate-400',
   electric: 'bg-[var(--fh-accent)]',
+  teal: 'bg-[var(--fh-teal)]',
   mint: 'bg-[var(--fh-mint)]',
   coral: 'bg-[var(--fh-coral)]',
   amber: 'bg-[var(--fh-amber)]',
@@ -715,12 +832,23 @@ const PROGRESS_TONE_COLOR: Record<SemanticTone, string> = {
 export function ProgressBar({
   progress,
   tone = 'electric',
+  autoTone = false,
   customColor,
   size = 'md',
   label,
   className = '',
 }: ProgressBarProps) {
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(progress) ? progress : 0));
+  const safeValue = Number.isFinite(progress) ? progress : 0;
+  const clamped = Math.max(0, Math.min(100, safeValue));
+  const resolvedTone: SemanticTone = autoTone
+    ? safeValue >= 95
+      ? 'coral'
+      : safeValue >= 75
+        ? 'amber'
+        : 'mint'
+    : tone;
+
+  const heightClass = size === 'sm' ? 'h-1.5' : size === 'lg' ? 'h-3' : 'h-2';
 
   return (
     <div
@@ -729,13 +857,11 @@ export function ProgressBar({
       aria-valuenow={Math.round(clamped)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={`w-full rounded-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden ${
-        size === 'sm' ? 'h-1.5' : 'h-2'
-      } ${className}`}
+      className={`w-full rounded-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden ${heightClass} ${className}`}
     >
       <div
-        className={`h-full rounded-full transition-[width] duration-300 ease-out ${
-          customColor ? '' : PROGRESS_TONE_COLOR[tone]
+        className={`h-full rounded-full transition-[width] duration-250 ease-out ${
+          customColor ? '' : PROGRESS_TONE_COLOR[resolvedTone]
         }`}
         style={{
           width: `${clamped}%`,
@@ -759,6 +885,7 @@ interface ProgressRingProps {
 const RING_TONE_STROKE: Record<SemanticTone, string> = {
   neutral: 'var(--fh-text-muted)',
   electric: 'var(--fh-accent)',
+  teal: 'var(--fh-teal)',
   mint: 'var(--fh-mint)',
   coral: 'var(--fh-coral)',
   amber: 'var(--fh-amber)',
@@ -831,32 +958,106 @@ export function ProgressRing({
 
 interface EmptyStateProps {
   icon?: ReactNode;
+  illustration?: ReactNode;
   title: string;
   description: string;
   action?: ReactNode;
   className?: string;
 }
 
-export function EmptyState({ icon, title, description, action, className = '' }: EmptyStateProps) {
+export function EmptyState({
+  icon,
+  illustration,
+  title,
+  description,
+  action,
+  className = '',
+}: EmptyStateProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center text-center rounded-[18px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/50 px-5 py-8 ${className}`}
+      className={`flex flex-col items-center justify-center text-center rounded-[20px] border border-dashed border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)]/70 px-6 py-8 ${className}`}
     >
-      {icon && (
-        <div className="h-11 w-11 rounded-[14px] bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)] flex items-center justify-center mb-3">
-          {icon}
+      {illustration ? (
+        <div className="mb-3" aria-hidden="true">
+          {illustration}
         </div>
+      ) : (
+        icon && (
+          <div className="h-12 w-12 rounded-full bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] flex items-center justify-center mb-3">
+            {icon}
+          </div>
+        )
       )}
-      <p className="text-sm font-semibold text-[var(--fh-text)]">{title}</p>
-      <p className="mt-1 text-xs text-[var(--fh-text-muted)] max-w-sm leading-relaxed">
+      <p className="text-base font-semibold text-[var(--fh-text)]">{title}</p>
+      <p className="mt-1.5 text-sm text-[var(--fh-text-muted)] max-w-sm leading-relaxed">
         {description}
       </p>
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
 
-type ButtonVariant = 'primary' | 'emerald' | 'secondary' | 'ghost' | 'danger' | 'gold';
+const CONFETTI_PIECES = [
+  { x: -64, y: -56, r: 220, color: '#34D399' },
+  { x: -42, y: -82, r: -180, color: '#2DD4BF' },
+  { x: -18, y: -70, r: 160, color: '#FBBF24' },
+  { x: 10, y: -88, r: -240, color: '#60A5FA' },
+  { x: 38, y: -76, r: 200, color: '#FB7185' },
+  { x: 64, y: -54, r: -160, color: '#34D399' },
+  { x: -52, y: -28, r: 140, color: '#FBBF24' },
+  { x: 52, y: -26, r: -190, color: '#2DD4BF' },
+  { x: -24, y: -42, r: 260, color: '#FB7185' },
+  { x: 26, y: -46, r: -210, color: '#60A5FA' },
+] as const;
+
+interface ConfettiBurstProps {
+  active: boolean;
+  onComplete?: () => void;
+  className?: string;
+}
+
+/**
+ * Lightweight CSS-only celebration burst (transform + opacity, <=1.5s).
+ * Automatically suppressed when prefers-reduced-motion is enabled.
+ */
+export function ConfettiBurst({ active, onComplete, className = '' }: ConfettiBurstProps) {
+  const prefersReducedMotion = usePrefersReducedMotion();
+
+  useEffect(() => {
+    if (!active || prefersReducedMotion) return;
+    const timer = window.setTimeout(() => {
+      onComplete?.();
+    }, 1350);
+    return () => window.clearTimeout(timer);
+  }, [active, prefersReducedMotion, onComplete]);
+
+  if (!active || prefersReducedMotion) return null;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
+    >
+      {CONFETTI_PIECES.map((piece, idx) => (
+        <span
+          key={idx}
+          className="fh-confetti-piece"
+          style={
+            {
+              backgroundColor: piece.color,
+              '--fh-cx': `${piece.x}px`,
+              '--fh-cy': `${piece.y}px`,
+              '--fh-cr': `${piece.r}deg`,
+              animationDelay: `${(idx % 4) * 45}ms`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+type ButtonVariant = 'primary' | 'teal' | 'emerald' | 'secondary' | 'ghost' | 'danger' | 'gold';
 type ButtonSize = 'sm' | 'md';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -867,6 +1068,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
     'bg-[#1D4ED8] text-white hover:bg-[#1E40AF] dark:bg-[#60A5FA] dark:text-[#0A1020] dark:hover:bg-[#93C5FD] border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
+  teal: 'bg-[#0F766E] text-white hover:bg-[#115E59] dark:bg-[#2DD4BF] dark:text-[#0A1020] dark:hover:bg-[#5EEAD4] border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]',
   emerald:
     'bg-[#047857] text-white hover:bg-[#065F46] dark:bg-[#34D399] dark:text-[#0A1020] dark:hover:bg-[#6EE7B7] border border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   gold: 'bg-[var(--fh-gold-soft)] text-[var(--fh-gold)] border border-amber-500/35 hover:bg-amber-500/20',
@@ -893,7 +1095,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`fh-press inline-flex items-center justify-center gap-2 rounded-[12px] font-semibold whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
     >
       {children}
     </button>
@@ -1000,15 +1202,15 @@ export function ModalShell({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex ${
+      className={`fh-backdrop-enter fixed inset-0 z-50 bg-slate-950/60 flex ${
         sheetOnMobile ? 'items-end sm:items-center p-0 sm:p-4' : 'items-center p-4'
       } justify-center`}
     >
       <div
-        className={`w-full ${MODAL_WIDTH_MAP[maxWidth]} ${
+        className={`fh-sheet-enter w-full ${MODAL_WIDTH_MAP[maxWidth]} ${
           sheetOnMobile
-            ? 'rounded-t-[16px] sm:rounded-[16px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-6'
-            : 'rounded-[16px]'
+            ? 'rounded-t-[20px] sm:rounded-[20px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-6'
+            : 'rounded-[20px]'
         } fh-surface-card fh-surface-modal p-5 sm:p-6 max-h-[90vh] overflow-y-auto`}
       >
         {sheetOnMobile && (
@@ -1080,9 +1282,9 @@ export function ConfirmDialog({
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) onCancel();
       }}
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fh-backdrop-enter fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-sm rounded-[16px] fh-surface-card fh-surface-modal p-6">
+      <div className="fh-sheet-enter w-full max-w-sm rounded-[20px] fh-surface-card fh-surface-modal p-6">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-display text-base font-bold text-[var(--fh-text)]">{title}</h3>
           <button

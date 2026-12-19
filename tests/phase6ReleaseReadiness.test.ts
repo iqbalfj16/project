@@ -254,3 +254,18 @@ test('Production server entry uses explicit .ts extensions for Node native execu
   assert.ok(emulatorTests.includes("createdByName: 'Finance A'"));
   assert.ok(emulatorTests.includes("createdByName: 'Member A'"));
 });
+
+test('Priority 4: Quota-efficient transport, lazy auditLogs fetch, and debounced transaction count refresh', () => {
+  const firebaseSrc = readProjectFile('src/lib/firebase.ts');
+  assert.ok(firebaseSrc.includes('experimentalAutoDetectLongPolling: true'));
+  assert.ok(firebaseSrc.includes('experimentalForceLongPolling: true'));
+  assert.ok(firebaseSrc.includes('Capacitor.isNativePlatform()'));
+
+  const ctxSrc = readProjectFile('src/contexts/WorkspaceContext.tsx');
+  assert.equal(ctxSrc.includes('const unsubLogs = onSnapshot('), false);
+  assert.ok(ctxSrc.includes('refreshAuditLogs'));
+  assert.ok(ctxSrc.includes('clearTimeout(bumpTimer)'));
+
+  const wsViewSrc = readProjectFile('src/components/workspaces/WorkspacesView.tsx');
+  assert.ok(wsViewSrc.includes('refreshAuditLogs()'));
+});

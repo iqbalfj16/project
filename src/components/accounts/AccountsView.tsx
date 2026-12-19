@@ -8,7 +8,6 @@ import {
   CreditCard,
   History,
   Landmark,
-  Loader2,
   Pencil,
   Plus,
   Scale,
@@ -52,6 +51,64 @@ import {
   StatusLabel,
   SurfaceCard,
 } from '../ui/DesignSystem';
+
+function WalletAccountsEmptySvg() {
+  return (
+    <svg
+      width="88"
+      height="72"
+      viewBox="0 0 88 72"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <rect
+        x="10"
+        y="20"
+        width="68"
+        height="42"
+        rx="12"
+        className="fill-[var(--fh-teal-soft)] stroke-[var(--fh-teal)]"
+        strokeWidth="2"
+      />
+      <path
+        d="M18 20V16C18 12.6863 20.6863 10 24 10H60C63.3137 10 66 12.6863 66 16V20"
+        className="stroke-[var(--fh-text-muted)]"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeOpacity="0.45"
+      />
+      <rect
+        x="52"
+        y="34"
+        width="26"
+        height="14"
+        rx="7"
+        className="fill-[var(--fh-surface)] stroke-[var(--fh-teal)]"
+        strokeWidth="2"
+      />
+      <circle cx="60" cy="41" r="3" className="fill-[var(--fh-teal)]" />
+      <rect
+        x="22"
+        y="32"
+        width="20"
+        height="5"
+        rx="2.5"
+        className="fill-[var(--fh-teal)]"
+        fillOpacity="0.35"
+      />
+      <rect
+        x="22"
+        y="42"
+        width="13"
+        height="4"
+        rx="2"
+        className="fill-[var(--fh-teal)]"
+        fillOpacity="0.2"
+      />
+    </svg>
+  );
+}
 
 interface AccountsViewProps {
   onQuickAddForAccount?: (accountId: string) => void;
@@ -456,7 +513,12 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               </Button>
             )}
             {canManageFinance && (
-              <Button type="button" size="md" onClick={() => setShowCreateForm((v) => !v)}>
+              <Button
+                type="button"
+                variant="teal"
+                size="md"
+                onClick={() => setShowCreateForm((v) => !v)}
+              >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {showCreateForm ? 'Tutup Formulir' : 'Tambah Akun Baru'}
               </Button>
@@ -477,7 +539,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
         <StatTile
           label="Akun Terbesar"
           value={topAccount ? formatIDR(topAccount.currentBalance) : 'Rp 0'}
-          tone="electric"
+          tone="teal"
           caption={topAccount ? topAccount.name : 'Belum ada akun'}
           icon={<Landmark className="h-4 w-4" strokeWidth={1.75} />}
         />
@@ -602,7 +664,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
               >
                 Batal
               </Button>
-              <Button type="submit" size="md" disabled={submitting}>
+              <Button type="submit" variant="teal" size="md" disabled={submitting}>
                 {submitting ? 'Menyimpan...' : 'Simpan Akun'}
               </Button>
             </div>
@@ -614,13 +676,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
       {displayedAccounts.length === 0 ? (
         <SurfaceCard>
           <EmptyState
-            icon={<Wallet className="h-5 w-5" />}
+            illustration={<WalletAccountsEmptySvg />}
             title="Belum ada akun yang sesuai"
             description="Buat rekening bank, kas tunai, atau dompet digital untuk mulai melacak saldo dan mutasi."
             action={
               canManageFinance && !showCreateForm ? (
                 <Button
                   type="button"
+                  variant="teal"
                   size="md"
                   onClick={() => {
                     setTypeFilter('ALL');
@@ -672,10 +735,10 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                       </div>
                     </div>
                     <div
-                      className={`h-11 w-11 rounded-[12px] flex items-center justify-center shrink-0 ${
+                      className={`h-11 w-11 rounded-full flex items-center justify-center shrink-0 ${
                         isArchived
                           ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text-muted)]'
-                          : 'bg-[var(--fh-accent-soft)] text-[var(--fh-accent)]'
+                          : 'bg-[var(--fh-teal-soft)] text-[var(--fh-teal)]'
                       }`}
                     >
                       <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -698,7 +761,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                       <div className="mt-2.5">
                         <ProgressBar
                           progress={sharePct}
-                          tone="electric"
+                          tone="teal"
                           size="sm"
                           label={`Porsi saldo ${acc.name}`}
                         />
@@ -712,7 +775,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                     <button
                       type="button"
                       onClick={() => onQuickAddForAccount(acc.id)}
-                      className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] bg-[#1D4ED8] text-white dark:bg-[#60A5FA] dark:text-[#0A1020] px-3.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
+                      className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--fh-teal)] text-white dark:text-[#0A1020] px-3.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" />
                       Catat
@@ -721,7 +784,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                   <button
                     type="button"
                     onClick={() => setHistoryAcc(acc)}
-                    className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                    className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                   >
                     <History className="h-4 w-4" aria-hidden="true" />
                     Mutasi
@@ -731,7 +794,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                       <button
                         type="button"
                         onClick={() => openReconcileModal(acc)}
-                        className="min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
                         <Scale className="h-4 w-4" aria-hidden="true" />
                         Rekonsiliasi
@@ -741,7 +804,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                         onClick={() => openEditModal(acc)}
                         aria-label={`Edit akun ${acc.name}`}
                         title="Edit informasi akun"
-                        className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
                       >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1111,7 +1174,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             >
               Batal
             </Button>
-            <Button type="submit" size="md" disabled={submitting}>
+            <Button type="submit" variant="teal" size="md" disabled={submitting}>
               {submitting ? 'Memproses...' : 'Kirim Transfer'}
             </Button>
           </div>
@@ -1297,9 +1360,14 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
             )}
             <div className="divide-y divide-[var(--fh-border)] max-h-[58vh] overflow-y-auto">
               {loadingHistory && historyMutations.length === 0 ? (
-                <div className="py-10 flex items-center justify-center gap-2 text-xs text-[var(--fh-text-secondary)]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[var(--fh-accent)]" />
-                  <span>Memuat seluruh riwayat mutasi akun...</span>
+                <div
+                  className="py-4 space-y-2.5"
+                  aria-busy="true"
+                  aria-label="Memuat riwayat mutasi akun"
+                >
+                  <div className="fh-skeleton h-14 w-full rounded-[12px]" />
+                  <div className="fh-skeleton h-14 w-full rounded-[12px]" />
+                  <div className="fh-skeleton h-14 w-full rounded-[12px]" />
                 </div>
               ) : historyMutations.length === 0 ? (
                 <p className="py-10 text-center text-xs text-[var(--fh-text-secondary)]">

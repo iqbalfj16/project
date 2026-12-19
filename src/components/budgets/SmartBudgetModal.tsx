@@ -1923,7 +1923,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
               )}
               <Button
                 type="button"
-                variant="primary"
+                variant="teal"
                 size="md"
                 className="flex-1"
                 onClick={() => setStep((s) => (s + 1) as WizardStep)}
@@ -1950,7 +1950,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 </Button>
                 <Button
                   type="button"
-                  variant="primary"
+                  variant="teal"
                   size="md"
                   className="flex-1"
                   disabled={saving}
@@ -1968,7 +1968,7 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSubmit(false)}
-                className="w-full min-h-[48px] rounded-[12px] text-xs font-semibold text-[var(--fh-accent)] hover:underline cursor-pointer disabled:opacity-50"
+                className="fh-press w-full min-h-[48px] rounded-[12px] text-xs font-semibold text-[var(--fh-teal)] hover:underline cursor-pointer disabled:opacity-50"
               >
                 Simpan rasio saja, tanpa batas kategori
               </button>

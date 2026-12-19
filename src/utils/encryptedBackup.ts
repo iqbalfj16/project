@@ -66,6 +66,7 @@ export interface BackupDataPayload {
     note?: string;
   }[];
   transactions: {
+    sourceId?: string;
     type:
       | 'INCOME'
       | 'EXPENSE'
@@ -289,4 +290,136 @@ export async function decryptBackupPayload(
   }
 
   return parsed;
+}
+
+export function buildBackupTransactionSignature(tx: {
+  transactionDate: string;
+  type: string;
+  amount: number;
+  description: string;
+  accountId?: string;
+  toAccountId?: string;
+  referenceNumber?: string;
+}): string {
+  const safeAmount = Math.round(Number(tx.amount) || 0);
+  const safeDesc = (tx.description || '').trim().toLowerCase();
+  const safeAcc = (tx.accountId || '').trim();
+  const safeToAcc = tx.type === 'TRANSFER' ? (tx.toAccountId || '').trim() : '';
+  const safeRef = (tx.referenceNumber || '').trim().toLowerCase();
+  return `${tx.transactionDate}|${tx.type}|${safeAmount}|${safeDesc}|${safeAcc}|${safeToAcc}|${safeRef}`;
+}
+
+export interface PlannedRestoreTransaction {
+  srcTx: BackupDataPayload['transactions'][number];
+  mappedAccountId: string;
+  mappedToAccountId?: string;
+}
+
+/**
+ * Selects backup transactions to import without duplicating existing records while
+ * still preserving genuinely distinct or repeated same-day transactions (multiset matching).
+ */
+export function planTransactionRestore(params: {
+  backupTransactions: BackupDataPayload['transactions'];
+  existingTransactions: Array<{
+    id: string;
+    transactionDate: string;
+    type: string;
+    amount: number;
+    description: string;
+    accountId?: string;
+    toAccountId?: string;
+    referenceNumber?: string;
+  }>;
+  accountIdMap: ReadonlyMap<string, string>;
+}): {
+  toInsert: PlannedRestoreTransaction[];
+  skippedCount: number;
+} {
+  const existingIds = new Set<string>();
+  const existingSigCounts = new Map<string, number>();
+
+  for (const tx of params.existingTransactions) {
+    if (tx.id) existingIds.add(tx.id);
+    const sig = buildBackupTransactionSignature(tx);
+    existingSigCounts.set(sig, (existingSigCounts.get(sig) ?? 0) + 1);
+  }
+
+  const ordered = [...params.backupTransactions].sort((a, b) =>
+    a.transactionDate.localeCompare(b.transactionDate)
+  );
+
+  const toInsert: PlannedRestoreTransaction[] = [];
+  let skippedCount = 0;
+
+  // Pass 1: resolve exact sourceId matches first so they always consume their own signature slot
+  const unmatched: PlannedRestoreTransaction[] = [];
+  for (const srcTx of ordered) {
+    if (srcTx.type === 'ADJUSTMENT' || srcTx.approvalStatus === 'REJECTED') {
+      skippedCount += 1;
+      continue;
+    }
+
+    const mappedAccountId = params.accountIdMap.get(srcTx.accountSourceId);
+    if (!mappedAccountId) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const mappedToAccountId = srcTx.toAccountSourceId
+      ? params.accountIdMap.get(srcTx.toAccountSourceId)
+      : undefined;
+    if (
+      srcTx.type === 'TRANSFER' &&
+      (!mappedToAccountId || mappedToAccountId === mappedAccountId)
+    ) {
+      skippedCount += 1;
+      continue;
+    }
+
+    if (srcTx.sourceId && existingIds.has(srcTx.sourceId)) {
+      const sig = buildBackupTransactionSignature({
+        transactionDate: srcTx.transactionDate,
+        type: srcTx.type,
+        amount: srcTx.amount,
+        description: srcTx.description,
+        accountId: mappedAccountId,
+        toAccountId: mappedToAccountId,
+        referenceNumber: srcTx.referenceNumber,
+      });
+      const prevCount = existingSigCounts.get(sig) ?? 0;
+      if (prevCount > 0) {
+        existingSigCounts.set(sig, prevCount - 1);
+      }
+      skippedCount += 1;
+      continue;
+    }
+
+    unmatched.push({ srcTx, mappedAccountId, mappedToAccountId });
+  }
+
+  // Pass 2: match remaining items via multiset signature counts
+  for (const candidate of unmatched) {
+    const { srcTx, mappedAccountId, mappedToAccountId } = candidate;
+    const sig = buildBackupTransactionSignature({
+      transactionDate: srcTx.transactionDate,
+      type: srcTx.type,
+      amount: srcTx.amount,
+      description: srcTx.description,
+      accountId: mappedAccountId,
+      toAccountId: mappedToAccountId,
+      referenceNumber: srcTx.referenceNumber,
+    });
+
+    const remaining = existingSigCounts.get(sig) ?? 0;
+    if (remaining > 0) {
+      existingSigCounts.set(sig, remaining - 1);
+      skippedCount += 1;
+      continue;
+    }
+
+    toInsert.push(candidate);
+  }
+
+  return { toInsert, skippedCount };
 }

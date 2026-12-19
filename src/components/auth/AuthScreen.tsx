@@ -47,7 +47,7 @@ export function AuthScreen() {
   if (firebaseUser && !firebaseUser.emailVerified) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--fh-bg)] p-6">
-        <div className="w-full max-w-md rounded-[24px] fh-surface-card fh-surface-modal p-8">
+        <div className="w-full max-w-md rounded-[20px] fh-surface-card fh-surface-modal p-6 sm:p-8">
           <div className="flex items-center justify-between mb-6">
             <span className="font-display text-lg font-bold tracking-tight text-[var(--fh-text)]">
               FINANCE HUB
@@ -56,12 +56,12 @@ export function AuthScreen() {
               type="button"
               onClick={toggleTheme}
               aria-label="Ubah tema"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+              className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer fh-press"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
           </div>
-          <div className="h-12 w-12 rounded-[14px] bg-[var(--fh-accent-soft)] text-[var(--fh-accent)] flex items-center justify-center mb-4">
+          <div className="h-14 w-14 rounded-full bg-[var(--fh-teal-soft)] text-[var(--fh-teal)] flex items-center justify-center mb-4">
             <Mail className="h-6 w-6" />
           </div>
           <h1 className="font-display text-xl font-bold text-[var(--fh-text)]">
@@ -98,7 +98,7 @@ export function AuthScreen() {
                   setSubmitting(false);
                 }
               }}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[var(--fh-accent)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] bg-[var(--fh-teal)] hover:bg-[var(--fh-teal-hover)] px-4 py-3 text-sm font-semibold text-white dark:text-[#0A1020] disabled:opacity-50 cursor-pointer fh-press"
             >
               <RefreshCw className={`h-4 w-4 ${submitting ? 'animate-spin' : ''}`} />
               Saya Sudah Verifikasi Email
@@ -120,14 +120,14 @@ export function AuthScreen() {
                   setSubmitting(false);
                 }
               }}
-              className="w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-4 py-2.5 text-sm font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+              className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/70 px-4 py-3 text-sm font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer fh-press"
             >
               Kirim Ulang Email Verifikasi
             </button>
             <button
               type="button"
               onClick={() => void logout()}
-              className="w-full min-h-[44px] text-sm font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+              className="w-full min-h-[48px] rounded-[12px] text-sm font-medium text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer fh-press"
             >
               Keluar &amp; Gunakan Akun Lain
             </button>
@@ -205,7 +205,7 @@ export function AuthScreen() {
               <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap block">
                 FINANCE HUB
               </span>
-              <span className="text-[10px] font-medium tracking-wider uppercase text-slate-400 block">
+              <span className="text-xs font-medium tracking-wider uppercase text-slate-300 block">
                 Manajemen Keuangan
               </span>
             </div>
@@ -214,15 +214,15 @@ export function AuthScreen() {
             type="button"
             onClick={toggleTheme}
             aria-label="Ubah tema tampilan"
-            className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[12px] border border-white/15 text-slate-200 hover:bg-white/10 cursor-pointer"
+            className="lg:hidden min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-white/15 text-slate-200 hover:bg-white/10 cursor-pointer fh-press"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </div>
 
         <div className="my-10 lg:my-0 max-w-md">
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#E5B85A] mb-3">
-            Private Wealth &amp; Ledger Platform
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#5EEAD4] mb-3">
+            Dompet Digital &amp; Catatan Keuangan
           </p>
           <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-balance">
             Kendali penuh atas keuangan pribadi, keluarga, dan bisnis Anda.
@@ -234,7 +234,7 @@ export function AuthScreen() {
 
           <div className="mt-8 space-y-4 border-t border-white/10 pt-6 text-sm text-slate-200">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="h-5 w-5 text-[#22D399] shrink-0 mt-0.5" />
+              <ShieldCheck className="h-5 w-5 text-[#34D399] shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-white">Isolasi Ruang Kerja &amp; RBAC</p>
                 <p className="text-xs text-slate-300 mt-0.5">
@@ -244,7 +244,7 @@ export function AuthScreen() {
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-5 w-5 text-[#3B82F6] shrink-0 mt-0.5" />
+              <CheckCircle2 className="h-5 w-5 text-[#2DD4BF] shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-white">Akuntansi Rupiah &amp; Audit Trail</p>
                 <p className="text-xs text-slate-300 mt-0.5">
@@ -267,20 +267,20 @@ export function AuthScreen() {
           type="button"
           onClick={toggleTheme}
           aria-label="Ubah tema tampilan"
-          className="hidden lg:flex absolute top-6 right-6 min-h-[40px] min-w-[40px] items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-2)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer"
+          className="hidden lg:flex absolute top-6 right-6 min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] cursor-pointer fh-press"
         >
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
 
-        <div className="w-full max-w-md rounded-[24px] fh-surface-card fh-surface-modal p-6 sm:p-8">
+        <div className="w-full max-w-md rounded-[20px] fh-surface-card fh-surface-modal p-6 sm:p-8">
           {/* Segmented Mode Tabs */}
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-[14px] bg-[var(--fh-surface-1)] border border-[var(--fh-border)] mb-6">
+          <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-[12px] bg-[var(--fh-surface-1)] border border-[var(--fh-border)] mb-6">
             <button
               type="button"
               onClick={() => handleModeChange('login')}
-              className={`min-h-[38px] rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[48px] rounded-[12px] text-xs font-semibold cursor-pointer fh-press ${
                 mode === 'login'
-                  ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)] shadow-xs'
+                  ? 'bg-[var(--fh-surface-3)] text-[var(--fh-teal)] border border-[var(--fh-teal)]/35 shadow-xs'
                   : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
               }`}
             >
@@ -289,9 +289,9 @@ export function AuthScreen() {
             <button
               type="button"
               onClick={() => handleModeChange('register')}
-              className={`min-h-[38px] rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[48px] rounded-[12px] text-xs font-semibold cursor-pointer fh-press ${
                 mode === 'register'
-                  ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)] shadow-xs'
+                  ? 'bg-[var(--fh-surface-3)] text-[var(--fh-teal)] border border-[var(--fh-teal)]/35 shadow-xs'
                   : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
               }`}
             >
@@ -300,9 +300,9 @@ export function AuthScreen() {
             <button
               type="button"
               onClick={() => handleModeChange('forgot')}
-              className={`min-h-[38px] rounded-[10px] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[48px] rounded-[12px] text-xs font-semibold cursor-pointer fh-press ${
                 mode === 'forgot'
-                  ? 'bg-[var(--fh-surface-3)] text-[var(--fh-text)] border border-[var(--fh-border-strong)] shadow-xs'
+                  ? 'bg-[var(--fh-surface-3)] text-[var(--fh-teal)] border border-[var(--fh-teal)]/35 shadow-xs'
                   : 'text-[var(--fh-text-muted)] hover:text-[var(--fh-text)]'
               }`}
             >
@@ -328,13 +328,13 @@ export function AuthScreen() {
           </div>
 
           {authError && (
-            <div className="mb-5 rounded-[14px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-4 py-3 text-xs text-[var(--fh-coral)] leading-relaxed">
+            <div className="mb-5 rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-4 py-3 text-xs text-[var(--fh-coral)] leading-relaxed">
               {authError}
             </div>
           )}
 
           {resetSent && mode === 'forgot' && (
-            <div className="mb-5 rounded-[14px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] px-4 py-3 text-xs text-[var(--fh-mint)] leading-relaxed">
+            <div className="mb-5 rounded-[12px] border border-emerald-500/25 bg-[var(--fh-mint-soft)] px-4 py-3 text-xs text-[var(--fh-mint)] leading-relaxed">
               Tautan pengaturan ulang kata sandi telah dikirim ke email Anda. Periksa kotak masuk
               atau folder spam.
             </div>
@@ -347,7 +347,7 @@ export function AuthScreen() {
                 type="button"
                 disabled={submitting}
                 onClick={handleGoogleSignIn}
-                className="w-full min-h-[44px] flex items-center justify-center gap-3 rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/80 px-4 py-2.5 text-sm font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full min-h-[48px] flex items-center justify-center gap-3 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-3)]/80 px-4 py-3 text-sm font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] disabled:opacity-50 cursor-pointer fh-press"
               >
                 <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -393,7 +393,7 @@ export function AuthScreen() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Contoh: Budi Santoso"
-                    className="w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-3.5 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]"
+                    className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-3.5 text-base text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-teal)]/35 focus:border-[var(--fh-teal)]"
                   />
                 </div>
               </div>
@@ -412,7 +412,7 @@ export function AuthScreen() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@perusahaan.co.id"
-                  className="w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-3.5 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]"
+                  className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-3.5 text-base text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-teal)]/35 focus:border-[var(--fh-teal)]"
                 />
               </div>
             </div>
@@ -431,13 +431,13 @@ export function AuthScreen() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimal 6 karakter"
-                    className="w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-11 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]"
+                    className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-12 text-base text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-teal)]/35 focus:border-[var(--fh-teal)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-muted)] hover:text-[var(--fh-text)] cursor-pointer fh-press"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -459,7 +459,7 @@ export function AuthScreen() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Ulangi kata sandi"
-                    className="w-full min-h-[44px] rounded-[14px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-3.5 text-sm text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)] focus:border-[var(--fh-accent)]"
+                    className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] pl-10 pr-3.5 text-base text-[var(--fh-text)] placeholder:text-[var(--fh-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-teal)]/35 focus:border-[var(--fh-teal)]"
                   />
                 </div>
               </div>
@@ -468,7 +468,7 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[14px] bg-[#2563EB] dark:bg-[#3B82F6] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 transition-opacity disabled:opacity-50 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[12px] bg-[var(--fh-teal)] hover:bg-[var(--fh-teal-hover)] px-4 py-3 text-sm font-semibold text-white dark:text-[#0A1020] disabled:opacity-50 cursor-pointer fh-press"
             >
               <span>
                 {submitting

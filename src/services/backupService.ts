@@ -1,4 +1,4 @@
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from '../lib/firebase';
 import {
@@ -14,6 +14,7 @@ import {
   createCategoryRecord,
   createFinancialAccount,
   createTransactionRecord,
+  fetchAllWorkspaceTransactions,
 } from './workspaceService';
 import type {
   Budget,
@@ -28,6 +29,7 @@ import type {
 import {
   decryptBackupPayload,
   encryptBackupPayload,
+  planTransactionRestore,
   type BackupDataPayload,
 } from '../utils/encryptedBackup';
 import { roundIDR } from '../utils/formatters';
@@ -52,14 +54,7 @@ export async function buildEncryptedWorkspaceBackup(params: {
     recurring: number;
   };
 }> {
-  const txSnap = await getDocs(
-    query(
-      collection(db, 'workspaces', params.workspace.id, 'transactions'),
-      orderBy('transactionDate', 'desc'),
-      limit(2000)
-    )
-  );
-  const allTxs = txSnap.docs.map((d) => d.data() as Transaction);
+  const allTxs = await fetchAllWorkspaceTransactions(params.workspace.id);
 
   const [dailySettings, smartSettings] = await Promise.all([
     fetchDailyAllowanceSettings(params.uid).catch(() => null),
@@ -138,6 +133,7 @@ export async function buildEncryptedWorkspaceBackup(params: {
       note: r.note,
     })),
     transactions: allTxs.map((t) => ({
+      sourceId: t.id,
       type: t.type,
       accountSourceId: t.accountId,
       toAccountSourceId: t.toAccountId,
@@ -184,6 +180,7 @@ export interface RestoreBackupReport {
   goalsAdded: number;
   recurringAdded: number;
   transactionsAdded: number;
+  transactionsPending: number;
   transactionsSkipped: number;
 }
 
@@ -196,6 +193,7 @@ export async function restoreBackupIntoWorkspace(params: {
   user: User;
   userName: string;
   role: UserRole;
+  approvalThreshold?: number;
   existingAccounts: FinancialAccount[];
   existingCategories: Category[];
   existingBudgets: Budget[];
@@ -211,12 +209,33 @@ export async function restoreBackupIntoWorkspace(params: {
     goalsAdded: 0,
     recurringAdded: 0,
     transactionsAdded: 0,
+    transactionsPending: 0,
     transactionsSkipped: 0,
   };
 
+  let effectiveApprovalThreshold = params.approvalThreshold;
+  if (
+    typeof effectiveApprovalThreshold !== 'number' ||
+    !Number.isFinite(effectiveApprovalThreshold)
+  ) {
+    const wsSnap = await getDoc(doc(db, 'workspaces', params.workspaceId));
+    const wsData = wsSnap.data() as Partial<Workspace> | undefined;
+    effectiveApprovalThreshold = Math.max(0, roundIDR(Number(wsData?.approvalThreshold) || 0));
+  } else {
+    effectiveApprovalThreshold = Math.max(0, roundIDR(effectiveApprovalThreshold));
+  }
+
+  const authoritativeExistingTxs = await fetchAllWorkspaceTransactions(params.workspaceId);
+
+  const knownAccounts = [...params.existingAccounts];
+  const knownCategories = [...params.existingCategories];
+  const knownBudgets = [...params.existingBudgets];
+  const knownGoals = [...params.existingGoals];
+  const knownRecurring = [...params.existingRecurring];
+
   const accountIdMap = new Map<string, string>();
   for (const srcAcc of params.payload.accounts) {
-    const existing = params.existingAccounts.find(
+    const existing = knownAccounts.find(
       (a) => a.name.trim().toLowerCase() === srcAcc.name.trim().toLowerCase()
     );
     if (existing) {
@@ -234,13 +253,25 @@ export async function restoreBackupIntoWorkspace(params: {
         }
       );
       accountIdMap.set(srcAcc.sourceId, createdId);
+      knownAccounts.push({
+        id: createdId,
+        workspaceId: params.workspaceId,
+        ownerId: params.user.uid,
+        name: srcAcc.name,
+        accountType: srcAcc.accountType,
+        institution: srcAcc.institution,
+        initialBalance: roundIDR(srcAcc.initialBalance),
+        currentBalance: roundIDR(srcAcc.initialBalance),
+        currency: 'IDR',
+        status: 'ACTIVE',
+      });
       report.accountsAdded += 1;
     }
   }
 
   const categoryIdMap = new Map<string, { id: string; name: string }>();
   for (const srcCat of params.payload.categories) {
-    const existing = params.existingCategories.find(
+    const existing = knownCategories.find(
       (c) =>
         c.name.trim().toLowerCase() === srcCat.name.trim().toLowerCase() && c.type === srcCat.type
     );
@@ -254,6 +285,16 @@ export async function restoreBackupIntoWorkspace(params: {
         color: srcCat.color,
       });
       categoryIdMap.set(srcCat.sourceId, { id: createdId, name: srcCat.name });
+      knownCategories.push({
+        id: createdId,
+        workspaceId: params.workspaceId,
+        createdBy: params.user.uid,
+        name: srcCat.name,
+        type: srcCat.type,
+        icon: srcCat.icon,
+        color: srcCat.color,
+        isActive: srcCat.isActive,
+      });
       report.categoriesAdded += 1;
     }
   }
@@ -261,7 +302,7 @@ export async function restoreBackupIntoWorkspace(params: {
   for (const srcBudget of params.payload.budgets) {
     const resolvedCat = categoryIdMap.get(srcBudget.sourceCategoryId);
     if (!resolvedCat) continue;
-    const exists = params.existingBudgets.some(
+    const exists = knownBudgets.some(
       (b) => b.categoryId === resolvedCat.id && b.period === srcBudget.period
     );
     if (!exists) {
@@ -271,12 +312,22 @@ export async function restoreBackupIntoWorkspace(params: {
         period: srcBudget.period,
         allocatedAmount: roundIDR(srcBudget.allocatedAmount),
       });
+      knownBudgets.push({
+        id: `restored_${resolvedCat.id}_${srcBudget.period}`,
+        workspaceId: params.workspaceId,
+        createdBy: params.user.uid,
+        categoryId: resolvedCat.id,
+        categoryName: resolvedCat.name,
+        period: srcBudget.period,
+        allocatedAmount: roundIDR(srcBudget.allocatedAmount),
+        status: srcBudget.status,
+      });
       report.budgetsAdded += 1;
     }
   }
 
   for (const srcGoal of params.payload.goals) {
-    const exists = params.existingGoals.some(
+    const exists = knownGoals.some(
       (g) => g.name.trim().toLowerCase() === srcGoal.name.trim().toLowerCase()
     );
     if (!exists) {
@@ -296,6 +347,24 @@ export async function restoreBackupIntoWorkspace(params: {
         targetDate: srcGoal.targetDate,
         note: srcGoal.note,
       });
+      knownGoals.push({
+        id: `restored_${srcGoal.sourceId}`,
+        workspaceId: params.workspaceId,
+        createdBy: params.user.uid,
+        name: srcGoal.name,
+        iconKey: (srcGoal.iconKey as SavingsGoal['iconKey']) || 'STAR',
+        color: srcGoal.color || '#10B981',
+        targetAmount: Math.max(1, roundIDR(srcGoal.targetAmount)),
+        currentAmount: roundIDR(srcGoal.currentAmount),
+        monthlyPlanAmount: roundIDR(srcGoal.monthlyPlanAmount),
+        storageMode: mappedAccountId ? srcGoal.storageMode : 'EXTERNAL',
+        linkedAccountId: mappedAccountId,
+        linkedAccountName: srcGoal.linkedAccountName,
+        targetDate: srcGoal.targetDate,
+        note: srcGoal.note,
+        depositCount: 0,
+        status: srcGoal.status,
+      });
       report.goalsAdded += 1;
     }
   }
@@ -307,7 +376,7 @@ export async function restoreBackupIntoWorkspace(params: {
       ? accountIdMap.get(srcRec.toAccountSourceId)
       : undefined;
     if (srcRec.type === 'TRANSFER' && !mappedToAccId) continue;
-    const exists = params.existingRecurring.some(
+    const exists = knownRecurring.some(
       (r) =>
         r.title.trim().toLowerCase() === srcRec.title.trim().toLowerCase() &&
         r.frequency === srcRec.frequency &&
@@ -336,62 +405,52 @@ export async function restoreBackupIntoWorkspace(params: {
           note: srcRec.note,
         }
       );
+      knownRecurring.push({
+        id: `restored_${knownRecurring.length}`,
+        workspaceId: params.workspaceId,
+        title: srcRec.title,
+        type: srcRec.type,
+        amount: Math.max(1, roundIDR(srcRec.amount)),
+        accountId: mappedAccId,
+        toAccountId: mappedToAccId,
+        categoryId: mappedCat?.id,
+        categoryName: mappedCat?.name ?? srcRec.categoryName,
+        paymentMethod: srcRec.paymentMethod,
+        frequency: srcRec.frequency,
+        startDate: srcRec.startDate,
+        nextRunDate: srcRec.nextRunDate,
+        status: srcRec.status,
+        note: srcRec.note,
+        createdBy: params.user.uid,
+        createdByName: params.userName,
+      });
       report.recurringAdded += 1;
     }
   }
 
-  // Signature set for idempotency
-  const existingTxSignatures = new Set(
-    params.existingTransactions.map(
-      (t) =>
-        `${t.transactionDate}|${t.type}|${roundIDR(t.amount)}|${t.description.trim().toLowerCase()}`
-    )
-  );
+  const restorePlan = planTransactionRestore({
+    backupTransactions: params.payload.transactions,
+    existingTransactions: authoritativeExistingTxs,
+    accountIdMap,
+  });
+  report.transactionsSkipped += restorePlan.skippedCount;
 
-  // Import chronologically oldest -> newest
-  const orderedTxs = [...params.payload.transactions].sort((a, b) =>
-    a.transactionDate.localeCompare(b.transactionDate)
-  );
-
-  for (const srcTx of orderedTxs) {
-    if (srcTx.type === 'ADJUSTMENT' || srcTx.approvalStatus === 'REJECTED') {
-      report.transactionsSkipped += 1;
-      continue;
-    }
-    const mappedAccId = accountIdMap.get(srcTx.accountSourceId);
-    if (!mappedAccId) {
-      report.transactionsSkipped += 1;
-      continue;
-    }
-    const mappedToAccId = srcTx.toAccountSourceId
-      ? accountIdMap.get(srcTx.toAccountSourceId)
-      : undefined;
-    if (srcTx.type === 'TRANSFER' && (!mappedToAccId || mappedToAccId === mappedAccId)) {
-      report.transactionsSkipped += 1;
-      continue;
-    }
-
-    const sig = `${srcTx.transactionDate}|${srcTx.type}|${roundIDR(srcTx.amount)}|${srcTx.description.trim().toLowerCase()}`;
-    if (existingTxSignatures.has(sig)) {
-      report.transactionsSkipped += 1;
-      continue;
-    }
-    existingTxSignatures.add(sig);
-
+  for (const item of restorePlan.toInsert) {
+    const { srcTx, mappedAccountId, mappedToAccountId } = item;
     const mappedCat = srcTx.categorySourceId
       ? categoryIdMap.get(srcTx.categorySourceId)
       : undefined;
 
-    await createTransactionRecord(
+    const result = await createTransactionRecord(
       params.workspaceId,
       params.user,
       params.userName,
       params.role,
-      0,
+      effectiveApprovalThreshold,
       {
         type: srcTx.type,
-        accountId: mappedAccId,
-        toAccountId: mappedToAccId,
+        accountId: mappedAccountId,
+        toAccountId: mappedToAccountId,
         categoryId: mappedCat?.id,
         categoryName: mappedCat?.name ?? srcTx.categoryName,
         description: srcTx.description,
@@ -399,9 +458,13 @@ export async function restoreBackupIntoWorkspace(params: {
         transactionDate: srcTx.transactionDate,
         paymentMethod: srcTx.paymentMethod,
         referenceNumber: srcTx.referenceNumber,
-      }
+      },
+      { forcePending: srcTx.approvalStatus === 'PENDING' }
     );
     report.transactionsAdded += 1;
+    if (result.approvalStatus === 'PENDING') {
+      report.transactionsPending += 1;
+    }
   }
 
   if (params.restoreBudgetSettings && params.payload.budgetSettings) {
