@@ -10,7 +10,6 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
-import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { logAppError } from '../services/errorReporting';
 
@@ -56,7 +55,6 @@ function createFirestoreInstance(): Firestore {
 
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
-export const storage = getStorage(app);
 
 export { firebaseConfig };
 
