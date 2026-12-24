@@ -197,7 +197,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish direct Debug Preview APK to GitHub Releases (pre-release)
+      - name: Publish direct Debug Preview APK to GitHub Releases
         if: env.HAS_RELEASE_KEYSTORE != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -207,9 +207,9 @@ jobs:
             gh release upload "$TAG" "apk-output/FINANCE-HUB-debug-preview.apk" --clobber
           else
             gh release create "$TAG" "apk-output/FINANCE-HUB-debug-preview.apk" \
-              --title "FINANCE HUB Android Preview APK (Build #${GITHUB_RUN_NUMBER})" \
-              --notes "Preview APK langsung tanpa ZIP dari commit ${GITHUB_SHA} (keystore rilis belum disetel). Unduh file FINANCE-HUB-debug-preview.apk langsung di bawah. Jika sebelumnya terpasang APK dengan tanda tangan berbeda (seperti Build #15), hapus instalasi lama terlebih dahulu sebelum memasang versi ini." \
-              --prerelease
+              --title "FINANCE HUB Android APK (Build #${GITHUB_RUN_NUMBER})" \
+              --notes "APK terbaru langsung tanpa ZIP dari commit ${GITHUB_SHA} (keystore rilis permanen belum disetel). Unduh file FINANCE-HUB-debug-preview.apk langsung di bawah. Jika di HP sebelumnya terpasang APK dengan tanda tangan berbeda (seperti Build #15), hapus instalasi lama terlebih dahulu sebelum memasang versi ini." \
+              --latest
           fi
 
       - name: Upload Debug Preview APK artifact
@@ -236,12 +236,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "## FINANCE HUB Debug Preview APK Siap Diunduh (Pre-release)"
+              echo "## FINANCE HUB Android APK Siap Diunduh (Latest)"
               echo "- File: \`${APK_OUT_NAME}\` (${APK_SIZE})"
               echo "- SHA-256: \`${APK_SHA256}\`"
-              echo "- **Unduh langsung tanpa ZIP dari HP Android:** buka tab **Releases** (\`${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/apk-preview-v1.0.${GITHUB_RUN_NUMBER}\`)."
+              echo "- **Unduh langsung tanpa ZIP dari HP Android:** buka tab **Releases** (\`${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest\`)."
               echo "- Alternatif ZIP: lihat bagian **Artifacts** (\`FINANCE-HUB-debug-preview-apk\`) di bawah halaman Summary ini."
               echo "- Secret keystore yang belum disetel: \`${MISSING_KEYSTORE_SECRETS}\`."
-              echo "- Saat siap rilis resmi permanen (tanda tangan tetap untuk update tanpa uninstall), tambahkan keempat secret tersebut di **Settings > Secrets and variables > Actions**."
+              echo "- Agar semua update berikutnya bisa langsung menimpa tanpa uninstall dan tanda tangan tetap permanen, tambahkan keempat secret tersebut di **Settings > Secrets and variables > Actions**."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
