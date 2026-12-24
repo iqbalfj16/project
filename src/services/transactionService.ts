@@ -235,7 +235,7 @@ export async function createTransactionRecord(
     module: 'TRANSACTIONS',
     recordId: transactionId,
     summary: clampString(
-      `${cleanDescription} (${formatIDR(amount)} · ${approvalStatus === 'APPROVED' ? 'Disetujui' : 'Menunggu persetujuan'})`,
+      `${cleanDescription} (${formatIDR(amount)} · ${approvalStatus === 'APPROVED' ? 'Disetujui' : 'Menunggu konfirmasi'})`,
       SCHEMA_LIMITS.auditSummaryMaxLength
     ),
     createdAt: serverTimestamp(),
@@ -534,7 +534,7 @@ export async function deleteAllTransactionsRecord(
     );
     if (hasForeignPending) {
       throw new Error(
-        'Terdapat transaksi berstatus Menunggu Persetujuan milik anggota lain. Minta Admin atau Pemilik ruang kerja untuk menyetujui/menghapusnya terlebih dahulu.'
+        'Terdapat transaksi berstatus Menunggu Konfirmasi milik anggota lain. Minta Admin atau Pemilik ruang kerja untuk memverifikasi/menghapusnya terlebih dahulu.'
       );
     }
   }

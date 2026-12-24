@@ -85,7 +85,7 @@ const INVITE_ROLE_OPTIONS: { value: InviteRole; label: string; hint: string }[] 
   {
     value: 'MEMBER',
     label: 'Anggota Keluarga',
-    hint: 'Dapat memantau ruang kerja dan mengajukan/mencatat transaksi sesuai batas persetujuan.',
+    hint: 'Dapat memantau ruang kerja dan mencatat transaksi sesuai batas konfirmasi.',
   },
   {
     value: 'APPROVER',
@@ -146,9 +146,11 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
   const [auditFilter, setAuditFilter] = useState<AuditModuleFilter>('ALL');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
+  const [prevInitialSection, setPrevInitialSection] = useState(initialSection);
+  if (initialSection !== prevInitialSection) {
+    setPrevInitialSection(initialSection);
     setSectionFilter(initialSection);
-  }, [initialSection]);
+  }
 
   useEffect(() => {
     if (activeWorkspaceId && (sectionFilter === 'ALL' || sectionFilter === 'AUDIT')) {
@@ -786,7 +788,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
                   htmlFor="fh-ws-threshold"
                   className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
                 >
-                  Batas Persetujuan Otomatis (Rp 0 = tanpa batas)
+                  Batas Konfirmasi Otomatis (Rp 0 = tanpa batas)
                 </label>
                 <CurrencyInput
                   id="fh-ws-threshold"
@@ -1085,7 +1087,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
           <SurfaceCard>
             <SectionHeader
               title={`Anggota & Peran (${activeWorkspace?.name ?? '-'})`}
-              subtitle={`Batas persetujuan otomatis: ${
+              subtitle={`Batas konfirmasi otomatis: ${
                 activeWorkspace && activeWorkspace.approvalThreshold > 0
                   ? formatIDR(activeWorkspace.approvalThreshold)
                   : 'Tanpa Batas'
@@ -1346,7 +1348,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
         open={editWsOpen}
         onClose={() => !savingWs && setEditWsOpen(false)}
         title="Ubah Pengaturan Ruang Kerja"
-        subtitle="Sesuaikan nama ruang kerja, catatan singkat, dan batas nominal persetujuan"
+        subtitle="Sesuaikan nama ruang kerja, catatan singkat, dan batas nominal konfirmasi"
         maxWidth="md"
       >
         <form onSubmit={handleEditWorkspaceSubmit} className="space-y-4">
@@ -1372,7 +1374,7 @@ export function WorkspacesView({ initialSection = 'ALL' }: WorkspacesViewProps) 
               htmlFor="fh-edit-ws-threshold"
               className="block text-xs font-medium text-[var(--fh-text-secondary)] mb-1"
             >
-              Batas Persetujuan Otomatis (Rp 0 = tanpa batas)
+              Batas Konfirmasi Otomatis (Rp 0 = tanpa batas)
             </label>
             <CurrencyInput
               id="fh-edit-ws-threshold"

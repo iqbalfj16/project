@@ -124,12 +124,17 @@ export async function compressAvatarSourceToDataUrl(source: File | string): Prom
  */
 export function useResolvedProfilePhoto(uid: string | undefined, remotePhotoUrl?: string): string {
   const safeUid = uid ?? '';
+  const [prevUid, setPrevUid] = useState(safeUid);
   const [localAvatar, setLocalAvatar] = useState<string>(() =>
     safeUid ? loadLocalProfileAvatar(safeUid) : ''
   );
 
-  useEffect(() => {
+  if (safeUid !== prevUid) {
+    setPrevUid(safeUid);
     setLocalAvatar(safeUid ? loadLocalProfileAvatar(safeUid) : '');
+  }
+
+  useEffect(() => {
     if (!safeUid || typeof window === 'undefined') return;
 
     const handleCustom = (ev: Event) => {

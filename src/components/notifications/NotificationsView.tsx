@@ -59,13 +59,16 @@ export function NotificationsView({
   const wsId = activeWorkspaceId ?? '';
 
   const [dailySettings, setDailySettings] = useState<DailyAllowanceSettings | null>(null);
+  const scopeKey = `${uid}::${wsId}`;
+  const [prevScopeKey, setPrevScopeKey] = useState(scopeKey);
   const [readState, setReadState] = useState<NotificationReadState>(() =>
     loadNotificationState(uid, wsId)
   );
 
-  useEffect(() => {
+  if (scopeKey !== prevScopeKey) {
+    setPrevScopeKey(scopeKey);
     setReadState(loadNotificationState(uid, wsId));
-  }, [uid, wsId]);
+  }
 
   useEffect(() => {
     if (!uid) return;
@@ -148,7 +151,7 @@ export function NotificationsView({
     <div className="space-y-5 sm:space-y-6 max-w-4xl">
       <PageHeader
         title="Pusat Notifikasi"
-        subtitle={`Peringatan langsung ruang kerja ${activeWorkspace?.name ?? ''} dari anggaran, jatah harian, persetujuan, dan jadwal berulang`}
+        subtitle={`Peringatan langsung ruang kerja ${activeWorkspace?.name ?? ''} dari anggaran, jatah harian, dan jadwal berulang`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {unreadCount > 0 && (
@@ -222,11 +225,12 @@ export function NotificationsView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 justify-end">
+                <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
                   <Button
                     type="button"
                     variant={isRead ? 'secondary' : 'teal'}
                     size="md"
+                    className="flex-1 sm:flex-initial"
                     onClick={() => {
                       markAsRead(notif.id);
                       onNavigate(notif.targetPage);

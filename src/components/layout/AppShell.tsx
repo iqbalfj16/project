@@ -4,7 +4,6 @@ import {
   Bell,
   Building2,
   Check,
-  CheckSquare,
   ChevronDown,
   ChevronRight,
   Download,
@@ -81,7 +80,6 @@ const LAINNYA_PAGES: readonly AppPage[] = [
   'accounts',
   'reports',
   'finance-ai',
-  'approvals',
   'notifications',
   'workspaces',
   'audit-trail',
@@ -106,14 +104,8 @@ export function AppShell({
   const { userProfile, firebaseUser, logout } = useAuth();
   const resolvedPhotoUrl = useResolvedProfilePhoto(firebaseUser?.uid, userProfile?.photoURL);
   const { theme, toggleTheme } = useTheme();
-  const {
-    workspaceRefs,
-    activeWorkspaceId,
-    activeWorkspace,
-    memberRole,
-    transactions,
-    switchWorkspace,
-  } = useWorkspace();
+  const { workspaceRefs, activeWorkspaceId, activeWorkspace, memberRole, switchWorkspace } =
+    useWorkspace();
 
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [rencanaMenuOpen, setRencanaMenuOpen] = useState(false);
@@ -219,8 +211,7 @@ export function AppShell({
     onNavigate,
   ]);
 
-  const pendingCount = transactions.filter((t) => t.approvalStatus === 'PENDING').length;
-  const totalAttentionCount = pendingCount + unreadNotificationsCount;
+  const totalAttentionCount = unreadNotificationsCount;
 
   const rencanaItems: NavItem[] = [
     {
@@ -288,16 +279,6 @@ export function AppShell({
           description: 'Asisten analisis keuangan dan tanya jawab data',
           icon: Sparkles,
           tone: 'amber',
-        },
-        {
-          key: 'lainnya-persetujuan',
-          id: 'approvals',
-          label: 'Persetujuan',
-          description: 'Tinjau pengajuan transaksi anggota ruang kerja',
-          icon: CheckSquare,
-          tone: 'mint',
-          badgeCount: pendingCount > 0 ? pendingCount : undefined,
-          badgeText: pendingCount > 0 ? `${pendingCount} menunggu` : undefined,
         },
         {
           key: 'lainnya-notifikasi',
@@ -749,7 +730,7 @@ export function AppShell({
                 type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
+                className="hidden sm:flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border border-[var(--fh-border)] bg-[var(--fh-surface)] text-[var(--fh-text-secondary)] hover:border-[var(--fh-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] transition-colors cursor-pointer"
               >
                 {theme === 'dark' ? (
                   <Sun
@@ -840,9 +821,9 @@ export function AppShell({
             }}
             aria-label="Catat transaksi baru"
             aria-haspopup="dialog"
-            className="flex flex-col items-center justify-center min-h-[52px] px-0.5 py-0.5 rounded-[14px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
+            className="flex flex-col items-center justify-center min-h-[52px] px-0.5 py-0.5 rounded-[12px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)]"
           >
-            <span className="fh-press -mt-3 min-h-[52px] w-full max-w-[74px] rounded-[14px] bg-[#0F766E] dark:bg-[#2DD4BF] text-white dark:text-[#0A1020] flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 shadow-[0_6px_14px_-6px_rgba(15,118,110,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]">
+            <span className="fh-press min-h-[52px] w-full max-w-[72px] rounded-[12px] bg-[#0F766E] dark:bg-[#2DD4BF] text-white dark:text-[#0A1020] flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]">
               <Plus className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
               <span className="text-xs font-bold leading-none">Catat</span>
             </span>
@@ -917,11 +898,15 @@ export function AppShell({
           aria-modal="true"
           aria-label="Menu Rencana"
           className="fh-backdrop-enter md:hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setRencanaMenuOpen(false);
-          }}
         >
-          <div className="fh-sheet-enter w-full rounded-t-[20px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => setRencanaMenuOpen(false)}
+            className="fixed inset-0 cursor-default"
+          />
+          <div className="relative z-10 fh-sheet-enter w-full rounded-t-[20px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[85vh] overflow-y-auto">
             <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="min-w-0">
@@ -1004,11 +989,15 @@ export function AppShell({
           aria-modal="true"
           aria-label="Menu Lainnya"
           className="fh-backdrop-enter md:hidden fixed inset-0 z-50 bg-slate-950/60 flex items-end"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setLainnyaMenuOpen(false);
-          }}
         >
-          <div className="fh-sheet-enter w-full rounded-t-[20px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[88vh] overflow-y-auto">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => setLainnyaMenuOpen(false)}
+            className="fixed inset-0 cursor-default"
+          />
+          <div className="relative z-10 fh-sheet-enter w-full rounded-t-[20px] fh-surface-card fh-surface-modal p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-h-[88vh] overflow-y-auto">
             <div className="w-10 h-1.5 bg-slate-400/40 dark:bg-slate-600 rounded-full mx-auto mb-4" />
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="min-w-0">

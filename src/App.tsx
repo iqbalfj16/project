@@ -58,9 +58,6 @@ const SavingsGoalsView = lazy(() =>
     default: m.SavingsGoalsView,
   }))
 );
-const ApprovalsView = lazy(() =>
-  import('./components/approvals/ApprovalsView').then((m) => ({ default: m.ApprovalsView }))
-);
 const ReportsView = lazy(() =>
   import('./components/reports/ReportsView').then((m) => ({ default: m.ReportsView }))
 );
@@ -123,13 +120,16 @@ function AuthenticatedWorkspaceApp() {
     setAppLockConfig(loadAppLockConfig(uid));
   }, [uid]);
 
-  useEffect(() => {
-    if (!uid) return;
-    const cfg = loadAppLockConfig(uid);
-    setAppLockConfig(cfg);
-    setIsAppLocked(cfg.enabled);
-    setOnboardingOpen(!hasCompletedOnboarding(uid));
-  }, [uid]);
+  const [prevUid, setPrevUid] = useState(uid);
+  if (uid !== prevUid) {
+    setPrevUid(uid);
+    if (uid) {
+      const cfg = loadAppLockConfig(uid);
+      setAppLockConfig(cfg);
+      setIsAppLocked(cfg.enabled);
+      setOnboardingOpen(!hasCompletedOnboarding(uid));
+    }
+  }
 
   useEffect(() => {
     if (!uid) return;
@@ -257,8 +257,6 @@ function AuthenticatedWorkspaceApp() {
             onNavigate={setActivePage}
           />
         );
-      case 'approvals':
-        return <ApprovalsView />;
       case 'reports':
         return <ReportsView />;
       case 'notifications':

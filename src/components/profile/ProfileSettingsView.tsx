@@ -190,17 +190,20 @@ export function ProfileSettingsView({
   const [deletingAccount, setDeletingAccount] = useState(false);
 
   const [sectionFilter, setSectionFilter] = useState<ProfileSectionFilter>(initialSection);
-
-  useEffect(() => {
+  const [prevInitialSection, setPrevInitialSection] = useState(initialSection);
+  if (initialSection !== prevInitialSection) {
+    setPrevInitialSection(initialSection);
     setSectionFilter(initialSection);
-  }, [initialSection]);
+  }
 
-  useEffect(() => {
+  const [prevUid, setPrevUid] = useState(uid);
+  if (uid !== prevUid) {
+    setPrevUid(uid);
     if (uid) {
       setAppLock(loadAppLockConfig(uid));
       setHasCustomFileAvatar(Boolean(loadLocalProfileAvatar(uid)));
     }
-  }, [uid]);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -214,20 +217,33 @@ export function ProfileSettingsView({
     };
   }, []);
 
-  useEffect(() => {
+  const [prevProfileSync, setPrevProfileSync] = useState({
+    displayName: userProfile?.displayName,
+    photoURL: userProfile?.photoURL,
+  });
+  if (
+    userProfile?.displayName !== prevProfileSync.displayName ||
+    userProfile?.photoURL !== prevProfileSync.photoURL
+  ) {
+    setPrevProfileSync({
+      displayName: userProfile?.displayName,
+      photoURL: userProfile?.photoURL,
+    });
     if (userProfile?.displayName) {
       setDisplayName(userProfile.displayName);
     }
     if (userProfile?.photoURL !== undefined) {
       setPhotoURL(userProfile.photoURL || '');
     }
-  }, [userProfile?.displayName, userProfile?.photoURL]);
+  }
 
-  useEffect(() => {
+  const [prevPhoneSync, setPrevPhoneSync] = useState(userPrivateInfo?.phone);
+  if (userPrivateInfo?.phone !== prevPhoneSync) {
+    setPrevPhoneSync(userPrivateInfo?.phone);
     if (userPrivateInfo?.phone !== undefined) {
       setPhone(userPrivateInfo.phone || '');
     }
-  }, [userPrivateInfo?.phone]);
+  }
 
   const hasPasswordProvider = Boolean(
     firebaseUser?.providerData.some((p) => p.providerId === 'password')
@@ -590,7 +606,7 @@ export function ProfileSettingsView({
       });
       setRestoreReport(report);
       showToast(
-        `Pemulihan selesai: +${report.transactionsAdded} transaksi${report.transactionsPending > 0 ? ` (${report.transactionsPending} menunggu persetujuan)` : ''}, +${report.accountsAdded} akun baru.`,
+        `Pemulihan selesai: +${report.transactionsAdded} transaksi${report.transactionsPending > 0 ? ` (${report.transactionsPending} menunggu konfirmasi)` : ''}, +${report.accountsAdded} akun baru.`,
         'success'
       );
     } catch (err) {
@@ -845,8 +861,9 @@ export function ProfileSettingsView({
                 Mode Sederhana (Pemula)
               </h3>
               <p className="text-xs text-[var(--fh-text-muted)] mt-0.5 leading-relaxed">
-                Sembunyikan grafik berat dan ringkasan lanjutan di Beranda agar tampilan lebih
-                ringkas, mudah dipahami, dan ringan di HP.
+                Tampilkan info inti Beranda saja: Saldo, Pemasukan/Pengeluaran tanpa persentase
+                rumit, Jatah Harian ringkas, maksimal 3 akun &amp; 4 transaksi terbaru, serta
+                sembunyikan grafik dan kartu lanjutan.
               </p>
             </div>
             <SegmentedControl<'full' | 'simple'>
@@ -1255,7 +1272,7 @@ export function ProfileSettingsView({
                 {restoreReport.goalsAdded} target, +{restoreReport.recurringAdded} jadwal rutin, +
                 {restoreReport.transactionsAdded} transaksi
                 {restoreReport.transactionsPending > 0
-                  ? ` (${restoreReport.transactionsPending} menunggu persetujuan)`
+                  ? ` (${restoreReport.transactionsPending} menunggu konfirmasi)`
                   : ''}{' '}
                 ({restoreReport.transactionsSkipped} duplikat dilewati).
               </div>

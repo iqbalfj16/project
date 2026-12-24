@@ -8,6 +8,7 @@ import {
   CreditCard,
   History,
   Landmark,
+  MoreVertical,
   Pencil,
   Plus,
   Scale,
@@ -190,6 +191,26 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
   const [trfAmount, setTrfAmount] = useState('');
   const [trfDate, setTrfDate] = useState(getTodayISO());
   const [trfDesc, setTrfDesc] = useState('');
+  const [openAccountMenuId, setOpenAccountMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openAccountMenuId) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-account-menu]')) {
+        setOpenAccountMenuId(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenAccountMenuId(null);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [openAccountMenuId]);
 
   useEffect(() => {
     if (!historyAcc || !activeWorkspaceId) {
@@ -770,75 +791,179 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex flex-wrap items-center gap-2">
-                  {!isArchived && onQuickAddForAccount && (
+                <div className="mt-4 pt-3 border-t border-[var(--fh-border)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    {!isArchived && onQuickAddForAccount && (
+                      <button
+                        type="button"
+                        onClick={() => onQuickAddForAccount(acc.id)}
+                        className="fh-press flex-1 sm:flex-initial min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-[12px] bg-[var(--fh-teal)] text-white dark:text-[#0A1020] px-3.5 text-xs font-semibold hover:opacity-95 whitespace-nowrap cursor-pointer"
+                      >
+                        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Catat
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onQuickAddForAccount(acc.id)}
-                      className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] bg-[var(--fh-teal)] text-white dark:text-[#0A1020] px-3.5 text-xs font-semibold hover:opacity-95 cursor-pointer"
+                      onClick={() => setHistoryAcc(acc)}
+                      className="fh-press flex-1 sm:flex-initial min-h-[48px] inline-flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] whitespace-nowrap cursor-pointer"
                     >
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                      Catat
+                      <History className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Mutasi
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setHistoryAcc(acc)}
-                    className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
-                  >
-                    <History className="h-4 w-4" aria-hidden="true" />
-                    Mutasi
-                  </button>
-                  {canManageFinance && !isArchived && (
-                    <>
+                    {canManageFinance && !isArchived && (
                       <button
                         type="button"
                         onClick={() => openReconcileModal(acc)}
-                        className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        className="hidden sm:inline-flex fh-press min-h-[48px] items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] whitespace-nowrap cursor-pointer"
                       >
-                        <Scale className="h-4 w-4" aria-hidden="true" />
+                        <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
                         Rekonsiliasi
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(acc)}
-                        aria-label={`Edit akun ${acc.name}`}
-                        title="Edit informasi akun"
-                        className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
-                      >
-                        <Pencil className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </>
-                  )}
+                    )}
+                  </div>
+
                   {canManageFinance && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => setArchiveTarget(acc)}
-                        aria-label={
-                          isArchived ? `Aktifkan akun ${acc.name}` : `Arsipkan akun ${acc.name}`
-                        }
-                        title={isArchived ? 'Aktifkan kembali akun' : 'Arsipkan akun'}
-                        className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
-                      >
-                        {isArchived ? (
-                          <ArchiveRestore
-                            className="h-4 w-4 text-[var(--fh-mint)]"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Archive className="h-4 w-4" aria-hidden="true" />
+                      {/* Desktop inline icons */}
+                      <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                        {!isArchived && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(acc)}
+                            aria-label={`Edit akun ${acc.name}`}
+                            title="Edit informasi akun"
+                            className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openDeleteModal(acc)}
-                        aria-label={`Hapus permanen akun ${acc.name}`}
-                        title="Hapus permanen akun"
-                        className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)]/50 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setArchiveTarget(acc)}
+                          aria-label={
+                            isArchived ? `Aktifkan akun ${acc.name}` : `Arsipkan akun ${acc.name}`
+                          }
+                          title={isArchived ? 'Aktifkan kembali akun' : 'Arsipkan akun'}
+                          className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        >
+                          {isArchived ? (
+                            <ArchiveRestore
+                              className="h-4 w-4 text-[var(--fh-mint)]"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Archive className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openDeleteModal(acc)}
+                          aria-label={`Hapus permanen akun ${acc.name}`}
+                          title="Hapus permanen akun"
+                          className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)]/50 text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {/* Mobile compact overflow menu */}
+                      <div data-account-menu className="relative sm:hidden shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenAccountMenuId((prev) => (prev === acc.id ? null : acc.id))
+                          }
+                          aria-expanded={openAccountMenuId === acc.id}
+                          aria-haspopup="menu"
+                          aria-label={`Menu aksi akun ${acc.name}`}
+                          className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                        >
+                          <MoreVertical className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                        {openAccountMenuId === acc.id && (
+                          <div
+                            role="menu"
+                            aria-label={`Aksi akun ${acc.name}`}
+                            className="absolute right-0 bottom-[calc(100%+6px)] z-30 w-52 rounded-[16px] fh-surface-card fh-surface-modal p-1.5 space-y-0.5"
+                          >
+                            {!isArchived && (
+                              <>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenAccountMenuId(null);
+                                    openReconcileModal(acc);
+                                  }}
+                                  className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                                >
+                                  <Scale
+                                    className="h-4 w-4 shrink-0 text-[var(--fh-teal)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Rekonsiliasi Saldo</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenAccountMenuId(null);
+                                    openEditModal(acc);
+                                  }}
+                                  className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                                >
+                                  <Pencil
+                                    className="h-4 w-4 shrink-0 text-[var(--fh-accent)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Edit Akun</span>
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenAccountMenuId(null);
+                                setArchiveTarget(acc);
+                              }}
+                              className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                            >
+                              {isArchived ? (
+                                <>
+                                  <ArchiveRestore
+                                    className="h-4 w-4 shrink-0 text-[var(--fh-mint)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Aktifkan Kembali</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Archive
+                                    className="h-4 w-4 shrink-0 text-[var(--fh-amber)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Arsipkan</span>
+                                </>
+                              )}
+                            </button>
+                            <div className="my-1 border-t border-[var(--fh-border)]" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenAccountMenuId(null);
+                                openDeleteModal(acc);
+                              }}
+                              className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>Hapus Permanen</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </>
                   )}
                 </div>
@@ -1398,7 +1523,7 @@ export function AccountsView({ onQuickAddForAccount }: AccountsViewProps) {
                           {tx.approvalStatus === 'APPROVED'
                             ? 'Tercatat di saldo'
                             : tx.approvalStatus === 'PENDING'
-                              ? 'Menunggu persetujuan'
+                              ? 'Menunggu konfirmasi'
                               : 'Ditolak'}
                         </p>
                         {tx.type === 'ADJUSTMENT' &&

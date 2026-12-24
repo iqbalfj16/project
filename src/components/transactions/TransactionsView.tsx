@@ -8,6 +8,7 @@ import {
   Download,
   ListFilter,
   Loader2,
+  MoreVertical,
   Plus,
   Repeat,
   RotateCcw,
@@ -164,6 +165,26 @@ export function TransactionsView({
   const [revertBalancesOnClear, setRevertBalancesOnClear] = useState(true);
   const [confirmClearAllChecked, setConfirmClearAllChecked] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
+  const mobileActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileActionsOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (mobileActionsRef.current && !mobileActionsRef.current.contains(e.target as Node)) {
+        setMobileActionsOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileActionsOpen(false);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [mobileActionsOpen]);
 
   // Cursor-paginated server date-range query state (active when dateFrom or dateTo is set)
   const [rangeTransactions, setRangeTransactions] = useState<Transaction[]>([]);
@@ -579,52 +600,122 @@ export function TransactionsView({
         title="Transaksi"
         subtitle="Telusuri riwayat mutasi, filter cepat, ekspor laporan, dan kelola jadwal berulang"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {canManageFinance &&
-              (activeSourceTransactions.length > 0 || (totalTransactionsCount ?? 0) > 0) && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void handleOpenClearAll()}
-                  aria-label="Hapus seluruh riwayat transaksi"
-                  className="!text-[var(--fh-coral)] border-rose-500/25 hover:bg-[var(--fh-coral-soft)]"
+          <div className="flex items-center gap-2">
+            {/* Desktop inline actions */}
+            <div className="hidden sm:flex flex-wrap items-center gap-2">
+              {canManageFinance &&
+                (activeSourceTransactions.length > 0 || (totalTransactionsCount ?? 0) > 0) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleOpenClearAll()}
+                    aria-label="Hapus seluruh riwayat transaksi"
+                    className="!text-[var(--fh-coral)] border-rose-500/25 hover:bg-[var(--fh-coral-soft)]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    Hapus Semua
+                  </Button>
+                )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={filtered.length === 0}
+                onClick={() => void handleExportCSV()}
+                aria-label="Unduh laporan transaksi CSV"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Unduh CSV
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenTransferAction}
+                aria-label="Catat transfer antar akun"
+              >
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                Transfer
+              </Button>
+              <Button
+                type="button"
+                variant="teal"
+                size="sm"
+                onClick={onOpenQuickAdd}
+                className="hidden md:inline-flex"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Catat Transaksi
+              </Button>
+            </div>
+
+            {/* Mobile compact actions + overflow menu */}
+            <div ref={mobileActionsRef} className="relative flex sm:hidden items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenTransferAction}
+                aria-label="Catat transfer antar akun"
+              >
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                Transfer
+              </Button>
+              <button
+                type="button"
+                onClick={() => setMobileActionsOpen((v) => !v)}
+                aria-expanded={mobileActionsOpen}
+                aria-haspopup="menu"
+                aria-label="Aksi lainnya transaksi"
+                className="fh-press min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+              >
+                <MoreVertical className="h-5 w-5" aria-hidden="true" />
+              </button>
+
+              {mobileActionsOpen && (
+                <div
+                  role="menu"
+                  aria-label="Menu aksi transaksi"
+                  className="absolute left-0 top-[calc(100%+6px)] z-30 w-56 rounded-[16px] fh-surface-card fh-surface-modal p-1.5 space-y-0.5"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  Hapus Semua
-                </Button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={filtered.length === 0}
+                    onClick={() => {
+                      setMobileActionsOpen(false);
+                      void handleExportCSV();
+                    }}
+                    className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-sm font-medium text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Download
+                      className="h-4 w-4 shrink-0 text-[var(--fh-teal)]"
+                      aria-hidden="true"
+                    />
+                    <span>Unduh CSV</span>
+                  </button>
+                  {canManageFinance &&
+                    (activeSourceTransactions.length > 0 || (totalTransactionsCount ?? 0) > 0) && (
+                      <>
+                        <div className="my-1 border-t border-[var(--fh-border)]" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMobileActionsOpen(false);
+                            void handleOpenClearAll();
+                          }}
+                          className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-sm font-semibold text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Hapus Semua</span>
+                        </button>
+                      </>
+                    )}
+                </div>
               )}
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={filtered.length === 0}
-              onClick={() => void handleExportCSV()}
-              aria-label="Unduh laporan transaksi CSV"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Unduh CSV
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleOpenTransferAction}
-              aria-label="Catat transfer antar akun"
-            >
-              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-              Transfer
-            </Button>
-            <Button
-              type="button"
-              variant="teal"
-              size="sm"
-              onClick={onOpenQuickAdd}
-              className="hidden md:inline-flex"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Catat Transaksi
-            </Button>
+            </div>
           </div>
         }
       />
@@ -682,6 +773,7 @@ export function TransactionsView({
             <StatTile
               label="Pemasukan"
               value={`+${formatIDR(filteredSummary.income)}`}
+              mobileValue={`+${formatCompactIDR(filteredSummary.income)}`}
               tone="positive"
               caption="Dana masuk disetujui"
               icon={<ArrowDownLeft className="h-4 w-4" strokeWidth={1.75} />}
@@ -689,6 +781,7 @@ export function TransactionsView({
             <StatTile
               label="Pengeluaran"
               value={`-${formatIDR(filteredSummary.netExpense)}`}
+              mobileValue={`-${formatCompactIDR(filteredSummary.netExpense)}`}
               tone="negative"
               caption={
                 filteredSummary.refunds > 0
@@ -700,6 +793,7 @@ export function TransactionsView({
             <StatTile
               label="Arus Bersih"
               value={`${filteredSummary.netCashFlow >= 0 ? '+' : ''}${formatIDR(filteredSummary.netCashFlow)}`}
+              mobileValue={`${filteredSummary.netCashFlow >= 0 ? '+' : ''}${formatCompactIDR(filteredSummary.netCashFlow)}`}
               tone={filteredSummary.netCashFlow >= 0 ? 'positive' : 'negative'}
               caption={
                 filteredSummary.pendingCount > 0
@@ -877,11 +971,11 @@ export function TransactionsView({
                       htmlFor="tx-filter-status"
                       className="block text-xs font-semibold text-[var(--fh-text-secondary)]"
                     >
-                      Status Persetujuan
+                      Status Transaksi
                     </label>
                     <select
                       id="tx-filter-status"
-                      aria-label="Filter status persetujuan"
+                      aria-label="Filter status transaksi"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'ALL')}
                       className={FH_SELECT_CLASS}

@@ -56,7 +56,7 @@ export function OnboardingModal({ open, uid, onClose, onNavigate }: OnboardingMo
             </h3>
             <p className="text-xs sm:text-sm text-[var(--fh-text-muted)] leading-relaxed">
               Pisahkan rekening pribadi, anggaran keluarga, dan kas usaha menggunakan Ruang Kerja
-              terisolasi lengkap dengan alur persetujuan dan jejak audit yang tidak dapat diubah.
+              terisolasi lengkap dengan jejak audit yang tidak dapat diubah.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs text-[var(--fh-text-secondary)]">
               <div className="rounded-[14px] border border-[var(--fh-border)] bg-[var(--fh-surface-1)] p-3">

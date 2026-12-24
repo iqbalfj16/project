@@ -18,6 +18,7 @@ import {
   computeTotalLiquidBalance,
 } from '../../utils/financialCalculations';
 import {
+  formatCompactIDR,
   formatDateID,
   formatIDR,
   getTodayISO,
@@ -285,14 +286,14 @@ function answerFinanceQuestionLocally(
 
     if (summary.pendingApprovalsCount > 0) {
       lines.push(
-        `3. Terdapat ${summary.pendingApprovalsCount} transaksi menunggu persetujuan yang akan memengaruhi saldo setelah disetujui.`
+        `3. Terdapat ${summary.pendingApprovalsCount} transaksi menunggu konfirmasi yang akan memengaruhi saldo setelah terverifikasi.`
       );
     }
     return lines.join('\n');
   }
 
   if (asksPending) {
-    return `Saat ini terdapat ${summary.pendingApprovalsCount} transaksi berstatus menunggu persetujuan di ruang kerja ${summary.workspaceName}. Saldo Aktif tercatat ${formatIDR(summary.totalBalance)}.`;
+    return `Saat ini terdapat ${summary.pendingApprovalsCount} transaksi berstatus menunggu konfirmasi di ruang kerja ${summary.workspaceName}. Saldo Aktif tercatat ${formatIDR(summary.totalBalance)}.`;
   }
 
   lines.push(`Ringkasan Analisis Lokal — ${summary.workspaceName} (${summary.month}):`);
@@ -308,7 +309,7 @@ function answerFinanceQuestionLocally(
     );
   }
   if (summary.pendingApprovalsCount > 0) {
-    lines.push(`- Transaksi Pending Persetujuan: ${summary.pendingApprovalsCount}`);
+    lines.push(`- Transaksi Menunggu Konfirmasi: ${summary.pendingApprovalsCount}`);
   }
   lines.push('');
   lines.push(
@@ -625,30 +626,39 @@ export function FinanceAIView() {
       )}
 
       {/* Live Local Summary Card (Always available offline & online) */}
-      <SurfaceCard className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+      <SurfaceCard className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="min-w-0">
           <p className="text-xs text-[var(--fh-text-secondary)]">Saldo Aktif</p>
-          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
-            {formatIDR(workspaceSummary.totalBalance)}
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)]">
+            <span className="sm:hidden">{formatCompactIDR(workspaceSummary.totalBalance)}</span>
+            <span className="hidden sm:inline">{formatIDR(workspaceSummary.totalBalance)}</span>
           </p>
         </div>
         <div className="min-w-0">
           <p className="text-xs text-[var(--fh-text-secondary)]">Pemasukan Bulan Ini</p>
-          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-mint)] break-words">
-            +{formatIDR(workspaceSummary.monthIncome)}
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-mint)]">
+            <span className="sm:hidden">+{formatCompactIDR(workspaceSummary.monthIncome)}</span>
+            <span className="hidden sm:inline">+{formatIDR(workspaceSummary.monthIncome)}</span>
           </p>
         </div>
         <div className="min-w-0">
           <p className="text-xs text-[var(--fh-text-secondary)]">Pengeluaran Bulan Ini</p>
-          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-coral)] break-words">
-            -{formatIDR(workspaceSummary.monthExpense)}
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-coral)]">
+            <span className="sm:hidden">-{formatCompactIDR(workspaceSummary.monthExpense)}</span>
+            <span className="hidden sm:inline">-{formatIDR(workspaceSummary.monthExpense)}</span>
           </p>
         </div>
         <div className="min-w-0">
           <p className="text-xs text-[var(--fh-text-secondary)]">Arus Kas Bersih</p>
-          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)] break-words">
-            {workspaceSummary.netCashFlow >= 0 ? '+' : ''}
-            {formatIDR(workspaceSummary.netCashFlow)}
+          <p className="mt-1 font-display text-sm font-bold font-mono tabular-nums-strict text-[var(--fh-text)]">
+            <span className="sm:hidden">
+              {workspaceSummary.netCashFlow >= 0 ? '+' : ''}
+              {formatCompactIDR(workspaceSummary.netCashFlow)}
+            </span>
+            <span className="hidden sm:inline">
+              {workspaceSummary.netCashFlow >= 0 ? '+' : ''}
+              {formatIDR(workspaceSummary.netCashFlow)}
+            </span>
           </p>
         </div>
       </SurfaceCard>
@@ -704,19 +714,26 @@ export function FinanceAIView() {
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col sm:flex-row gap-2 pt-3 border-t border-[var(--fh-border)]"
+          className="flex items-center gap-2 pt-3 border-t border-[var(--fh-border)]"
         >
           <input
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             aria-label="Pertanyaan untuk Finance AI"
-            placeholder="Tanyakan arus kas, pengeluaran, atau anggaran..."
+            placeholder="Tanyakan arus kas atau anggaran..."
             className={`${FH_INPUT_CLASS} flex-1 min-w-0`}
           />
-          <Button type="submit" variant="teal" size="md" disabled={loading || !question.trim()}>
+          <Button
+            type="submit"
+            variant="teal"
+            size="md"
+            disabled={loading || !question.trim()}
+            aria-label="Kirim pertanyaan"
+            className="px-3.5 sm:px-4"
+          >
             <Send className="h-4 w-4" aria-hidden="true" />
-            <span>Kirim</span>
+            <span className="hidden sm:inline">Kirim</span>
           </Button>
         </form>
       </SurfaceCard>

@@ -1761,8 +1761,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                         key={item.categoryId}
                         className="flex items-center justify-between gap-3 py-1"
                       >
-                        <label className="min-h-[48px] inline-flex items-center gap-3 min-w-0 cursor-pointer">
+                        <label
+                          htmlFor={`smart-need-${item.categoryId}`}
+                          className="min-h-[48px] inline-flex items-center gap-3 min-w-0 cursor-pointer"
+                        >
                           <input
+                            id={`smart-need-${item.categoryId}`}
                             type="checkbox"
                             checked={item.enabled}
                             onChange={() => handleToggleCategoryLimit(item.categoryId)}
@@ -1824,8 +1828,12 @@ export function SmartBudgetModal({ open, onClose, initialSettings }: SmartBudget
                         key={item.categoryId}
                         className="flex items-center justify-between gap-3 py-1"
                       >
-                        <label className="min-h-[48px] inline-flex items-center gap-3 min-w-0 cursor-pointer">
+                        <label
+                          htmlFor={`smart-want-${item.categoryId}`}
+                          className="min-h-[48px] inline-flex items-center gap-3 min-w-0 cursor-pointer"
+                        >
                           <input
+                            id={`smart-want-${item.categoryId}`}
                             type="checkbox"
                             checked={item.enabled}
                             onChange={() => handleToggleCategoryLimit(item.categoryId)}

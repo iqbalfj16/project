@@ -487,7 +487,7 @@ test('Step 5 Rencana: Budgets, Smart Budget, Goals, and Recurring enforce Rencan
   }
 });
 
-test('Step 6 Lainnya: Accounts, Reports, Finance AI, Approvals, Notifications, Workspaces/Audit, and Profile/Security/Backup enforce >=12px text, 48dp touch targets, StatusLabel cues, and 16px/12px radii', () => {
+test('Step 6 Lainnya: Accounts, Reports, Finance AI, Notifications, Workspaces/Audit, and Profile/Security/Backup enforce >=12px text, 48dp touch targets, StatusLabel cues, and 16px/12px radii', () => {
   const accountsSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/accounts/AccountsView.tsx'),
     'utf8'
@@ -498,10 +498,6 @@ test('Step 6 Lainnya: Accounts, Reports, Finance AI, Approvals, Notifications, W
   );
   const aiSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/ai/FinanceAIView.tsx'),
-    'utf8'
-  );
-  const approvalsSrc = fs.readFileSync(
-    path.resolve(process.cwd(), 'src/components/approvals/ApprovalsView.tsx'),
     'utf8'
   );
   const notificationsSrc = fs.readFileSync(
@@ -526,15 +522,7 @@ test('Step 6 Lainnya: Accounts, Reports, Finance AI, Approvals, Notifications, W
   assert.ok(appSrc.includes('initialSection={initialProfileSection}'));
 
   // StatusLabel cues across all Step 6 modules (never color-only)
-  for (const src of [
-    accountsSrc,
-    reportsSrc,
-    aiSrc,
-    approvalsSrc,
-    notificationsSrc,
-    workspacesSrc,
-    profileSrc,
-  ]) {
+  for (const src of [accountsSrc, reportsSrc, aiSrc, notificationsSrc, workspacesSrc, profileSrc]) {
     assert.ok(src.includes('StatusLabel'), 'Expected StatusLabel cue');
     assert.equal(/text-\[(?:9|10|11)px\]/.test(src), false, 'Expected >=12px typography');
   }
@@ -543,7 +531,6 @@ test('Step 6 Lainnya: Accounts, Reports, Finance AI, Approvals, Notifications, W
   assert.ok(accountsSrc.includes('min-h-[48px] min-w-[48px]'));
   assert.ok(notificationsSrc.includes('min-h-[48px] min-w-[48px]'));
   assert.ok(workspacesSrc.includes('min-h-[48px] min-w-[48px]'));
-  assert.ok(approvalsSrc.includes('aria-label={`Setujui transaksi ${tx.description}`}'));
   assert.ok(profileSrc.includes('min-h-[48px]'));
 
   // Radii 16px cards & 12px buttons

@@ -12,6 +12,7 @@ import {
   EyeOff,
   LayoutGrid,
   List,
+  MoreVertical,
   Pencil,
   PieChart,
   Plus,
@@ -214,6 +215,26 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
   const [viewMode, setViewMode] = useState<BudgetViewMode>('grid');
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Record<string, boolean>>({});
   const [showArchivedBudgets, setShowArchivedBudgets] = useState(false);
+  const [openBudgetMenuId, setOpenBudgetMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openBudgetMenuId) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-budget-menu]')) {
+        setOpenBudgetMenuId(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenBudgetMenuId(null);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [openBudgetMenuId]);
 
   useEffect(() => {
     try {
@@ -930,34 +951,101 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           </div>
 
           {canManageFinance && rawBudget && (
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => openEditBudget(rawBudget)}
-                aria-label={`Edit anggaran ${card.categoryName}`}
-                title="Edit batas anggaran"
-                className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
-              >
-                <Pencil className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setArchiveBudgetTarget(rawBudget)}
-                aria-label={`Arsipkan anggaran ${card.categoryName}`}
-                title="Arsipkan pos anggaran"
-                className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
-              >
-                <Archive className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeleteBudgetTarget(rawBudget)}
-                aria-label={`Hapus anggaran ${card.categoryName}`}
-                title="Hapus permanen pos anggaran"
-                className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <div className="shrink-0">
+              {/* Desktop inline action icons */}
+              <div className="hidden sm:flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => openEditBudget(rawBudget)}
+                  aria-label={`Edit anggaran ${card.categoryName}`}
+                  title="Edit batas anggaran"
+                  className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArchiveBudgetTarget(rawBudget)}
+                  aria-label={`Arsipkan anggaran ${card.categoryName}`}
+                  title="Arsipkan pos anggaran"
+                  className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
+                >
+                  <Archive className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteBudgetTarget(rawBudget)}
+                  aria-label={`Hapus anggaran ${card.categoryName}`}
+                  title="Hapus permanen pos anggaran"
+                  className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Mobile overflow menu */}
+              <div data-budget-menu className="relative sm:hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenBudgetMenuId((prev) => (prev === card.budgetId ? null : card.budgetId))
+                  }
+                  aria-expanded={openBudgetMenuId === card.budgetId}
+                  aria-haspopup="menu"
+                  aria-label={`Menu aksi anggaran ${card.categoryName}`}
+                  className="fh-press min-h-[48px] min-w-[48px] flex items-center justify-center rounded-[12px] text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                >
+                  <MoreVertical className="h-5 w-5" aria-hidden="true" />
+                </button>
+                {openBudgetMenuId === card.budgetId && (
+                  <div
+                    role="menu"
+                    aria-label={`Aksi anggaran ${card.categoryName}`}
+                    className="absolute right-0 top-[calc(100%+4px)] z-30 w-48 rounded-[16px] fh-surface-card fh-surface-modal p-1.5 space-y-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenBudgetMenuId(null);
+                        openEditBudget(rawBudget);
+                      }}
+                      className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] cursor-pointer"
+                    >
+                      <Pencil
+                        className="h-4 w-4 shrink-0 text-[var(--fh-teal)]"
+                        aria-hidden="true"
+                      />
+                      <span>Edit Batas</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenBudgetMenuId(null);
+                        setArchiveBudgetTarget(rawBudget);
+                      }}
+                      className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-amber)] hover:bg-[var(--fh-amber-soft)] cursor-pointer"
+                    >
+                      <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Arsipkan</span>
+                    </button>
+                    <div className="my-1 border-t border-[var(--fh-border)]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpenBudgetMenuId(null);
+                        setDeleteBudgetTarget(rawBudget);
+                      }}
+                      className="w-full min-h-[48px] px-3 rounded-[12px] flex items-center gap-2.5 text-xs font-semibold text-[var(--fh-coral)] hover:bg-[var(--fh-coral-soft)] cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1142,12 +1230,12 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
       {onNavigate && (
         <nav
           aria-label="Navigasi bagian Rencana"
-          className="flex flex-wrap items-center gap-2 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)] p-1.5"
+          className="flex items-center gap-1.5 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)] p-1.5 overflow-x-auto no-scrollbar"
         >
           <button
             type="button"
             aria-current="page"
-            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold bg-[var(--fh-teal)] text-white dark:text-[#0A1020] cursor-default"
+            className="min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 bg-[var(--fh-teal)] text-white dark:text-[#0A1020] cursor-default"
           >
             <PieChart className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Anggaran &amp; Smart Budget</span>
@@ -1155,7 +1243,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           <button
             type="button"
             onClick={() => onNavigate('goals')}
-            className="fh-press min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+            className="fh-press min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
           >
             <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Target Tabungan ({activeGoalsCount})</span>
@@ -1163,7 +1251,7 @@ export function BudgetsAndCategoriesView({ onNavigate }: BudgetsAndCategoriesVie
           <button
             type="button"
             onClick={() => onNavigate('bills')}
-            className="fh-press min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+            className="fh-press min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
           >
             <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Transaksi Berulang</span>

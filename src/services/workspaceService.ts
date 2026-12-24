@@ -482,7 +482,7 @@ export async function updateWorkspaceRecord(
       'WORKSPACE_UPDATED',
       'WORKSPACE',
       workspace.id,
-      `Memperbarui pengaturan ruang kerja "${nextName}" (batas persetujuan ${formatIDR(nextThreshold)}).`
+      `Memperbarui pengaturan ruang kerja "${nextName}" (batas konfirmasi ${formatIDR(nextThreshold)}).`
     );
   } catch {
     // Non-fatal
@@ -966,19 +966,43 @@ const DEFAULT_INDONESIAN_CATEGORIES: Array<{
   icon: string;
   color: string;
 }> = [
+  // Pemasukan
   { name: 'Gaji & Honor', type: 'INCOME', icon: '💼', color: '#16A36A' },
   { name: 'Pendapatan Usaha', type: 'INCOME', icon: '🏪', color: '#0D9488' },
+  { name: 'Freelance & Sampingan', type: 'INCOME', icon: '💻', color: '#0284C7' },
+  { name: 'Bonus & THR', type: 'INCOME', icon: '🎁', color: '#15803D' },
+  { name: 'Hadiah & Transfer Masuk', type: 'INCOME', icon: '🤝', color: '#059669' },
+  // Pengeluaran sehari-hari di Indonesia
   { name: 'Makanan & Minuman', type: 'EXPENSE', icon: '🍽️', color: '#EA580C' },
+  { name: 'Belanja Bulanan', type: 'EXPENSE', icon: '🛒', color: '#D97706' },
+  { name: 'Jajan & Kopi', type: 'EXPENSE', icon: '☕', color: '#92400E' },
   { name: 'Transportasi', type: 'EXPENSE', icon: '🚗', color: '#2563EB' },
+  { name: 'Pulsa & Internet', type: 'EXPENSE', icon: '📶', color: '#4F46E5' },
   { name: 'Hunian & Utilitas', type: 'EXPENSE', icon: '🏠', color: '#7C3AED' },
-  { name: 'Operasional Bisnis', type: 'EXPENSE', icon: '⚙️', color: '#14213D' },
+  { name: 'Keluarga & Orang Tua', type: 'EXPENSE', icon: '👨‍👩‍👧', color: '#BE185D' },
   { name: 'Kesehatan', type: 'EXPENSE', icon: '🩺', color: '#DC2626' },
+  { name: 'Pendidikan', type: 'EXPENSE', icon: '📚', color: '#1D4ED8' },
+  { name: 'Hiburan & Langganan', type: 'EXPENSE', icon: '🎬', color: '#9333EA' },
+  { name: 'Sedekah & Zakat', type: 'EXPENSE', icon: '🤲', color: '#0F766E' },
+  { name: 'Cicilan & Utang', type: 'EXPENSE', icon: '🧾', color: '#B91C1C' },
+  { name: 'Belanja Pribadi', type: 'EXPENSE', icon: '🛍️', color: '#DB2777' },
+  { name: 'Operasional Bisnis', type: 'EXPENSE', icon: '⚙️', color: '#14213D' },
   { name: 'Lainnya', type: 'EXPENSE', icon: '📦', color: '#64748B' },
 ];
 
+const STARTER_PERSONAL_ACCOUNTS: Array<{
+  name: string;
+  accountType: AccountType;
+}> = [
+  { name: 'Dompet Tunai', accountType: 'CASH' },
+  { name: 'Rekening Bank', accountType: 'BANK' },
+  { name: 'E-Wallet', accountType: 'EWALLET' },
+];
+
 /**
- * Seeds 1 starter CASH account ("Dompet Tunai") + 8 Indonesian starter categories
- * (9 docs total, single batch) ONCE immediately after a new personal workspace is created.
+ * Seeds 3 starter zero-balance accounts ("Dompet Tunai", "Rekening Bank", "E-Wallet")
+ * + 20 everyday Indonesian starter categories (23 docs total, single batch) ONCE
+ * immediately after a new personal workspace is created.
  * Must run after members/{uid} commits so Firestore RBAC rules allow creation.
  */
 export async function seedStarterPersonalWalletAndCategories(
@@ -986,21 +1010,23 @@ export async function seedStarterPersonalWalletAndCategories(
   user: User
 ): Promise<void> {
   const batch = writeBatch(db);
-  const accId = generateSafeId('acc');
 
-  batch.set(doc(db, 'workspaces', workspaceId, 'accounts', accId), {
-    id: accId,
-    workspaceId,
-    name: 'Dompet Tunai',
-    accountType: 'CASH' as AccountType,
-    initialBalance: 0,
-    currentBalance: 0,
-    currency: 'IDR',
-    ownerId: user.uid,
-    status: 'ACTIVE',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  for (const starter of STARTER_PERSONAL_ACCOUNTS) {
+    const accId = generateSafeId('acc');
+    batch.set(doc(db, 'workspaces', workspaceId, 'accounts', accId), {
+      id: accId,
+      workspaceId,
+      name: starter.name,
+      accountType: starter.accountType,
+      initialBalance: 0,
+      currentBalance: 0,
+      currency: 'IDR',
+      ownerId: user.uid,
+      status: 'ACTIVE',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
 
   for (const item of DEFAULT_INDONESIAN_CATEGORIES) {
     const catId = generateSafeId('cat');

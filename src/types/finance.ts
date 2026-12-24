@@ -34,7 +34,6 @@ export type AppPage =
   | 'categories'
   | 'budgets'
   | 'workspaces'
-  | 'approvals'
   | 'debts'
   | 'receivables'
   | 'installments'

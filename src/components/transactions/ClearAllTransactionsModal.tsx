@@ -122,57 +122,65 @@ export function ClearAllTransactionsModal({
                 Pengaturan Saldo Akun Setelah Dihapus
               </p>
               <div className="space-y-2">
-                <label
-                  className={`fh-press min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                <div
+                  className={`fh-press min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 transition-colors ${
                     revertBalances
                       ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:bg-[var(--fh-surface-3)]/40'
                   }`}
                 >
                   <input
+                    id="clear-balance-revert"
                     type="radio"
                     name="clearAllBalanceMode"
                     checked={revertBalances}
                     onChange={() => onChangeRevertBalances(true)}
                     disabled={clearing}
-                    className="mt-0.5 h-5 w-5 accent-[var(--fh-teal)]"
+                    className="mt-0.5 h-5 w-5 accent-[var(--fh-teal)] cursor-pointer shrink-0"
                   />
-                  <div className="text-xs space-y-0.5">
-                    <p className="font-semibold text-[var(--fh-text)]">
+                  <label
+                    htmlFor="clear-balance-revert"
+                    className="text-xs space-y-0.5 cursor-pointer flex-1"
+                  >
+                    <span className="block font-semibold text-[var(--fh-text)]">
                       Kembalikan Saldo Akun (Disarankan)
-                    </p>
-                    <p className="text-[var(--fh-text-secondary)]">
+                    </span>
+                    <span className="block text-[var(--fh-text-secondary)]">
                       Membatalkan dampak semua transaksi disetujui sehingga saldo akun kembali ke
                       posisi awal sebelum transaksi dicatat.
-                    </p>
-                  </div>
-                </label>
+                    </span>
+                  </label>
+                </div>
 
-                <label
-                  className={`fh-press min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 cursor-pointer transition-colors ${
+                <div
+                  className={`fh-press min-h-[48px] flex items-start gap-3 rounded-[16px] border p-3.5 transition-colors ${
                     !revertBalances
                       ? 'border-[var(--fh-teal)] bg-[var(--fh-teal-soft)]'
                       : 'border-[var(--fh-border)] bg-[var(--fh-surface-1)] hover:bg-[var(--fh-surface-3)]/40'
                   }`}
                 >
                   <input
+                    id="clear-balance-keep"
                     type="radio"
                     name="clearAllBalanceMode"
                     checked={!revertBalances}
                     onChange={() => onChangeRevertBalances(false)}
                     disabled={clearing}
-                    className="mt-0.5 h-5 w-5 accent-[var(--fh-teal)]"
+                    className="mt-0.5 h-5 w-5 accent-[var(--fh-teal)] cursor-pointer shrink-0"
                   />
-                  <div className="text-xs space-y-0.5">
-                    <p className="font-semibold text-[var(--fh-text)]">
+                  <label
+                    htmlFor="clear-balance-keep"
+                    className="text-xs space-y-0.5 cursor-pointer flex-1"
+                  >
+                    <span className="block font-semibold text-[var(--fh-text)]">
                       Pertahankan Saldo Saat Ini
-                    </p>
-                    <p className="text-[var(--fh-text-secondary)]">
+                    </span>
+                    <span className="block text-[var(--fh-text-secondary)]">
                       Menghapus catatan riwayat transaksi saja tanpa mengubah angka saldo akun yang
                       tampil saat ini.
-                    </p>
-                  </div>
-                </label>
+                    </span>
+                  </label>
+                </div>
               </div>
             </div>
 

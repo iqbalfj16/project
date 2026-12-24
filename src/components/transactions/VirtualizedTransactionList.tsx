@@ -3,6 +3,7 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  ChevronRight,
   Lock,
   Pencil,
   SlidersHorizontal,
@@ -18,7 +19,7 @@ import {
 import { CategoryIconBadge, StatusLabel } from '../ui/DesignSystem';
 
 export const VIRTUALIZATION_THRESHOLD = 30;
-const DEFAULT_MOBILE_ROW_HEIGHT = 128;
+const DEFAULT_MOBILE_ROW_HEIGHT = 84;
 const DEFAULT_DESKTOP_ROW_HEIGHT = 72;
 const OVERSCAN_COUNT = 6;
 
@@ -239,8 +240,6 @@ export function VirtualizedTransactionList({
         )}
         {mobileSlice.map((tx) => {
           const { isPos, isTrf } = getAmountDisplayMeta(tx);
-          const editable = canEditTx(tx);
-          const deletable = canDeleteTx(tx);
           const fromAcc = accountNameMap.get(tx.accountId) ?? tx.accountId;
           const toAcc = tx.toAccountId
             ? (accountNameMap.get(tx.toAccountId) ?? tx.toAccountId)
@@ -249,17 +248,14 @@ export function VirtualizedTransactionList({
           const signPrefix = isTrf ? '' : isPos ? '+' : '-';
 
           return (
-            <div
-              key={tx.id}
-              className="p-4 space-y-2.5 hover:bg-[var(--fh-surface-3)]/35 transition-colors"
-            >
+            <div key={tx.id} className="hover:bg-[var(--fh-surface-3)]/35 transition-colors">
               <button
                 type="button"
                 onClick={() => onSelectTx(tx)}
                 aria-label={`Lihat detail transaksi ${tx.description}, ${getTransactionTypeLabel(tx.type)}, ${signPrefix}${formatIDR(tx.amount)}`}
-                className="fh-press w-full min-h-[48px] text-left flex items-start justify-between gap-3 cursor-pointer rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-teal)]"
+                className="fh-press w-full min-h-[68px] px-4 py-3 text-left flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--fh-teal)]"
               >
-                <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <TxDirectionBadge
                     tx={tx}
                     isPos={isPos}
@@ -267,15 +263,15 @@ export function VirtualizedTransactionList({
                     categoryLabel={formatTxCategoryLabel(tx)}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-[var(--fh-text)] break-words leading-snug">
+                    <p className="text-sm font-semibold text-[var(--fh-text)] truncate leading-snug">
                       {tx.description}
                     </p>
-                    <p className="mt-1 text-xs text-[var(--fh-text-secondary)] break-words">
+                    <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)] truncate">
                       {formatDateID(tx.transactionDate)} ·{' '}
                       {toAcc ? `${fromAcc} → ${toAcc}` : fromAcc}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--fh-text-muted)]">
-                      <span>{categoryLabel}</span>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--fh-text-muted)]">
+                      <span className="truncate max-w-[140px]">{categoryLabel}</span>
                       <span aria-hidden="true">·</span>
                       <StatusLabel
                         tone={getApprovalTone(tx.approvalStatus)}
@@ -285,51 +281,30 @@ export function VirtualizedTransactionList({
                   </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  <p
-                    className={`text-sm font-mono tabular-nums-strict font-bold whitespace-nowrap ${
-                      isTrf
-                        ? 'text-[var(--fh-teal)]'
-                        : isPos
-                          ? 'text-[var(--fh-mint)]'
-                          : 'text-[var(--fh-coral)]'
-                    }`}
-                  >
-                    {signPrefix}
-                    {formatIDR(tx.amount)}
-                  </p>
-                  <p className="mt-0.5 text-xs font-medium text-[var(--fh-text-muted)] whitespace-nowrap">
-                    {isTrf ? 'Transfer' : isPos ? 'Masuk' : 'Keluar'}
-                  </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="text-right">
+                    <p
+                      className={`text-sm font-mono tabular-nums-strict font-bold whitespace-nowrap ${
+                        isTrf
+                          ? 'text-[var(--fh-teal)]'
+                          : isPos
+                            ? 'text-[var(--fh-mint)]'
+                            : 'text-[var(--fh-coral)]'
+                      }`}
+                    >
+                      {signPrefix}
+                      {formatIDR(tx.amount)}
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-[var(--fh-text-muted)] whitespace-nowrap">
+                      {isTrf ? 'Transfer' : isPos ? 'Masuk' : 'Keluar'}
+                    </p>
+                  </div>
+                  <ChevronRight
+                    className="h-4 w-4 text-[var(--fh-text-muted)] shrink-0"
+                    aria-hidden="true"
+                  />
                 </div>
               </button>
-
-              {(editable || deletable) && (
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
-                  {editable && (
-                    <button
-                      type="button"
-                      onClick={() => onEditTx(tx)}
-                      aria-label={`Edit transaksi ${tx.description}`}
-                      className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-xs font-semibold text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
-                  )}
-                  {deletable && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteTx(tx)}
-                      aria-label={`Hapus transaksi ${tx.description}`}
-                      className="fh-press min-h-[48px] inline-flex items-center gap-1.5 rounded-[12px] border border-rose-500/25 bg-[var(--fh-coral-soft)] px-3.5 text-xs font-semibold text-[var(--fh-coral)] hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      <span>Hapus</span>
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
           );
         })}

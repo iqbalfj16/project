@@ -89,10 +89,10 @@ export function generateWorkspaceNotifications(params: {
       id: `approval_${todayISO}_${params.pendingTransactions.length}`,
       category: 'APPROVAL',
       severity: 'warning',
-      title: `${params.pendingTransactions.length} Transaksi Menunggu Persetujuan`,
+      title: `${params.pendingTransactions.length} Transaksi Menunggu Konfirmasi`,
       message: 'Tinjau pengajuan pengeluaran anggota ruang kerja agar saldo tetap akurat.',
-      targetPage: 'approvals',
-      actionLabel: 'Tinjau Persetujuan',
+      targetPage: 'transactions',
+      actionLabel: 'Lihat Transaksi',
       createdDate: todayISO,
     });
   }

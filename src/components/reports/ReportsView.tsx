@@ -313,29 +313,45 @@ export function ReportsView() {
         padding="sm"
         className="flex flex-col md:flex-row md:items-center justify-between gap-3"
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <SegmentedControl
-            ariaLabel="Periode laporan keuangan"
-            options={REPORT_PRESETS}
-            value={preset}
-            onChange={setPreset}
-          />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="sm:hidden">
+            <select
+              aria-label="Periode laporan keuangan"
+              value={preset}
+              onChange={(e) => setPreset(e.target.value as DateFilterPreset)}
+              className="w-full min-h-[48px] rounded-[12px] border border-[var(--fh-border-strong)] bg-[var(--fh-surface-1)] px-3.5 text-sm font-semibold text-[var(--fh-text)] focus:outline-none focus:ring-2 focus:ring-[var(--fh-ring-focus)]"
+            >
+              {REPORT_PRESETS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="hidden sm:block">
+            <SegmentedControl
+              ariaLabel="Periode laporan keuangan"
+              options={REPORT_PRESETS}
+              value={preset}
+              onChange={setPreset}
+            />
+          </div>
           {preset === 'CUSTOM' && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 min-w-0">
               <input
                 type="date"
                 aria-label="Tanggal mulai"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className={`${FH_INPUT_CLASS} w-auto font-mono text-xs`}
+                className={`${FH_INPUT_CLASS} w-full sm:w-auto min-w-0 font-mono text-xs`}
               />
-              <span className="text-xs text-[var(--fh-text-muted)]">s/d</span>
+              <span className="hidden sm:inline text-xs text-[var(--fh-text-muted)]">s/d</span>
               <input
                 type="date"
                 aria-label="Tanggal akhir"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className={`${FH_INPUT_CLASS} w-auto font-mono text-xs`}
+                className={`${FH_INPUT_CLASS} w-full sm:w-auto min-w-0 font-mono text-xs`}
               />
             </div>
           )}
@@ -343,7 +359,7 @@ export function ReportsView() {
         <span className="text-xs text-[var(--fh-text-muted)]">
           {loadingPeriod
             ? 'Memuat mutasi periode...'
-            : `${formatDateID(dateRange.start)} — ${formatDateID(dateRange.end)} · ${approvedTxs.length} transaksi disetujui`}
+            : `${formatDateID(dateRange.start)} — ${formatDateID(dateRange.end)} · ${approvedTxs.length} transaksi`}
         </span>
       </SurfaceCard>
 
@@ -352,12 +368,14 @@ export function ReportsView() {
         <StatTile
           label="Saldo Likuid Saat Ini"
           value={formatIDR(totalBalance)}
+          mobileValue={formatCompactIDR(totalBalance)}
           caption={`${activeAccounts.length} akun aktif`}
           icon={<Wallet className="h-4 w-4" />}
         />
         <StatTile
           label="Total Pemasukan"
           value={`+${formatIDR(summary.income)}`}
+          mobileValue={`+${formatCompactIDR(summary.income)}`}
           tone="positive"
           caption="Arus masuk periode terpilih"
           icon={<ArrowDownLeft className="h-4 w-4" />}
@@ -365,17 +383,19 @@ export function ReportsView() {
         <StatTile
           label="Pengeluaran Netto"
           value={`-${formatIDR(summary.netExpense)}`}
+          mobileValue={`-${formatCompactIDR(summary.netExpense)}`}
           tone="negative"
           caption={
             summary.refunds > 0
               ? `Setelah refund ${formatCompactIDR(summary.refunds)}`
-              : 'Pengeluaran disetujui'
+              : 'Pengeluaran tercatat'
           }
           icon={<ArrowUpRight className="h-4 w-4" />}
         />
         <StatTile
           label="Arus Kas Bersih"
           value={`${summary.netCashFlow >= 0 ? '+' : ''}${formatIDR(summary.netCashFlow)}`}
+          mobileValue={`${summary.netCashFlow >= 0 ? '+' : ''}${formatCompactIDR(summary.netCashFlow)}`}
           tone={summary.netCashFlow >= 0 ? 'positive' : 'negative'}
           caption={savingsRate !== null ? `Rasio simpanan ${savingsRate}%` : 'Belum ada pemasukan'}
           icon={<TrendingUp className="h-4 w-4" />}
@@ -587,13 +607,48 @@ export function ReportsView() {
         </SurfaceCard>
       </div>
 
-      {/* Budget Realization Table */}
+      {/* Budget Realization Table (stacked cards on mobile, table on sm+) */}
       {budgetRows.length > 0 && (
         <SurfaceCard padding="lg" className="space-y-3">
           <h2 className="font-display text-sm font-bold text-[var(--fh-text)]">
             Realisasi Anggaran Bulanan
           </h2>
-          <div className="overflow-x-auto">
+          <div className="sm:hidden divide-y divide-[var(--fh-border)]">
+            {budgetRows.map((b) => (
+              <div key={b.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text)] min-w-0">
+                    <span
+                      style={{ backgroundColor: getCategoryChartColor(b.categoryName) }}
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{b.categoryName}</span>
+                  </span>
+                  <StatusLabel
+                    tone={b.remaining < 0 ? 'coral' : b.pct >= 80 ? 'amber' : 'mint'}
+                    label={b.remaining < 0 ? 'Melebihi' : b.pct >= 80 ? 'Waspada' : 'Aman'}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-[var(--fh-text-secondary)]">
+                  <span>
+                    Terpakai {formatCompactIDR(b.used)} / {formatCompactIDR(b.allocatedAmount)} (
+                    {b.pct}%)
+                  </span>
+                  <span
+                    className={`font-mono tabular-nums-strict font-semibold shrink-0 ${
+                      b.remaining < 0 ? 'text-[var(--fh-coral)]' : 'text-[var(--fh-mint)]'
+                    }`}
+                  >
+                    {b.remaining < 0
+                      ? `-${formatCompactIDR(Math.abs(b.remaining))}`
+                      : `+${formatCompactIDR(b.remaining)}`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>
                 <tr className="border-b border-[var(--fh-border)] text-[var(--fh-text-secondary)]">

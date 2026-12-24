@@ -334,9 +334,11 @@ export function QuickTxSmartPanel({
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-[var(--fh-text-muted)]">
-                Mendukung format MP3, WAV, M4A, OGG, dan WebM. Hasil suara wajib dikonfirmasi
-                sebelum disimpan.
+              <p className="text-xs text-[var(--fh-text-muted)] leading-relaxed">
+                {hasSpeechRecognition
+                  ? 'Dikte Cepat langsung berjalan di perangkat dalam Bahasa Indonesia tanpa perlu pengaturan tambahan. Rekam/Unggah mendukung MP3, WAV, M4A, OGG, dan WebM.'
+                  : 'Mendukung format MP3, WAV, M4A, OGG, dan WebM. Jika mikrofon tidak tersedia, gunakan tab Teks.'}{' '}
+                Hasil suara wajib dikonfirmasi sebelum disimpan.
               </p>
             </div>
           )}

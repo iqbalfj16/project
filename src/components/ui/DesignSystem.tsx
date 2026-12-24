@@ -488,8 +488,8 @@ interface CardProps {
 const PADDING_MAP = {
   none: '',
   sm: 'p-4',
-  md: 'p-5',
-  lg: 'p-5 sm:p-6',
+  md: 'p-4 sm:p-5',
+  lg: 'p-4 sm:p-6',
 } as const;
 
 const CARD_VARIANT_CLASS: Record<CardVariant, string> = {
@@ -593,6 +593,7 @@ export function ChartCard({ title, subtitle, action, children, className = '' }:
 interface StatTileProps {
   label: string;
   value: string;
+  mobileValue?: string;
   caption?: string;
   icon?: ReactNode;
   tone?: 'default' | 'positive' | 'negative' | 'warning' | 'electric' | 'teal' | 'gold';
@@ -604,6 +605,7 @@ interface StatTileProps {
 export function StatTile({
   label,
   value,
+  mobileValue,
   caption,
   icon,
   tone = 'default',
@@ -661,7 +663,14 @@ export function StatTile({
       <p
         className={`mt-2.5 font-display text-[15px] sm:text-lg lg:text-xl font-bold tabular-nums-strict tracking-tight leading-snug break-words ${valueToneClass}`}
       >
-        {value}
+        {mobileValue ? (
+          <>
+            <span className="sm:hidden">{mobileValue}</span>
+            <span className="hidden sm:inline">{value}</span>
+          </>
+        ) : (
+          value
+        )}
       </p>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
         {caption ? (
@@ -1199,15 +1208,19 @@ export function ModalShell({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
       className={`fh-backdrop-enter fixed inset-0 z-50 bg-slate-950/60 flex ${
         sheetOnMobile ? 'items-end sm:items-center p-0 sm:p-4' : 'items-center p-4'
       } justify-center`}
     >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 cursor-default"
+      />
       <div
-        className={`fh-sheet-enter w-full ${MODAL_WIDTH_MAP[maxWidth]} ${
+        className={`relative z-10 fh-sheet-enter w-full ${MODAL_WIDTH_MAP[maxWidth]} ${
           sheetOnMobile
             ? 'rounded-t-[20px] sm:rounded-[20px] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:pb-6'
             : 'rounded-[20px]'
@@ -1279,12 +1292,18 @@ export function ConfirmDialog({
     <div
       role="dialog"
       aria-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !loading) onCancel();
-      }}
       className="fh-backdrop-enter fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
     >
-      <div className="fh-sheet-enter w-full max-w-sm rounded-[20px] fh-surface-card fh-surface-modal p-6">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={() => {
+          if (!loading) onCancel();
+        }}
+        className="fixed inset-0 cursor-default"
+      />
+      <div className="relative z-10 fh-sheet-enter w-full max-w-sm rounded-[20px] fh-surface-card fh-surface-modal p-6">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-display text-base font-bold text-[var(--fh-text)]">{title}</h3>
           <button

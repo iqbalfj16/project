@@ -38,6 +38,16 @@ interface FinanceHubDevicePlugin {
     cancelled?: boolean;
     error?: string;
   }>;
+  checkSpeechSupport(): Promise<{ available: boolean }>;
+  startSpeechRecognition(options?: { locale?: string }): Promise<{
+    ok: boolean;
+    transcript?: string;
+    error?: string;
+    permissionDenied?: boolean;
+    unavailable?: boolean;
+    cancelled?: boolean;
+  }>;
+  stopSpeechRecognition(): Promise<void>;
 }
 
 const FinanceHubDevice = registerPlugin<FinanceHubDevicePlugin>('FinanceHubDevice');
@@ -246,6 +256,54 @@ export async function ensureAndroidAudioPermission(): Promise<
     return requested.state === 'granted' ? 'granted' : 'denied';
   } catch {
     return 'unsupported';
+  }
+}
+
+export interface NativeSpeechResult {
+  ok: boolean;
+  transcript?: string;
+  error?: string;
+  permissionDenied?: boolean;
+  unavailable?: boolean;
+  cancelled?: boolean;
+}
+
+export async function checkNativeSpeechSupport(): Promise<boolean> {
+  if (!isNativeCapacitor() || Capacitor.getPlatform() !== 'android') {
+    return false;
+  }
+  try {
+    const res = await FinanceHubDevice.checkSpeechSupport();
+    return Boolean(res.available);
+  } catch {
+    return false;
+  }
+}
+
+export async function startNativeSpeechRecognition(locale = 'id-ID'): Promise<NativeSpeechResult> {
+  if (!isNativeCapacitor() || Capacitor.getPlatform() !== 'android') {
+    return {
+      ok: false,
+      unavailable: true,
+      error: 'Dikte native hanya tersedia pada perangkat Android.',
+    };
+  }
+  try {
+    return await FinanceHubDevice.startSpeechRecognition({ locale });
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Gagal memulai dikte suara perangkat.',
+    };
+  }
+}
+
+export async function stopNativeSpeechRecognition(): Promise<void> {
+  if (!isNativeCapacitor() || Capacitor.getPlatform() !== 'android') return;
+  try {
+    await FinanceHubDevice.stopSpeechRecognition();
+  } catch {
+    // Ignore stop error if recognizer already idle
   }
 }
 

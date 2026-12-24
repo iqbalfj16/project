@@ -47,12 +47,15 @@ import { useOnlineStatus } from '../../hooks/useNetworkAndPWA';
 import { authenticatedApiPost } from '../../lib/apiClient';
 import {
   captureNativeReceiptPhoto,
+  checkNativeSpeechSupport,
   ensureAndroidAudioPermission,
   getApiBaseUrl,
   hasConfiguredApiBackend,
   isNativeCapacitor,
   openNativeAppSettings,
   saveCustomApiBaseUrl,
+  startNativeSpeechRecognition,
+  stopNativeSpeechRecognition,
 } from '../../lib/capacitor';
 import { subscribeDailyAllowanceSettings } from '../../services/budgetSettingsService';
 import type {
@@ -324,13 +327,28 @@ export function QuickTransactionModal({
   const receiptGalleryRef = useRef<HTMLInputElement>(null);
   const noteInputRef = useRef<HTMLInputElement>(null);
 
-  const hasSpeechRecognition = useMemo(() => {
+  const [nativeSpeechSupported, setNativeSpeechSupported] = useState(false);
+
+  const hasBrowserSpeechRecognition = useMemo(() => {
     if (typeof window === 'undefined') return false;
     return Boolean(
       (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition ||
       (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
     );
   }, []);
+
+  useEffect(() => {
+    if (!isNativeCapacitor()) return;
+    let active = true;
+    void checkNativeSpeechSupport().then((available) => {
+      if (active) setNativeSpeechSupported(available);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasSpeechRecognition = hasBrowserSpeechRecognition || nativeSpeechSupported;
 
   const stopMediaResources = useCallback(() => {
     try {
@@ -352,6 +370,9 @@ export function QuickTransactionModal({
       // Ignore speech cleanup issues
     }
     speechRecRef.current = null;
+    if (isNativeCapacitor()) {
+      void stopNativeSpeechRecognition();
+    }
     setIsRecordingVoice(false);
     setIsLiveDictating(false);
   }, []);
@@ -742,9 +763,12 @@ export function QuickTransactionModal({
         }
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal memproses rekaman suara.';
+      const baseMsg = err instanceof Error ? err.message : 'Gagal memproses rekaman suara.';
+      const msg = hasSpeechRecognition
+        ? `${baseMsg} Anda tetap bisa menekan tombol Dikte Cepat untuk langsung mengisi transaksi lewat suara.`
+        : baseMsg;
       setSmartError(msg);
-      showToast(msg, 'error');
+      showToast(baseMsg, 'error');
     } finally {
       setProcessingVoice(false);
     }
@@ -766,15 +790,21 @@ export function QuickTransactionModal({
     setVoiceTranscript('');
 
     if (!isOnline) {
-      const msg = 'Voice Note memerlukan koneksi internet. Gunakan tab Tulis Manual saat offline.';
+      const msg =
+        'Input suara memerlukan koneksi internet. Gunakan tab Angka atau Teks saat offline.';
       setSmartError(msg);
       showToast(msg, 'error');
       return;
     }
 
     if (!hasConfiguredApiBackend()) {
+      if (hasSpeechRecognition) {
+        showToast('Menggunakan dikte suara langsung perangkat (Bahasa Indonesia).', 'info');
+        await startBrowserSpeechDictation();
+        return;
+      }
       const msg =
-        'URL Server AI HTTPS belum diatur untuk APK Android. Masukkan URL Server AI di bawah lalu coba rekam lagi.';
+        'Perangkat ini belum mendukung dikte suara langsung dan URL Server AI HTTPS belum diatur. Anda dapat mengisi URL Server AI di bawah atau gunakan tab Teks.';
       setSmartError(msg);
       setShowInlineAiSetup(true);
       showToast(msg, 'error');
@@ -799,10 +829,10 @@ export function QuickTransactionModal({
       typeof MediaRecorder === 'undefined'
     ) {
       if (hasSpeechRecognition) {
-        startBrowserSpeechDictation();
+        await startBrowserSpeechDictation();
       } else {
         setSmartError(
-          'Browser/WebView ini belum mendukung rekam mikrofon langsung. Gunakan tombol Unggah File Audio atau tab Tulis Manual.'
+          'Browser/WebView ini belum mendukung rekam mikrofon langsung. Gunakan tombol Unggah Audio atau tab Teks.'
         );
       }
       return;
@@ -890,9 +920,78 @@ export function QuickTransactionModal({
     }
   };
 
-  const startBrowserSpeechDictation = () => {
+  const applyDictatedTranscript = (transcriptText: string) => {
+    const clean = transcriptText.trim();
+    if (!clean) return;
+    setVoiceTranscript(clean);
+    setNlInput(clean);
+    const local = parseTransactionTextLocal(clean, activeAccounts, categories, getTodayISO());
+    setType(local.type);
+    if (local.amount > 0) setAmountExpr(String(local.amount));
+    if (local.description) setDescription(local.description);
+    if (local.accountId) setAccountId(local.accountId);
+    if (local.toAccountId) setToAccountId(local.toAccountId);
+    if (local.categoryId) setCategoryId(local.categoryId);
+    if (local.paymentMethod) setPaymentMethod(local.paymentMethod);
+    setTransactionDate(local.transactionDate);
+    if (local.amount > 0) {
+      setSmartBanner(`Dikte suara ("${clean}") mengisi draf transaksi.`);
+      setAiReviewPending({ sourceLabel: 'Dikte Suara', missingAmount: false });
+    } else {
+      setSmartNotice(`Dikte menangkap "${clean}", silakan lengkapi nominalnya.`);
+      setAiReviewPending({ sourceLabel: 'Dikte Suara', missingAmount: true });
+    }
+    setAiConfirmed(false);
+    setActivePanel('KEYPAD');
+  };
+
+  const startBrowserSpeechDictation = async () => {
     setSmartError(null);
+    setSmartErrorCanOpenSettings(false);
     setSmartNotice(null);
+
+    if (!isOnline) {
+      const msg =
+        'Dikte suara memerlukan koneksi internet. Gunakan tab Angka atau Teks saat offline.';
+      setSmartError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (isNativeCapacitor()) {
+      const audioPerm = await ensureAndroidAudioPermission();
+      if (audioPerm === 'denied') {
+        const msg =
+          'Izin mikrofon ditolak di perangkat Android. Aktifkan izin Mikrofon di Pengaturan Aplikasi lalu coba lagi.';
+        setSmartError(msg);
+        setSmartErrorCanOpenSettings(true);
+        showToast(msg, 'error');
+        return;
+      }
+
+      if (nativeSpeechSupported || !hasBrowserSpeechRecognition) {
+        setIsLiveDictating(true);
+        const result = await startNativeSpeechRecognition('id-ID');
+        setIsLiveDictating(false);
+
+        if (result.ok && result.transcript) {
+          applyDictatedTranscript(result.transcript);
+          return;
+        }
+        if (result.permissionDenied) {
+          setSmartErrorCanOpenSettings(true);
+        }
+        if (!result.unavailable) {
+          const msg =
+            result.error ||
+            'Tidak dapat menangkap suara dikte. Pastikan mikrofon aktif dan coba lagi.';
+          setSmartError(msg);
+          showToast(msg, 'error');
+          return;
+        }
+      }
+    }
+
     const SpeechRecCtor =
       (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike })
         .SpeechRecognition ??
@@ -901,7 +1000,7 @@ export function QuickTransactionModal({
 
     if (!SpeechRecCtor) {
       const msg =
-        'Dikte suara langsung tidak didukung browser ini. Gunakan Rekam Voice Note, Unggah File Audio, atau Tulis Manual.';
+        'Dikte suara langsung belum tersedia di perangkat ini. Gunakan Mulai Rekam, Unggah Audio, atau tab Teks.';
       setSmartError(msg);
       showToast(msg, 'error');
       return;
@@ -929,40 +1028,30 @@ export function QuickTransactionModal({
 
       rec.onerror = (ev) => {
         setIsLiveDictating(false);
-        const msg =
-          ev.error === 'not-allowed'
-            ? 'Izin mikrofon diblokir. Aktifkan izin mikrofon atau unggah file audio.'
-            : 'Tidak dapat menangkap suara dikte. Pastikan mikrofon aktif dan coba lagi.';
+        speechRecRef.current = null;
+        const errCode = ev.error ?? '';
+        const isPermError = errCode === 'not-allowed' || errCode === 'service-not-allowed';
+        if (isPermError && isNativeCapacitor()) {
+          setSmartErrorCanOpenSettings(true);
+        }
+        const msg = isPermError
+          ? 'Izin mikrofon diblokir. Aktifkan izin mikrofon di perangkat atau gunakan Unggah Audio.'
+          : errCode === 'no-speech'
+            ? 'Tidak ada suara yang terdeteksi. Coba tekan Dikte Cepat lalu ucapkan lebih dekat.'
+            : errCode === 'audio-capture'
+              ? 'Mikrofon sedang tidak tersedia atau dipakai aplikasi lain.'
+              : errCode === 'network'
+                ? 'Koneksi ke layanan dikte suara terganggu. Periksa jaringan lalu coba lagi.'
+                : 'Tidak dapat menangkap suara dikte. Pastikan mikrofon aktif dan coba lagi.';
         setSmartError(msg);
         showToast(msg, 'error');
       };
 
       rec.onend = () => {
         setIsLiveDictating(false);
+        speechRecRef.current = null;
         if (latestTranscript) {
-          const local = parseTransactionTextLocal(
-            latestTranscript,
-            activeAccounts,
-            categories,
-            getTodayISO()
-          );
-          setType(local.type);
-          if (local.amount > 0) setAmountExpr(String(local.amount));
-          if (local.description) setDescription(local.description);
-          if (local.accountId) setAccountId(local.accountId);
-          if (local.toAccountId) setToAccountId(local.toAccountId);
-          if (local.categoryId) setCategoryId(local.categoryId);
-          if (local.paymentMethod) setPaymentMethod(local.paymentMethod);
-          setTransactionDate(local.transactionDate);
-          if (local.amount > 0) {
-            setSmartBanner(`Dikte suara ("${latestTranscript}") mengisi draf transaksi.`);
-            setAiReviewPending({ sourceLabel: 'Dikte Suara', missingAmount: false });
-          } else {
-            setSmartNotice(`Dikte menangkap "${latestTranscript}", silakan lengkapi nominalnya.`);
-            setAiReviewPending({ sourceLabel: 'Dikte Suara', missingAmount: true });
-          }
-          setAiConfirmed(false);
-          setActivePanel('KEYPAD');
+          applyDictatedTranscript(latestTranscript);
         }
       };
 
@@ -970,7 +1059,9 @@ export function QuickTransactionModal({
       rec.start();
     } catch {
       setIsLiveDictating(false);
-      const msg = 'Gagal memulai dikte suara browser.';
+      speechRecRef.current = null;
+      const msg =
+        'Gagal memulai dikte suara perangkat. Gunakan Mulai Rekam, Unggah Audio, atau tab Teks.';
       setSmartError(msg);
       showToast(msg, 'error');
     }
@@ -1234,7 +1325,7 @@ export function QuickTransactionModal({
             ? `Transaksi ${formatIDR(numericAmount)} disimpan ke antrean offline dan saldo lokal diperbarui.`
             : res.approvalStatus === 'APPROVED'
               ? `Tercatat ${formatIDR(numericAmount)} (${resolvedDescription}).`
-              : `Pengajuan ${formatIDR(numericAmount)} dikirim untuk persetujuan.`,
+              : `Transaksi ${formatIDR(numericAmount)} disimpan (menunggu konfirmasi).`,
           'success'
         );
 
@@ -1311,12 +1402,18 @@ export function QuickTransactionModal({
       role="dialog"
       aria-modal="true"
       aria-label={editingTransaction ? 'Edit Transaksi' : 'Catat Transaksi Baru'}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !submitting) onClose();
-      }}
       className="fh-backdrop-enter fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="fh-sheet-enter w-full sm:max-w-[520px] rounded-t-[20px] sm:rounded-[20px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={() => {
+          if (!submitting) onClose();
+        }}
+        className="fixed inset-0 cursor-default"
+      />
+      <div className="relative z-10 fh-sheet-enter w-full sm:max-w-[520px] rounded-t-[20px] sm:rounded-[20px] fh-surface-card fh-surface-modal flex flex-col max-h-[94vh] overflow-hidden">
         {/* Mobile grab handle */}
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-slate-400/40 dark:bg-slate-600" />
@@ -1385,80 +1482,6 @@ export function QuickTransactionModal({
               <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
-
-          {/* Direct Input Mode Bar: Kalkulator + Pilihan Teks / Suara / Struk */}
-          {!editingTransaction && (
-            <div
-              role="group"
-              aria-label="Pilihan metode input"
-              className="grid grid-cols-4 gap-1.5"
-            >
-              <button
-                type="button"
-                onClick={() => setActivePanel('KEYPAD')}
-                aria-pressed={activePanel !== 'SMART'}
-                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
-                  activePanel !== 'SMART'
-                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
-                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
-                }`}
-              >
-                <Calculator className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Angka</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSmartTab('TEXT');
-                  setSmartError(null);
-                  setActivePanel('SMART');
-                }}
-                aria-pressed={activePanel === 'SMART' && smartTab === 'TEXT'}
-                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
-                  activePanel === 'SMART' && smartTab === 'TEXT'
-                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
-                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
-                }`}
-              >
-                <PenLine className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Teks</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSmartTab('VOICE');
-                  setSmartError(null);
-                  setActivePanel('SMART');
-                }}
-                aria-pressed={activePanel === 'SMART' && smartTab === 'VOICE'}
-                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
-                  activePanel === 'SMART' && smartTab === 'VOICE'
-                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
-                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
-                }`}
-              >
-                <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Suara</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSmartTab('RECEIPT');
-                  setSmartError(null);
-                  setActivePanel('SMART');
-                }}
-                aria-pressed={activePanel === 'SMART' && smartTab === 'RECEIPT'}
-                className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
-                  activePanel === 'SMART' && smartTab === 'RECEIPT'
-                    ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
-                    : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
-                }`}
-              >
-                <ReceiptText className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Struk</span>
-              </button>
-            </div>
-          )}
         </div>
 
         {activeAccounts.length === 0 ? (
@@ -1487,6 +1510,80 @@ export function QuickTransactionModal({
           <form onSubmit={handleFormSubmit} className="flex flex-col flex-1 min-h-0">
             {/* Scrollable Body (Header & Save Footer stay permanently anchored) */}
             <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3 space-y-3">
+              {/* Direct Input Mode Bar inside scroll area so sticky header stays compact */}
+              {!editingTransaction && (
+                <div
+                  role="group"
+                  aria-label="Pilihan metode input"
+                  className="grid grid-cols-4 gap-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActivePanel('KEYPAD')}
+                    aria-pressed={activePanel !== 'SMART'}
+                    className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                      activePanel !== 'SMART'
+                        ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
+                        : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                    }`}
+                  >
+                    <Calculator className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Angka</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartTab('TEXT');
+                      setSmartError(null);
+                      setActivePanel('SMART');
+                    }}
+                    aria-pressed={activePanel === 'SMART' && smartTab === 'TEXT'}
+                    className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                      activePanel === 'SMART' && smartTab === 'TEXT'
+                        ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
+                        : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                    }`}
+                  >
+                    <PenLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Teks</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartTab('VOICE');
+                      setSmartError(null);
+                      setActivePanel('SMART');
+                    }}
+                    aria-pressed={activePanel === 'SMART' && smartTab === 'VOICE'}
+                    className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                      activePanel === 'SMART' && smartTab === 'VOICE'
+                        ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
+                        : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                    }`}
+                  >
+                    <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Suara</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartTab('RECEIPT');
+                      setSmartError(null);
+                      setActivePanel('SMART');
+                    }}
+                    aria-pressed={activePanel === 'SMART' && smartTab === 'RECEIPT'}
+                    className={`fh-press min-h-[48px] px-2 rounded-[12px] border inline-flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                      activePanel === 'SMART' && smartTab === 'RECEIPT'
+                        ? 'bg-[#0F766E] text-white dark:bg-[#2DD4BF] dark:text-[#0A1020] border-transparent'
+                        : 'bg-[var(--fh-surface-1)] text-[var(--fh-text-secondary)] border-[var(--fh-border)] hover:border-[var(--fh-border-strong)]'
+                    }`}
+                  >
+                    <ReceiptText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Struk</span>
+                  </button>
+                </div>
+              )}
+
               {!isOnline && (
                 <div className="flex items-center gap-2 rounded-[12px] border border-[#B45309]/30 dark:border-[#FBBF24]/35 bg-[var(--fh-amber-soft)] px-3 py-2 text-xs text-[var(--fh-amber)]">
                   <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1628,10 +1725,7 @@ export function QuickTransactionModal({
 
               {/* Hero Nominal Besar */}
               <div
-                onClick={() => {
-                  if (activePanel !== 'KEYPAD') setActivePanel('KEYPAD');
-                }}
-                className={`rounded-[20px] border px-4 py-4 transition-colors cursor-pointer ${
+                className={`rounded-[20px] border px-4 py-4 transition-colors ${
                   activePanel === 'KEYPAD'
                     ? type === 'TRANSFER'
                       ? 'border-blue-500/40 bg-[var(--fh-accent-soft)]'
@@ -1661,43 +1755,51 @@ export function QuickTransactionModal({
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span
-                        className={`text-xs font-semibold ${
-                          type === 'TRANSFER'
-                            ? 'text-[var(--fh-accent)]'
-                            : isInflow
-                              ? 'text-[var(--fh-mint)]'
-                              : 'text-[var(--fh-coral)]'
-                        }`}
-                      >
-                        {signPrefix} {getTransactionTypeLabel(type)}
-                      </span>
-                      {selectedCategory && (
-                        <span className="text-xs font-semibold text-[var(--fh-text-secondary)] truncate">
-                          {selectedCategory.name}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activePanel !== 'KEYPAD') setActivePanel('KEYPAD');
+                      }}
+                      className="w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fh-ring-focus)] rounded-[8px]"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span
+                          className={`text-xs font-semibold ${
+                            type === 'TRANSFER'
+                              ? 'text-[var(--fh-accent)]'
+                              : isInflow
+                                ? 'text-[var(--fh-mint)]'
+                                : 'text-[var(--fh-coral)]'
+                          }`}
+                        >
+                          {signPrefix} {getTransactionTypeLabel(type)}
                         </span>
-                      )}
-                    </div>
+                        {selectedCategory && (
+                          <span className="text-xs font-semibold text-[var(--fh-text-secondary)] truncate">
+                            {selectedCategory.name}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="font-display text-lg sm:text-xl font-bold text-[var(--fh-text-secondary)]">
-                        {type === 'TRANSFER' ? '' : signPrefix}Rp
-                      </span>
-                      <span
-                        className={`font-display text-3xl sm:text-[34px] font-bold tabular-nums-strict tracking-tight leading-none ${
-                          evaluatedAmount > 0
-                            ? 'text-[var(--fh-text)]'
-                            : 'text-[var(--fh-text-muted)]'
-                        }`}
-                      >
-                        {hasMathOp
-                          ? formatKeypadExpressionDisplay(amountExpr)
-                          : evaluatedAmount > 0
-                            ? new Intl.NumberFormat('id-ID').format(evaluatedAmount)
-                            : '0'}
-                      </span>
-                    </div>
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="font-display text-lg sm:text-xl font-bold text-[var(--fh-text-secondary)]">
+                          {type === 'TRANSFER' ? '' : signPrefix}Rp
+                        </span>
+                        <span
+                          className={`font-display text-3xl sm:text-[34px] font-bold tabular-nums-strict tracking-tight leading-none ${
+                            evaluatedAmount > 0
+                              ? 'text-[var(--fh-text)]'
+                              : 'text-[var(--fh-text-muted)]'
+                          }`}
+                        >
+                          {hasMathOp
+                            ? formatKeypadExpressionDisplay(amountExpr)
+                            : evaluatedAmount > 0
+                              ? new Intl.NumberFormat('id-ID').format(evaluatedAmount)
+                              : '0'}
+                        </span>
+                      </div>
+                    </button>
 
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <p className="text-xs text-[var(--fh-text-secondary)] truncate">
@@ -2337,10 +2439,15 @@ export function QuickTransactionModal({
                   recordingSeconds={recordingSeconds}
                   onStopVoiceRecording={stopVoiceRecording}
                   isLiveDictating={isLiveDictating}
-                  onStopLiveDictation={() => speechRecRef.current?.stop()}
+                  onStopLiveDictation={() => {
+                    speechRecRef.current?.stop();
+                    if (isNativeCapacitor()) {
+                      void stopNativeSpeechRecognition();
+                    }
+                  }}
                   onStartVoiceRecording={() => void startVoiceRecording()}
                   hasSpeechRecognition={hasSpeechRecognition}
-                  onStartBrowserSpeechDictation={startBrowserSpeechDictation}
+                  onStartBrowserSpeechDictation={() => void startBrowserSpeechDictation()}
                   voiceTranscript={voiceTranscript}
                   receiptCameraRef={receiptCameraRef}
                   receiptGalleryRef={receiptGalleryRef}

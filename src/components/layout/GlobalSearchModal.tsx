@@ -18,13 +18,18 @@ interface GlobalSearchModalProps {
 export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchModalProps) {
   const { transactions, accounts, categories, budgets } = useWorkspace();
   const [query, setQuery] = useState('');
+  const [prevOpen, setPrevOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (!open) {
       setQuery('');
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!open) return;
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 40);
@@ -100,11 +105,15 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
       aria-modal="true"
       aria-label="Pencarian cepat"
       className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:pt-20"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
-      <div className="w-full max-w-xl rounded-[16px] fh-surface-card fh-surface-modal overflow-hidden">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 cursor-default"
+      />
+      <div className="relative z-10 w-full max-w-xl rounded-[16px] fh-surface-card fh-surface-modal overflow-hidden">
         {/* Search Input Header */}
         <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-[var(--fh-border)]">
           <Search
@@ -202,9 +211,7 @@ export function GlobalSearchModal({ open, onClose, onNavigate }: GlobalSearchMod
                         <button
                           key={tx.id}
                           type="button"
-                          onClick={() =>
-                            goTo(tx.approvalStatus === 'PENDING' ? 'approvals' : 'transactions')
-                          }
+                          onClick={() => goTo('transactions')}
                           className="w-full min-h-[48px] flex items-center justify-between gap-3 rounded-[12px] px-3 py-2 text-left hover:bg-[var(--fh-surface-3)]/80 transition-colors cursor-pointer"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">

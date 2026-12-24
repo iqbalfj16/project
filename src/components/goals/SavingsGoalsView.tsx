@@ -461,12 +461,12 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
       {onNavigate && (
         <nav
           aria-label="Navigasi bagian Rencana"
-          className="flex flex-wrap items-center gap-2 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)] p-1.5"
+          className="flex items-center gap-1.5 rounded-[16px] border border-[var(--fh-border)] bg-[var(--fh-surface-2)] p-1.5 overflow-x-auto no-scrollbar"
         >
           <button
             type="button"
             onClick={() => onNavigate('budgets')}
-            className="fh-press min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+            className="fh-press min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
           >
             <PieChart className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Anggaran &amp; Smart Budget</span>
@@ -474,7 +474,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
           <button
             type="button"
             aria-current="page"
-            className="min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold bg-[var(--fh-teal)] text-white dark:text-[#0A1020] cursor-default"
+            className="min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 bg-[var(--fh-teal)] text-white dark:text-[#0A1020] cursor-default"
           >
             <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Target Tabungan</span>
@@ -482,7 +482,7 @@ export function SavingsGoalsView({ onNavigateAccounts, onNavigate }: SavingsGoal
           <button
             type="button"
             onClick={() => onNavigate('bills')}
-            className="fh-press min-h-[48px] px-4 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
+            className="fh-press min-h-[48px] px-3.5 rounded-[12px] inline-flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 text-[var(--fh-text-secondary)] hover:text-[var(--fh-text)] hover:bg-[var(--fh-surface-3)] transition-colors cursor-pointer"
           >
             <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Transaksi Berulang</span>
