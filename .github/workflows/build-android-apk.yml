@@ -197,6 +197,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Publish direct Debug Preview APK to GitHub Releases (pre-release)
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="apk-preview-v1.0.${GITHUB_RUN_NUMBER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "apk-output/FINANCE-HUB-debug-preview.apk" --clobber
+          else
+            gh release create "$TAG" "apk-output/FINANCE-HUB-debug-preview.apk" \
+              --title "FINANCE HUB Android Preview APK (Build #${GITHUB_RUN_NUMBER})" \
+              --notes "Preview APK langsung tanpa ZIP dari commit ${GITHUB_SHA} (keystore rilis belum disetel). Unduh file FINANCE-HUB-debug-preview.apk langsung di bawah. Jika sebelumnya terpasang APK dengan tanda tangan berbeda (seperti Build #15), hapus instalasi lama terlebih dahulu sebelum memasang versi ini." \
+              --prerelease
+          fi
+
       - name: Upload Debug Preview APK artifact
         if: env.HAS_RELEASE_KEYSTORE != 'true'
         uses: actions/upload-artifact@v4
@@ -221,12 +236,12 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "## FINANCE HUB Debug Preview APK Berhasil Dibuat (Belum Dipublish)"
+              echo "## FINANCE HUB Debug Preview APK Siap Diunduh (Pre-release)"
               echo "- File: \`${APK_OUT_NAME}\` (${APK_SIZE})"
               echo "- SHA-256: \`${APK_SHA256}\`"
-              echo "- Status publish: **Dilewati** (GitHub Releases tidak diubah agar tanda tangan rilis tetap aman)."
-              echo "- Unduh ZIP di bagian **Artifacts** (\`FINANCE-HUB-debug-preview-apk\`) di bawah halaman Summary ini untuk pengujian."
+              echo "- **Unduh langsung tanpa ZIP dari HP Android:** buka tab **Releases** (\`${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/apk-preview-v1.0.${GITHUB_RUN_NUMBER}\`)."
+              echo "- Alternatif ZIP: lihat bagian **Artifacts** (\`FINANCE-HUB-debug-preview-apk\`) di bawah halaman Summary ini."
               echo "- Secret keystore yang belum disetel: \`${MISSING_KEYSTORE_SECRETS}\`."
-              echo "- Saat siap rilis resmi, tambahkan keempat secret tersebut di **Settings > Secrets and variables > Actions**."
+              echo "- Saat siap rilis resmi permanen (tanda tangan tetap untuk update tanpa uninstall), tambahkan keempat secret tersebut di **Settings > Secrets and variables > Actions**."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
