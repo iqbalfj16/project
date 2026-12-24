@@ -112,10 +112,11 @@ jobs:
           [ -z "$SECRET_KEY_ALIAS" ] && MISSING="${MISSING} ANDROID_KEY_ALIAS"
           [ -z "$SECRET_KEY_PASS" ] && MISSING="${MISSING} ANDROID_KEY_PASSWORD"
           if [ -n "$MISSING" ]; then
-            echo "::error::Build Release APK dibatalkan karena GitHub Secrets keystore belum lengkap:${MISSING}."
-            echo "::error::Keystore sementara sudah dinonaktifkan agar update APK tidak mengganti tanda tangan dan menghapus data lokal pengguna."
-            echo "::error::Tambahkan keempat secret tersebut di Settings > Secrets and variables > Actions sebelum menjalankan build."
-            exit 1
+            echo "::warning::GitHub Secrets keystore belum lengkap:${MISSING}. Signed Release APK & publish ke GitHub Releases dilewati; workflow akan membangun Debug Preview APK sebagai artifact uji."
+            echo "HAS_RELEASE_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "SIGNING_MODE=debug-preview" >> "$GITHUB_ENV"
+            echo "MISSING_KEYSTORE_SECRETS=${MISSING# }" >> "$GITHUB_ENV"
+            exit 0
           fi
           KEYSTORE_PATH="${RUNNER_TEMP}/financehub-release.jks"
           printf '%s' "$SECRET_KEYSTORE_B64" | tr -d '\r\n' | base64 --decode > "$KEYSTORE_PATH"
@@ -127,31 +128,53 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=${SECRET_STORE_PASS}" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"
+          echo "HAS_RELEASE_KEYSTORE=true" >> "$GITHUB_ENV"
           echo "SIGNING_MODE=persistent" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
       - name: Build Signed Release APK
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
         working-directory: android
         run: |
           export ANDROID_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           export ANDROID_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
           ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: Build Debug Preview APK (keystore belum disetel)
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
+        working-directory: android
+        run: |
+          export ANDROID_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          export ANDROID_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}-debug"
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
       - name: Prepare APK output
         run: |
-          APK_FILE="$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
-            echo "::error::File Release APK tidak ditemukan di android/app/build/outputs/apk/release"
-            exit 1
-          fi
           mkdir -p apk-output
-          cp "$APK_FILE" apk-output/FINANCE-HUB-release.apk
-          sha256sum apk-output/FINANCE-HUB-release.apk
-          ls -lh apk-output/FINANCE-HUB-release.apk
+          if [ "$HAS_RELEASE_KEYSTORE" = "true" ]; then
+            APK_FILE="$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+            if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
+              echo "::error::File Release APK tidak ditemukan di android/app/build/outputs/apk/release"
+              exit 1
+            fi
+            OUT_NAME="FINANCE-HUB-release.apk"
+          else
+            APK_FILE="$(find android/app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
+            if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
+              echo "::error::File Debug Preview APK tidak ditemukan di android/app/build/outputs/apk/debug"
+              exit 1
+            fi
+            OUT_NAME="FINANCE-HUB-debug-preview.apk"
+          fi
+          cp "$APK_FILE" "apk-output/${OUT_NAME}"
+          echo "APK_OUT_NAME=${OUT_NAME}" >> "$GITHUB_ENV"
+          sha256sum "apk-output/${OUT_NAME}"
+          ls -lh "apk-output/${OUT_NAME}"
 
       - name: Publish direct APK to GitHub Releases
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -165,7 +188,8 @@ jobs:
               --latest
           fi
 
-      - name: Upload APK artifact (backup)
+      - name: Upload Release APK artifact (backup)
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: FINANCE-HUB-release-apk
@@ -173,14 +197,36 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload Debug Preview APK artifact
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FINANCE-HUB-debug-preview-apk
+          path: apk-output/FINANCE-HUB-debug-preview.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Write download instructions to Summary
         run: |
-          APK_SIZE="$(du -h apk-output/FINANCE-HUB-release.apk | cut -f1)"
-          APK_SHA256="$(sha256sum apk-output/FINANCE-HUB-release.apk | cut -d' ' -f1)"
-          {
-            echo "## FINANCE HUB Android Release APK Siap Diunduh"
-            echo "- File: \`FINANCE-HUB-release.apk\` (${APK_SIZE})"
-            echo "- SHA-256: \`${APK_SHA256}\`"
-            echo "- **Unduh langsung tanpa ZIP (disarankan, terutama dari HP Android):** buka tab **Releases** pada repository ini (`${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest`)."
-            echo "- Alternatif ZIP: lihat bagian **Artifacts** di bagian bawah halaman Summary ini."
-          } >> "$GITHUB_STEP_SUMMARY"
+          APK_PATH="apk-output/${APK_OUT_NAME}"
+          APK_SIZE="$(du -h "$APK_PATH" | cut -f1)"
+          APK_SHA256="$(sha256sum "$APK_PATH" | cut -d' ' -f1)"
+          if [ "$HAS_RELEASE_KEYSTORE" = "true" ]; then
+            {
+              echo "## FINANCE HUB Android Release APK Siap Diunduh"
+              echo "- File: \`${APK_OUT_NAME}\` (${APK_SIZE})"
+              echo "- SHA-256: \`${APK_SHA256}\`"
+              echo "- **Unduh langsung tanpa ZIP (disarankan, terutama dari HP Android):** buka tab **Releases** pada repository ini (\`${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/latest\`)."
+              echo "- Alternatif ZIP: lihat bagian **Artifacts** di bagian bawah halaman Summary ini."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## FINANCE HUB Debug Preview APK Berhasil Dibuat (Belum Dipublish)"
+              echo "- File: \`${APK_OUT_NAME}\` (${APK_SIZE})"
+              echo "- SHA-256: \`${APK_SHA256}\`"
+              echo "- Status publish: **Dilewati** (GitHub Releases tidak diubah agar tanda tangan rilis tetap aman)."
+              echo "- Unduh ZIP di bagian **Artifacts** (\`FINANCE-HUB-debug-preview-apk\`) di bawah halaman Summary ini untuk pengujian."
+              echo "- Secret keystore yang belum disetel: \`${MISSING_KEYSTORE_SECRETS}\`."
+              echo "- Saat siap rilis resmi, tambahkan keempat secret tersebut di **Settings > Secrets and variables > Actions**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
