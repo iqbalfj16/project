@@ -1035,6 +1035,24 @@ export function TransactionsView({
 
           {/* Transactions List */}
           <SurfaceCard padding="none" className="overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--fh-border)] bg-[var(--fh-surface-1)]/55 px-4 py-3.5 sm:px-5">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--fh-teal-soft)] text-[var(--fh-teal)]">
+                  <ListFilter className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold tracking-tight text-[var(--fh-text)]">
+                    Riwayat transaksi
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
+                    Pemasukan, pengeluaran, dan transfer
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-[var(--fh-surface-3)] px-2.5 py-1 text-xs font-semibold tabular-nums-strict text-[var(--fh-text-secondary)]">
+                {filtered.length} hasil
+              </span>
+            </div>
             {rangeLoadingInitial && filtered.length === 0 ? (
               <TransactionsListSkeleton rows={6} />
             ) : filtered.length === 0 ? (

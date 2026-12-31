@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  CalendarDays,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -675,21 +676,29 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Header & Period Selector */}
-      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3.5">
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[var(--fh-text-secondary)]">
+          <p className="flex items-center gap-2 text-xs font-medium text-[var(--fh-text-secondary)]">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--fh-teal)]" />
             {greeting}, <span className="text-[var(--fh-text)] font-semibold">{firstName}</span>
           </p>
-          <h1 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight text-balance text-[var(--fh-text)] truncate">
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-balance text-[var(--fh-text)] break-words">
             {activeWorkspace?.name ?? 'Beranda Keuangan'}
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--fh-text-secondary)]">
-            Ruang Kerja {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'Pribadi'}{' '}
-            · Periode {formatDateID(dateRange.start)} – {formatDateID(dateRange.end)}
+          <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[var(--fh-text-secondary)]">
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span>
+              Periode {formatDateID(dateRange.start)} – {formatDateID(dateRange.end)}
+              <span className="hidden sm:inline">
+                {' '}
+                · Ruang kerja{' '}
+                {activeWorkspace ? getWorkspaceTypeLabel(activeWorkspace.type) : 'Pribadi'}
+              </span>
+            </span>
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <div className="flex-1 min-w-0 sm:hidden">
               <select
@@ -816,12 +825,20 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
             </Button>
           </Card>
         ) : (
-          <Card variant="hero" padding="lg" className="relative overflow-hidden">
+          <Card variant="hero" padding="lg" className="relative isolate overflow-hidden">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-14 -top-28 h-64 w-64 rounded-full border border-white/[0.08] bg-white/[0.025]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-2 -bottom-36 h-56 w-56 rounded-full border border-teal-200/[0.1]"
+            />
             <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-xs font-medium text-slate-200 min-w-0">
-                    <span className="h-8 w-8 rounded-full bg-white/12 text-[#5EEAD4] flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-2.5 text-xs font-semibold tracking-wide text-slate-200 min-w-0">
+                    <span className="h-9 w-9 rounded-[12px] border border-white/10 bg-white/[0.08] text-[#5EEAD4] flex items-center justify-center shrink-0">
                       <Wallet className="h-4 w-4" strokeWidth={1.85} aria-hidden="true" />
                     </span>
                     <span className="truncate">
@@ -861,6 +878,12 @@ export function DashboardView({ onNavigate, onOpenQuickAdd, onOpenTransfer }: Da
                     <CountUpValue value={totalBalance} formatter={formatIDR} />
                   )}
                 </p>
+
+                {!hideBalance && (
+                  <p className="mt-1.5 text-xs font-medium text-slate-300">
+                    Saldo gabungan seluruh akun aktif
+                  </p>
+                )}
 
                 {hideBalance && (
                   <p className="mt-2.5 text-xs font-medium text-[#5EEAD4]">
